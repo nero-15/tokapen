@@ -13,6 +13,20 @@ python3 tools/tokapen_harness.py verify
 ```
 
 1. validate は機能ディレクトリと3文書の見出しを照合し、未知の参照、重複、循環を拒む。graph は Mermaid 形式。矢印は前提から後続に向く。show は前提と文書の場所、impact は間接的な影響も返す。
-2. ready は毎回再実行できる自動検証を依存順に並べる。loop は先頭から最大指定件数を実行し、失敗で止まる。verify は全自動検証を行う。どちらも手動項目とその未解決の後続を unchecked として表示する。
-3. guard は Git index 全体と隔離したフック試験、graph は依存と停止条件の試験。検証 ID と実行コマンドの対応は Python 側で固定する。JSON にシェル命令を入れない。作業ツリーの仕様・テストと index の内容が揃うよう、コミット対象を明示的にステージしてから再検証する。
+2. ready は毎回再実行できる自動検証を依存順に並べる。loop は先頭から最大指定件数を実行し、失敗で止まる。verify はグラフに登録した自動検証をすべて行う。どちらも手動項目とその未解決の後続を unchecked として表示する。
+3. guard は Git index 全体と隔離したフック試験、graph は依存と停止条件の試験、package は配布物の構成試験。検証 ID と実行コマンドの対応は Python 側で固定する。JSON にシェル命令を入れない。作業ツリーの仕様・テストと index の内容が揃うよう、コミット対象を明示的にステージしてから再検証する。
 4. exit 0 は自動検査の成功。review_pending の差分を別の担当者が確認する。manual は担当者が実機で確認する。作業台に ID、対象コミットまたは差分、コマンド、終了値、レビュー結果、未確認、次の操作を残す。生ログは保存しない。
+
+## アプリ本体の検証
+
+アプリの変更時は、上の検査に加えて下記を実行する。日本語カタログは craft-i18n.rev と同じコミットを取得し、CRAFT_I18N_DIR に絶対パスを設定する。テストと普段の作業の保存先を分ける。
+
+```sh
+export CRAFT_I18N_REQUIRED=1 PHOTOCRAFT_NO_PRINT=1
+export TOKAPEN_CONFIG_DIR="$PWD/target/tokapen-test-profile"
+cargo test --locked -p photocraft-ui-egui --lib tokapen
+cargo test --locked -p photocraft --bin photocraft tokapen
+cargo build --locked -p photocraft
+```
+
+実機確認は [Windows 手順書](../manual/windows.md) を使用する。実機の印刷を試すときはテスト用の環境変数を引き継がない。初回起動の確認には既存の作品がない別の検証用アカウントを使う。

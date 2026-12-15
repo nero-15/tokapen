@@ -11,6 +11,7 @@ SPECS = ROOT / "docs/specs"
 DOCS = ("requirements", "design", "tasks")
 CHECKS = {
     "guard": [["tools/secret-guard", "tracked"], ["tools/check_suite.py", "test-secret-guard"]],
+    "package": [["tools/check_suite.py", "test-package-tokapen"]],
     "graph": [["tools/check_suite.py", "test_harness"]],
 }
 

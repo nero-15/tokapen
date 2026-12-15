@@ -12,7 +12,7 @@ def run(suite):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] not in (["test_harness"], ["test-secret-guard"]):
+    if sys.argv[1:] not in (["test_harness"], ["test-secret-guard"], ["test-package-tokapen"]):
         sys.exit("Unknown test suite.")
     tests = unittest.defaultTestLoader.loadTestsFromModule(import_module(sys.argv[1]))
     if not run(tests):
