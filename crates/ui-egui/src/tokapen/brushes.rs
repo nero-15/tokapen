@@ -1,8 +1,5 @@
 //! Child brushes share PhotoCraft's live stroke, commit and undo paths.
-use super::{
-    model::{Kit, Pen},
-    screen,
-};
+use super::model::{Kit, Pen};
 use crate::{PhotocraftApp, state::Tool};
 use photocraft_paint::{BrushSettings, Control, Dynamic, GrayTile, ResponseCurve, TipShape, procedural};
 use serde_json::json;
@@ -145,7 +142,7 @@ impl Kit {
         };
         crate::paint_mouse::sync_tool_brush(app);
         *app.session.tools.brush = settings(self.pen, self.width());
-        let [r, g, b] = screen::COLORS[self.shade];
+        let [r, g, b] = self.rgb();
         app.run("tools.setColors", json!({"foreground":format!("#{r:02x}{g:02x}{b:02x}"),"background":"#ffffff"})).map_err(|_| "いろを かえられなかったよ")?;
         Ok(())
     }

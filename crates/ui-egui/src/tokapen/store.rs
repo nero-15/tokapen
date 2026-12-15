@@ -158,7 +158,8 @@ impl Store {
         path.parent().is_some_and(|dir| path == dir.join(MAIN) && files::inside(&self.root, dir) && path.is_file())
     }
 
-    pub fn open(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<(), String> {
+    /// True only when a different drawing was loaded.
+    pub fn open(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<bool, String> {
         if !self.root.is_absolute() {
             return Err(SAVE_ERROR.into());
         }
@@ -169,7 +170,7 @@ impl Store {
         let path = dir.join(MAIN);
         let name = path.to_str().ok_or(OPEN_ERROR)?;
         if app.session.active().is_some_and(|st| st.path.as_deref() == Some(name)) {
-            return Ok(());
+            return Ok(false);
         }
         // An adult may be editing this drawing in a different tab. Loading its
         // on-disk version here would give two writers the same autosave path.
@@ -187,6 +188,6 @@ impl Store {
         app.sync_views();
         self.owner = None;
         self.track(id);
-        Ok(())
+        Ok(true)
     }
 }

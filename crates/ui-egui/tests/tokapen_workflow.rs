@@ -2,7 +2,10 @@
 #![cfg(not(target_arch = "wasm32"))]
 use craft::host::{Picked, ScriptedFiles};
 use egui::{Event, PointerButton, Pos2, vec2};
-use egui_kittest::{Harness, kittest::Queryable};
+use egui_kittest::{
+    Harness,
+    kittest::{NodeT, Queryable},
+};
 use photocraft_engine::Session;
 use photocraft_ui_egui::{PhotocraftApp, Services};
 use std::sync::Arc;
@@ -25,6 +28,81 @@ fn click_at(h: &mut App, pos: Pos2) {
     pointer(h, pos, true);
     pointer(h, pos, false);
     h.run_steps(3);
+}
+
+fn wait_for_preview(h: &mut App) {
+    let start = std::time::Instant::now();
+    while !h.query_all_by_label("こどもに渡す").any(|node| !node.accesskit_node().is_disabled()) {
+        assert!(start.elapsed().as_secs() < 45, "preview did not become ready");
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+    assert!(h.query_all_by_label("ぬりえ").next().is_some());
+    assert!(h.query_all_by_label("かがみ").next().is_none());
+}
+
+fn mix_and_fill(h: &mut App) {
+    let before = h.state().session.tools.foreground;
+    let rev = h.state().session.active().unwrap().revision;
+    for button in ["やめる", "つかう"] {
+        for label in ["まぜまぜ", "あか", "あお"] {
+            click(h, label);
+        }
+        assert_eq!(h.state().session.tools.foreground, before);
+        click(h, button);
+        assert_eq!(h.state().session.active().unwrap().revision, rev);
+        if button == "やめる" {
+            assert_eq!(h.state().session.tools.foreground, before);
+        }
+    }
+    assert_ne!(h.state().session.tools.foreground, before);
+    let point = egui::pos2(300., 410.);
+    click(h, "ぺん");
+    click_at(h, point);
+    let st = h.state().session.active().unwrap();
+    assert_ne!(st.revision, rev);
+    let stroke = st.doc.layers[1].surface().unwrap();
+    assert!(
+        (450..500).any(|x| (1234..1247).any(|y| {
+            let pixel = stroke.pixel(x, y);
+            pixel[3] > 0. && pixel[0] > pixel[1] && pixel[2] > pixel[1]
+        })),
+        "expected mixed purple ink"
+    );
+    click(h, "もどす");
+    let rev = h.state().session.active().unwrap().revision;
+    click(h, "ばけつ");
+    h.event(Event::PointerMoved(point));
+    h.run_steps(1);
+    pointer(h, point, true);
+    assert_eq!(h.state().session.active().unwrap().revision, rev);
+    let outside = egui::pos2(140., 410.);
+    h.event(Event::PointerMoved(outside));
+    h.run_steps(1);
+    pointer(h, outside, false);
+    assert_eq!(h.state().session.active().unwrap().revision, rev);
+    click_at(h, point);
+    let st = h.state().session.active().unwrap();
+    assert_ne!(st.revision, rev);
+    let ink = st.doc.layers[1].surface().unwrap().pixel(500, 1240);
+    assert!(ink[3] > 0.9 && ink[0] > ink[1] && ink[2] > ink[1], "expected a purple fill: {ink:?}");
+    assert_eq!(st.doc.layers[0].surface().unwrap().pixel(500, 1240), [1.; 4]);
+    // The red photo separates the two white margins. Only the tapped side receives ink.
+    for x in [1700, 3000] {
+        assert_eq!(st.doc.layers[1].surface().unwrap().pixel(x, 1240)[3], 0.);
+    }
+    click(h, "もどす");
+    assert_eq!(h.state().session.active().unwrap().doc.layers[1].surface().unwrap().pixel(500, 1240)[3], 0.);
+}
+
+fn replay_and_stop(h: &mut App) {
+    let revision = h.state().session.active().unwrap().revision;
+    click(h, "もういっかい");
+    assert!(h.output().shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Text(text) if text.galley.text().starts_with("おすと とまる"))));
+    click_at(h, egui::pos2(750., 380.));
+    assert!(h.query_all_by_label("さくひん").next().is_some());
+    assert_eq!(h.state().session.active().unwrap().revision, revision);
 }
 
 // This harness checks actions and document state. Native font coverage is checked separately.
@@ -119,18 +197,27 @@ fn gallery_to_photo_and_back() {
     click(&mut h, "右に90度回転");
     assert_eq!(h.state().session.active().unwrap().doc.size.width, 40);
     click(&mut h, "機能一覧");
+    let source = h.state().session.active().unwrap().doc.id;
+    let count = h.state().session.documents().len();
     click(&mut h, "この画像におえかき");
-    for _ in 0..500 {
-        if h.query_all_by_label("かがみ").next().is_some() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        h.run_steps(1);
+    wait_for_preview(&mut h);
+    click(&mut h, "キャンセル");
+    assert_eq!(h.state().session.active().unwrap().doc.id, source);
+    assert_eq!(h.state().session.documents().len(), count);
+    click(&mut h, "この画像におえかき");
+    wait_for_preview(&mut h);
+    for label in ["ぬりえ", "写真"] {
+        click(&mut h, label);
+        wait_for_preview(&mut h);
+        assert_eq!(h.state().session.active().unwrap().doc.id, source);
     }
+    click(&mut h, "こどもに渡す");
+    h.run_steps(5);
     let st = h.state().session.active().unwrap();
     assert_eq!(st.doc.size.width, 3508);
     assert!(st.path.is_some());
     assert_eq!(st.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+    mix_and_fill(&mut h);
     click(&mut h, "かがみ");
     click(&mut h, "あお");
     let point = egui::pos2(600., 410.);
@@ -139,6 +226,7 @@ fn gallery_to_photo_and_back() {
     pointer(&mut h, point, true);
     pointer(&mut h, point, false);
     h.run_steps(4);
+    replay_and_stop(&mut h);
     click(&mut h, "さくひん");
     drop(h);
     let mut reopened = desktop(Default::default());

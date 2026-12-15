@@ -1,6 +1,8 @@
 mod controls;
 mod icons;
 mod layout;
+#[cfg(test)]
+mod usability;
 use layout::Layout;
 
 use super::{
@@ -137,6 +139,8 @@ pub(super) fn button(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: boo
 }
 
 enum Action {
+    Mix(super::mix::Command),
+    Replay,
     Gallery,
     Undo,
     Redo,
@@ -155,6 +159,7 @@ impl State {
             return Ok(());
         }
         let layout = Layout::new(bounds);
+        let mixing = self.kit.mixing();
         let action = controls::show(app, ui, &self.kit, &layout);
         // Finish the current stroke before changing tools or leaving the drawing surface.
         if let Some(action) = action.filter(|_| app.live_stroke.is_none()) {
@@ -164,12 +169,23 @@ impl State {
                 return Ok(());
             }
         }
-        self.paper_view(app, ui, layout);
+        if !mixing && !self.kit.mixing() {
+            self.paper_view(app, ui, layout);
+        }
         Ok(())
     }
 
     fn dispatch(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context, action: Action) -> Result<(), String> {
         match action {
+            Action::Mix(command) => {
+                if self.kit.mix(command) {
+                    self.kit.apply(app)?;
+                }
+            }
+            Action::Replay => {
+                self.replay.start(ctx)?;
+                self.error = None;
+            }
             Action::Gallery => {
                 self.store.flush(app)?;
                 self.store.refresh()?;
@@ -232,6 +248,16 @@ impl State {
         canvas::canvas_view(app, &mut child, host, pane, view, true);
         if let Some(st) = app.session.active_mut().filter(|st| st.doc.id == id) {
             st.symmetry = previous;
+        }
+        // Dismissing the message over the paper must never commit a fill.
+        if self.kit.pen == Pen::Bucket && self.error.is_none() {
+            let zoom = super::model::fit(pane.width() - 16. * s, pane.height() - 16. * s, w, h);
+            let rect = Rect::from_center_size(pane.center(), vec2(w, h) * zoom);
+            if let Err(error) = super::bucket::update(&mut self.fill, app, ui, rect, self.kit.rgb()) {
+                self.error = Some(error);
+            }
+        } else {
+            self.fill = None;
         }
     }
 }

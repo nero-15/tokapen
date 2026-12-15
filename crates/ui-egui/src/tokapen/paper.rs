@@ -77,6 +77,8 @@ impl State {
         if let Some(i) = old {
             app.session.close_and_release(i);
         }
+        self.replay = Default::default();
+        self.fill = None;
         self.kit = Kit::default();
         self.resume(app)
     }

@@ -89,13 +89,15 @@ pub struct Kit {
     pub pen: Pen,
     last: Pen,
     pub shade: usize,
+    pub(super) mixed: Option<[u8; 3]>,
+    pub(super) mixer: super::mix::Mixer,
     widths: [usize; TOOLS.len()],
     pub focused: bool,
 }
 
 impl Default for Kit {
     fn default() -> Self {
-        Self { pen: Pen::Ink, last: Pen::Ink, shade: 3, widths: [1; TOOLS.len()], focused: false }
+        Self { pen: Pen::Ink, last: Pen::Ink, shade: 3, mixed: None, mixer: Default::default(), widths: [1; TOOLS.len()], focused: false }
     }
 }
 
@@ -111,6 +113,7 @@ impl Kit {
         if self.pen == Pen::Eraser {
             self.select(self.last);
         }
+        self.mixed = None;
         self.shade = shade;
     }
 

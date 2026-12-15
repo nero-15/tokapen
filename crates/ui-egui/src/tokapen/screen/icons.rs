@@ -221,3 +221,15 @@ pub(super) fn clear_icon(p: &Painter, c: Pos2, s: f32) {
         p.line_segment([at(x, y - 4.), at(x, y + 4.)], line);
     }
 }
+
+pub(super) fn replay_icon(p: &Painter, c: Pos2, s: f32) {
+    let triangle = [(-6., -10.), (10., 0.), (-6., 10.)];
+    p.add(Shape::convex_polygon(triangle.into_iter().map(|(x, y)| c + vec2(x, y) * s).collect(), INK, Stroke::NONE));
+}
+
+pub(super) fn mix_icon(p: &Painter, c: Pos2, s: f32) {
+    for (x, y, color) in [(-6., -3., Color32::from_rgb(248, 154, 148)), (6., -3., Color32::from_rgb(126, 194, 234)), (0., 5., Color32::from_rgb(185, 157, 221))]
+    {
+        p.circle(c + vec2(x, y) * s, 7. * s, color, Stroke::new(1.3 * s, INK));
+    }
+}

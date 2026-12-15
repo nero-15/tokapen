@@ -7,7 +7,11 @@ mod tests {
         for (w, h) in [(1366., 768.), (1920., 1080.), (500., 800.), (240., 200.), (640., 180.)] {
             let bounds = Rect::from_min_size(pos2(12., 17.), vec2(w, h));
             let layout = Layout::new(bounds);
-            let mut targets = vec![layout.paper, layout.clear(), layout.sample(), layout.focus()];
+            for accept in [true, false] {
+                assert!(layout.paper.contains_rect(layout.mix_choice(accept)));
+            }
+            assert!(!layout.mix_choice(false).intersects(layout.mix_choice(true)));
+            let mut targets = vec![layout.paper, layout.clear(), layout.sample(), layout.focus(), layout.mix(), layout.replay()];
             targets.extend((0..4).map(|i| layout.header(i)));
             targets.extend((0..15).map(|i| layout.tool(i)));
             targets.extend((0..56).map(|i| layout.color(i)));
@@ -30,7 +34,7 @@ mod tests {
         assert_eq!(layout.color(55).center().x, 1343.5);
         assert_eq!(layout.width(1).center(), pos2(683., 26.));
         assert_eq!(layout.tool(0).size(), vec2(59., 85.));
-        assert_eq!(layout.color(0).size(), vec2(40., 45.));
+        assert_eq!(layout.color(0).size(), vec2(40., 42.));
         assert_eq!(layout.header(3).size(), vec2(112., 46.));
     }
 }
@@ -54,6 +58,11 @@ impl Layout {
     pub fn header(&self, i: usize) -> Rect {
         let x = if i == 3 { self.bounds.right() - 62. * self.scale } else { self.bounds.left() + (62. + 118. * i as f32) * self.scale };
         Rect::from_center_size(pos2(x, self.bounds.top() + 26. * self.scale), vec2(112., 46.) * self.scale)
+    }
+
+    pub fn replay(&self) -> Rect {
+        let x = (self.width(2).right() + self.focus().left()) / 2.;
+        Rect::from_center_size(pos2(x, self.header(0).center().y), vec2(144., 46.) * self.scale)
     }
 
     pub fn focus(&self) -> Rect {
@@ -80,10 +89,19 @@ impl Layout {
         Rect::from_min_size(self.paper.right_top() + vec2(4., 4.) * self.scale, vec2(160., 46.) * self.scale)
     }
 
+    pub fn mix(&self) -> Rect {
+        Rect::from_min_size(self.paper.right_top() + vec2(4., 52.) * self.scale, vec2(160., 40.) * self.scale)
+    }
+
+    pub fn mix_choice(&self, accept: bool) -> Rect {
+        let x = if accept { 110. } else { -110. };
+        Rect::from_center_size(self.paper.center() + vec2(x, 140.) * self.scale, vec2(186., 76.) * self.scale)
+    }
+
     pub fn color(&self, i: usize) -> Rect {
         let x = self.paper.right() + (22.5 + 41. * (i % 4) as f32) * self.scale;
-        let step = (self.paper.height() - 58. * self.scale) / 14.;
-        let y = self.paper.top() + 54. * self.scale + step * ((i / 4) as f32 + 0.5);
+        let step = (self.paper.height() - 100. * self.scale) / 14.;
+        let y = self.paper.top() + 96. * self.scale + step * ((i / 4) as f32 + 0.5);
         Rect::from_center_size(pos2(x, y), vec2(40. * self.scale, step - 2. * self.scale))
     }
 }

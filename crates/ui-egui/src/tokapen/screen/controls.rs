@@ -1,7 +1,8 @@
+use super::super::mix::Command;
 use super::super::model::{Kit, Pen, TOOLS};
 use super::{
     Action, COLORS, INK, NAMES, PANEL, SELECTED, SUN, WHITE, check_color, hit,
-    icons::{clear_icon, focus_icon, glyph, tool_icon},
+    icons::{clear_icon, focus_icon, glyph, mix_icon, replay_icon, tool_icon},
     layout::Layout,
 };
 use crate::PhotocraftApp;
@@ -59,6 +60,12 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         ui.painter().circle_filled(r.center() - vec2(20., 0.) * s, [2.5, 5., 8.5][i] * s, INK);
         ui.painter().text(r.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(12. * s), INK);
     }
+    let replay = layout.replay();
+    if control(ui, replay, "もういっかい", WHITE, false, s) {
+        action = Some(Action::Replay);
+    }
+    replay_icon(ui.painter(), replay.center() - vec2(50., 0.) * s, s);
+    ui.painter().text(replay.center() + vec2(12., 0.) * s, Align2::CENTER_CENTER, "もういっかい", FontId::proportional(15. * s), INK);
     let r = layout.focus();
     let label = if kit.focused { "もどる" } else { "ひろく" };
     if control(ui, r, label, WHITE, kit.focused, s) {
@@ -113,23 +120,40 @@ fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     let s = layout.scale;
     let p = ui.painter();
     let sample = layout.sample();
-    let [r, g, b] = COLORS[kit.shade];
+    let [r, g, b] = kit.rgb();
     let edge = Stroke::new(s, INK.gamma_multiply(0.42));
     p.rect_filled(sample, (10. * s) as u8, WHITE);
     p.circle(sample.center() - vec2(55., 0.) * s, 14. * s, Color32::from_rgb(r, g, b), edge);
-    p.text(sample.center() + vec2(15., 0.) * s, Align2::CENTER_CENTER, NAMES[kit.shade], FontId::proportional(15. * s), INK);
+    p.text(
+        sample.center() + vec2(15., 0.) * s,
+        Align2::CENTER_CENTER,
+        if kit.mixed.is_some() { "まぜたいろ" } else { NAMES[kit.shade] },
+        FontId::proportional(15. * s),
+        INK,
+    );
 
     let mut action = None;
+    let mix = layout.mix();
+    if kit.mixing() {
+        p.text(mix.center(), Align2::CENTER_CENTER, "いろを えらぼう", FontId::proportional(15. * s), INK);
+    } else {
+        if control(ui, mix, "まぜまぜ", WHITE, false, s) {
+            action = Some(Action::Mix(Command::Start));
+        }
+        mix_icon(p, mix.center() - vec2(45., 0.) * s, s);
+        p.text(mix.center() + vec2(13., 0.) * s, Align2::CENTER_CENTER, "まぜまぜ", FontId::proportional(16. * s), INK);
+    }
     for (i, [r, g, b]) in COLORS.into_iter().enumerate() {
         let rect = layout.color(i);
         let center = rect.center();
         let response = hit(ui, rect, NAMES[i]);
         if response.clicked() {
-            action = Some(Action::Color(i));
+            action = Some(if kit.mixing() { Action::Mix(Command::Pick(i)) } else { Action::Color(i) });
         }
         let radius = if response.hovered() { 16.5 } else { 15.5 };
         p.circle(center, radius * s, Color32::from_rgb(r, g, b), edge);
-        if i == kit.shade && kit.pen != Pen::Eraser {
+        let selected = if kit.mixing() { kit.mixer.picks().contains(&Some(i)) } else { kit.mixed.is_none() && i == kit.shade && kit.pen != Pen::Eraser };
+        if selected {
             p.circle_stroke(center, 18.5 * s, Stroke::new(2.5 * s, INK));
             p.add(Shape::line(vec![center + vec2(-7., 0.) * s, center + vec2(-2., 5.) * s, center + vec2(8., -6.) * s], Stroke::new(3. * s, check_color(i))));
         }
@@ -137,7 +161,62 @@ fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     action
 }
 
+fn mixing(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
+    let p = ui.painter();
+    let s = layout.scale;
+    let c = layout.paper.center();
+    let at = |x, y| c + vec2(x, y) * s;
+    let picks = kit.mixer.picks();
+    let result = kit.mixer.preview();
+    let message = match picks {
+        [None, _] => "いろを ふたつ えらんでね",
+        [Some(_), None] => "もう ひとつ えらんでね",
+        _ => "この いろに する？",
+    };
+    let text = |x, y, size, label: &str| {
+        p.text(at(x, y), Align2::CENTER_CENTER, label, FontId::proportional(size * s), INK);
+    };
+    p.rect_filled(Rect::from_center_size(c, vec2(620., 460.) * s), (32. * s) as u8, WHITE);
+    text(0., -154., 32., message);
+    let swatch = |x, radius, color: Option<[u8; 3]>, label: &str| {
+        let fill = color.map_or(PANEL, |[r, g, b]| Color32::from_rgb(r, g, b));
+        p.circle(at(x, -32.), radius * s, fill, Stroke::new(2. * s, INK));
+        if color.is_none() {
+            text(x, -32., 30., "？");
+        }
+        text(x, 56., 18., label);
+    };
+    for (i, pick) in picks.into_iter().enumerate() {
+        swatch(-198. + 183. * i as f32, 55., pick.map(|i| COLORS[i]), pick.map_or("", |i| NAMES[i]));
+    }
+    text(-106., -32., 36., "＋");
+    text(80., -32., 36., "＝");
+    swatch(190., 70., result, "まぜたいろ");
+    let cancel = layout.mix_choice(false);
+    let accept = layout.mix_choice(true);
+    let stop = control(ui, cancel, "やめる", PANEL, false, s);
+    text(-110., 140., 24., "やめる");
+    let apply = if result.is_some() {
+        let clicked = control(ui, accept, "つかう", SELECTED, true, s);
+        text(110., 140., 24., "つかう");
+        clicked
+    } else {
+        false
+    };
+    let selected = palette(ui, kit, layout);
+    if stop {
+        Some(Action::Mix(Command::Cancel))
+    } else if apply {
+        Some(Action::Mix(Command::Accept))
+    } else {
+        selected
+    }
+}
+
 pub(super) fn show(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
+    if kit.mixing() {
+        return mixing(ui, kit, layout);
+    }
     let top = header(app, ui, kit, layout);
     if kit.focused {
         return top;
@@ -184,6 +263,18 @@ mod tests {
         assert!(matches!(click(layout.header(3).center(), &state.kit), Some(Action::Print)));
         assert!(matches!(click(layout.clear().center(), &state.kit), Some(Action::ConfirmErase)));
         assert!(matches!(click(layout.focus().center(), &state.kit), Some(Action::Focus)));
+        assert!(matches!(click(layout.replay().center(), &state.kit), Some(Action::Replay)));
+        assert!(matches!(click(layout.mix().center(), &state.kit), Some(Action::Mix(Command::Start))));
+        let mut mixing = Kit::default();
+        mixing.mix(Command::Start);
+        assert!(click(layout.replay().center(), &mixing).is_none());
+        assert!(click(layout.clear().center(), &mixing).is_none());
+        assert!(matches!(click(layout.color(55).center(), &mixing), Some(Action::Mix(Command::Pick(55)))));
+        assert!(click(layout.mix_choice(true).center(), &mixing).is_none());
+        assert!(matches!(click(layout.mix_choice(false).center(), &mixing), Some(Action::Mix(Command::Cancel))));
+        mixing.mix(Command::Pick(0));
+        mixing.mix(Command::Pick(55));
+        assert!(matches!(click(layout.mix_choice(true).center(), &mixing), Some(Action::Mix(Command::Accept))));
         let mut focused = Kit::default();
         focused.focused = true;
         assert!(matches!(click(layout.focus().center(), &focused), Some(Action::Focus)));

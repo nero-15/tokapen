@@ -1,13 +1,16 @@
 //! The native child workspace. The same session and document remain live in adult mode.
 mod adult;
 mod brushes;
+mod bucket;
 mod gallery;
 mod input;
 mod lifecycle;
+mod mix;
 mod model;
 mod paper;
 mod photo;
 mod print;
+mod replay;
 mod screen;
 mod store;
 #[cfg(test)]
@@ -47,11 +50,14 @@ enum Scene {
 
 pub(crate) struct State {
     adult_menu: adult::MenuState,
+    photo_worker: std::sync::Arc<()>,
     photo_job: Option<photo::Job>,
     scene: Scene,
     paper: Option<paper::Paper>,
     store: store::Store,
     printer: print::PrintState,
+    replay: replay::Replay,
+    fill: Option<bucket::Preview>,
     kit: Kit,
     error: Option<String>,
     keys: Vec<input::Edit>,
@@ -65,11 +71,14 @@ impl PhotocraftApp {
         self.tokapen = Some(Box::new(State {
             adult_menu: Default::default(),
             photo_job: None,
+            photo_worker: Default::default(),
             scene: Scene::Start,
             paper: None,
             store: store::Store::default(),
             printer: print::PrintState::default(),
             kit: Kit::default(),
+            replay: Default::default(),
+            fill: None,
             error: None,
             keys: Vec::new(),
             fullscreen: false,
@@ -123,10 +132,16 @@ impl State {
                 if let Err(error) = self.store.tick(app, &ctx) {
                     self.error = Some(error);
                 }
+                self.replay.record(app);
+                if self.replay.show(ui) {
+                    self.keys.clear();
+                    return Ok(());
+                }
                 for edit in self.keys.drain(..) {
                     history(app, edit == input::Edit::Redo);
                 }
                 self.draw(app, ui)?;
+                self.replay.record(app);
             }
             Scene::Gallery => {
                 if let Some(action) = gallery::show(ui, &mut self.store) {
@@ -137,7 +152,10 @@ impl State {
                         gallery::Action::Back if app.session.active().is_none() => self.new_paper(app)?,
                         gallery::Action::Back => self.resume(app)?,
                         gallery::Action::Open(path) => {
-                            self.store.open(app, &path)?;
+                            if self.store.open(app, &path)? {
+                                self.replay = Default::default();
+                            }
+                            self.fill = None;
                             self.resume(app)?;
                         }
                     }
@@ -155,6 +173,8 @@ impl State {
                         model::Answer::Adult => {
                             self.error = None;
                             self.adult_menu = Default::default();
+                            self.replay = Default::default();
+                            self.fill = None;
                             self.scene = Scene::Adult { last_input: ctx.input(|i| i.time) };
                             app.child_canvas = false;
                             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));

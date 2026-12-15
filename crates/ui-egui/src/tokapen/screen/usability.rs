@@ -1,0 +1,101 @@
+//! Synthetic button measurements only. No input logging in the application.
+use super::{Action, Layout, controls, erase};
+use crate::{
+    PhotocraftApp,
+    tokapen::{
+        mix::Command,
+        model::{Kit, Pen, TOOLS},
+    },
+};
+use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Ui, pos2, vec2};
+
+const SCREENS: [(f32, f32); 4] = [(1366., 768.), (1024., 600.), (800., 600.), (500., 800.)];
+
+fn click<T>(ctx: &Context, bounds: Rect, pos: Pos2, mut show: impl FnMut(&mut Ui) -> Option<T>) -> Option<T> {
+    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+    let mut result = None;
+    for event in [Event::PointerMoved(pos), button(true), button(false)] {
+        let input = RawInput { screen_rect: Some(bounds), events: vec![event], ..Default::default() };
+        ctx.run_ui(input, |ui| {
+            if let Some(action) = show(ui) {
+                result = Some(action);
+            }
+        })
+        .textures_delta
+        .clear();
+    }
+    result
+}
+
+#[test]
+fn measure_visible_controls_and_nearest_gaps() {
+    for (w, h) in SCREENS {
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+        let l = Layout::new(bounds);
+        let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear()];
+        buttons.extend((0..4).map(|i| l.header(i)));
+        buttons.extend((0..3).map(|i| l.width(i)));
+        buttons.extend((0..TOOLS.len()).map(|i| l.tool(i)));
+        buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
+        assert_eq!(buttons.len(), 82);
+
+        let mut nearest = f32::INFINITY;
+        let mut shortest = f32::INFINITY;
+        for (index, button) in buttons.iter().enumerate() {
+            assert!(bounds.contains_rect(*button) && !l.paper.intersects(*button), "{w}x{h} {button:?}");
+            shortest = shortest.min(button.width()).min(button.height());
+            for other in &buttons[..index] {
+                let dx = (button.left() - other.right()).max(other.left() - button.right()).max(0.);
+                let dy = (button.top() - other.bottom()).max(other.top() - button.bottom()).max(0.);
+                nearest = nearest.min(dx.hypot(dy));
+            }
+        }
+        // The closest neighbours are adjacent paint swatches. Preserve at least their designed gap.
+        assert!(nearest + 0.001 >= l.scale, "{w}x{h} {nearest}");
+        assert!(shortest + 0.001 >= 40. * l.scale, "{w}x{h} {shortest}");
+        let clear_gap = l.clear().left() - l.tool(14).right();
+        let print_gap = l.header(3).left() - l.focus().right();
+        assert!(clear_gap + 0.001 >= 2. * l.scale && print_gap + 0.001 >= 6. * l.scale);
+        println!("{w}x{h} points, 82 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}");
+    }
+}
+
+#[test]
+fn edge_clicks_choose_the_intended_action_on_each_screen() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.run("file.new", serde_json::json!({"width":64,"height":64})).unwrap();
+    for (w, h) in SCREENS {
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+        let layout = Layout::new(bounds);
+        let ctx = Context::default();
+        let kit = Kit::default();
+        let press = |pos| click(&ctx, bounds, pos, |ui| controls::show(&app, ui, &kit, &layout));
+        // Stay one logical point inside either edge. egui may resolve clicks in the empty gap to a nearby button.
+        let inset = vec2(1., 0.);
+        assert!(matches!(press(layout.tool(14).right_center() - inset), Some(Action::Tool(Pen::Confetti))));
+        assert!(matches!(press(layout.clear().left_center() + inset), Some(Action::ConfirmErase)));
+        assert!(matches!(press(layout.focus().right_center() - inset), Some(Action::Focus)));
+        assert!(matches!(press(layout.header(3).left_center() + inset), Some(Action::Print)));
+        assert!(matches!(press(layout.color(54).right_center() - inset), Some(Action::Color(54))));
+        assert!(matches!(press(layout.color(55).left_center() + inset), Some(Action::Color(55))));
+        assert!(matches!(press(layout.mix().center_bottom() - vec2(0., 1.)), Some(Action::Mix(Command::Start))));
+        assert!(matches!(press(layout.color(1).center_top() + vec2(0., 1.)), Some(Action::Color(1))));
+
+        let mut mixing = Kit::default();
+        for cmd in [Command::Start, Command::Pick(1), Command::Pick(2)] {
+            mixing.mix(cmd);
+        }
+        let choose = |pos| click(&ctx, bounds, pos, |ui| controls::show(&app, ui, &mixing, &layout));
+        assert!(matches!(choose(layout.mix_choice(false).right_center() - inset), Some(Action::Mix(Command::Cancel))));
+        assert!(matches!(choose(layout.mix_choice(true).left_center() + inset), Some(Action::Mix(Command::Accept))));
+        assert!(choose(layout.clear().center()).is_none());
+
+        let confirm = |pos| click(&ctx, bounds, pos, |ui| erase(ui));
+        let center = bounds.center() + vec2(0., 44. * (w / 560.).min(1.));
+        assert_eq!(confirm(layout.clear().center()), None, "second tap on clear at {w}x{h}");
+        assert_eq!(confirm(center), None);
+        for (offset, expected) in [(-24., false), (24., true)] {
+            assert_eq!(confirm(pos2(center.x + offset, center.y)), Some(expected));
+        }
+    }
+}

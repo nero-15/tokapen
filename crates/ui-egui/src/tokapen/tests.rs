@@ -228,3 +228,30 @@ fn mirrored_and_radial_dabs_share_one_undo_and_do_not_change_the_adult_guide() {
         assert_eq!(st.doc.layers.last().unwrap().surface().unwrap().pixel(300, 200)[3], 0.);
     }
 }
+
+#[test]
+fn dismissing_a_message_with_bucket_selected_does_not_fill_the_paper() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    state.kit.select(model::Pen::Bucket);
+    state.kit.apply(&mut app).unwrap();
+    state.error = Some("すこし かいてから おしてね".into());
+    app.tokapen = Some(state);
+    let before = app.session.active().unwrap().revision;
+    let ctx = app.ctx().clone();
+    let pos = pos2(683., 116.);
+    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+    for event in [Event::PointerMoved(pos), button(true), button(false)] {
+        let input =
+            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0., 0.), egui::vec2(1366., 768.))), events: vec![event], ..Default::default() };
+        ctx.run_ui(input, |ui| {
+            assert!(render(&mut app, ui));
+        })
+        .textures_delta
+        .clear();
+        assert!(app.tokapen.as_ref().unwrap().fill.is_none());
+    }
+    assert!(app.tokapen.as_ref().unwrap().error.is_none());
+    assert_eq!(app.session.active().unwrap().revision, before);
+}

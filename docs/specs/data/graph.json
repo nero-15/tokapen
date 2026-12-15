@@ -16,5 +16,9 @@
   {"id":"KID-10","feature":"drawing","requires":["KID-08","KID-09"],"check":"manual"},
   {"id":"UX-01","feature":"drawing","requires":["KID-06"],"check":"manual"},
   {"id":"UX-02","feature":"drawing","requires":["UX-01","KID-04"],"check":"manual"},
-  {"id":"UX-03","feature":"drawing","requires":["KID-10","UX-02"],"check":"manual"}
+  {"id":"UX-03","feature":"drawing","requires":["KID-10","UX-02"],"check":"manual"},
+  {"id":"KID-11","feature":"drawing","requires":["KID-08"],"check":"manual"},
+  {"id":"KID-12","feature":"drawing","requires":["KID-03","KID-04"],"check":"manual"},
+  {"id":"UX-04","feature":"drawing","requires":["UX-02"],"check":"manual"},
+  {"id":"KID-13","feature":"drawing","requires":["UX-04","KID-02"],"check":"manual"}
 ]

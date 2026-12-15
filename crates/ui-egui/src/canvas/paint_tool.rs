@@ -289,6 +289,11 @@ fn click_tool(app: &mut PhotocraftApp, tool: Tool, at: [f64; 2]) -> bool {
         Tool::PaintBucket => {
             // The press path returns before the stroke paths clear-off call, so the buckets
             // own clear-off on the Background (#12531) happens here, before the options are read.
+            // tokapen: commit the previewed region once on release.
+            #[cfg(not(target_arch = "wasm32"))]
+            if app.child_canvas {
+                return true;
+            }
             clear_off_on_background(app, Tool::PaintBucket);
             let o = app.ui.tool_options.clone();
             let contents = if o.bucket_fill_pattern { "pattern" } else { "foreground" };

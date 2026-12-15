@@ -70,7 +70,7 @@ impl MenuState {
                 if ui.add_enabled(super::photo::ready(app), button("この画像におえかき", true)).clicked() {
                     action = Some(Action::Photo);
                 }
-                ui.label(RichText::new("A4のコピーをこどもがめんで開きます").size(13.).color(INK));
+                ui.label(RichText::new("写真・ぬりえを選び、A4の余白を確認できます").size(13.).color(INK));
             });
             let mut any = false;
             for group in catalog::GROUPS {
@@ -114,17 +114,72 @@ impl MenuState {
     }
 }
 
+enum PreviewAction {
+    Cancel,
+    Switch(super::photo::Mode),
+    Confirm,
+}
+
+fn preview(job: &super::photo::Job, ui: &mut Ui) -> Option<PreviewAction> {
+    use super::photo::Mode;
+    let mut action = None;
+    let screen = ui.ctx().content_rect().size();
+    let width = (screen.x - 68.).clamp(240., 620.).min(((screen.y - 226.) * 3508. / 2480.).max(240.));
+    ui.set_width(width);
+    ui.visuals_mut().override_text_color = Some(INK);
+    ui.label(RichText::new("A4 横 · 仕上がりの確認").strong().size(19.).color(INK));
+    ui.horizontal(|ui| {
+        for (mode, label) in [(Mode::Photo, "写真"), (Mode::Coloring, "ぬりえ")] {
+            let selected = job.mode == mode;
+            let option = button(label, selected).min_size(vec2((width - ui.spacing().item_spacing.x) / 2., 36.));
+            if ui.add_enabled(job.is_preview(), option).clicked() && !selected {
+                action = Some(PreviewAction::Switch(mode));
+            }
+        }
+    });
+    ui.add_space(5.);
+    let (paper, _) = ui.allocate_exact_size(vec2(width, width * 2480. / 3508.), egui::Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(paper, 0, Color32::WHITE);
+    if let Some(texture) = job.texture() {
+        painter.image(texture.id(), paper, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)), Color32::WHITE);
+    } else {
+        painter.text(paper.center(), egui::Align2::CENTER_CENTER, "仕上がりを準備しています…", egui::FontId::proportional(15.), INK);
+    }
+    painter.rect_stroke(paper, 0, Stroke::new(1., EDGE), egui::StrokeKind::Outside);
+    ui.add_space(4.);
+    ui.label(RichText::new("白い余白も含めて、新しい紙にコピーします。元の画像はそのまま残ります。").size(13.).color(INK));
+    ui.horizontal_wrapped(|ui| {
+        if ui.add(button("キャンセル", false)).clicked() {
+            action = Some(PreviewAction::Cancel);
+        }
+        if ui.add_enabled(job.is_preview(), button("こどもに渡す", true)).clicked() {
+            action = Some(PreviewAction::Confirm);
+        }
+    });
+    action
+}
+
 pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
     if app.child_canvas || app.dialog_open() {
         return;
     }
     let Some(mut state) = app.tokapen.take() else { return };
     let ctx = ui.ctx();
-    if state.photo_job.is_some() {
-        egui::Modal::new(Id::unique("tokapen-copy")).show(ctx, |ui| {
-            ui.spinner();
-            ui.label("写真を新しい紙にコピーしています…");
-        });
+    if let Some(job) = &state.photo_job {
+        let cancel = crate::window_keys::take_escape(ctx);
+        let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
+        let modal = egui::Modal::new(Id::unique("tokapen-copy")).frame(frame).show(ctx, |ui| preview(job, ui));
+        let action = if cancel || modal.should_close() { Some(PreviewAction::Cancel) } else { modal.inner };
+        match action {
+            Some(PreviewAction::Cancel) => {
+                state.photo_job = None;
+                ctx.request_repaint();
+            }
+            Some(PreviewAction::Switch(mode)) => state.switch_photo(mode, ctx),
+            Some(PreviewAction::Confirm) => state.confirm_photo(app, ctx),
+            None => {}
+        }
     } else if state.adult_menu.collapsed {
         let origin = ctx.content_rect().center_bottom() - vec2(54., 76.);
         egui::Area::new(Id::unique("tokapen-features-launcher")).default_pos(origin).movable(true).show(ctx, |ui| {

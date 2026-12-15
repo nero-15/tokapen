@@ -54,6 +54,7 @@ impl State {
     }
 
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
+        self.photo_job = None;
         app.child_canvas = true;
         self.fullscreen = false;
         self.error = None;
