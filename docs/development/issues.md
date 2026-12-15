@@ -1,90 +1,45 @@
-# 体験改善の課題一覧
+# 開発課題を探す
 
-[作業台](progress.md) · [受入条件](../specs/drawing/requirements.md) · [操作チェック](../specs/drawing/tasks.md)
+[体験設計](../product/README.md) · [検証シナリオ](../verification/experience.md) · [作業台](progress.md) · [GitHubの未完了一覧](https://github.com/nero-15/tokapen/issues?q=is%3Aissue%20is%3Aopen)
 
-[GitHub Issues](https://github.com/nero-15/tokapen/issues) と仕様を ID で結ぶ。実装後も受入条件を確認するまで Issue を開いておく。写真や端末情報を添付しない。
+## 次の目標
 
-## 何を選んだか
+**白紙を開く → 魚を描く → 目を拡大して直す → 線を残して塗る → 保存して再開 → 画像かPDFで贈る。** 同じ操作を写真台紙でも試す。この一連の操作を優先し、遊びの試作は並行する。
+
+| 着手順 | 主な課題 | 判断に使う結果 |
+| --- | --- | --- |
+| 先に計測・保護 | [#49](https://github.com/nero-15/tokapen/issues/49) 入力遅延、[#65](https://github.com/nero-15/tokapen/issues/65) 作品保護、[#66](https://github.com/nero-15/tokapen/issues/66) アプリ検査、[#68](https://github.com/nero-15/tokapen/issues/68) 再現手順 | 現状の測定値と未実行の試験が分かり、実作品を持ち出さない |
+| 紙と操作 | [#18](https://github.com/nero-15/tokapen/issues/18) トップ、[#55](https://github.com/nero-15/tokapen/issues/55) 選択状態、[#56](https://github.com/nero-15/tokapen/issues/56) キー操作、[#59](https://github.com/nero-15/tokapen/issues/59) 可読性 | 初めての一筆と、道具を替えて描き続けるまで |
+| 直す | [#46](https://github.com/nero-15/tokapen/issues/46) 拡大、[#47](https://github.com/nero-15/tokapen/issues/47) 線と色、[#48](https://github.com/nero-15/tokapen/issues/48) 囲んで移動 | 戻したい所だけ戻り、他の画素が変わらない |
+| 写真と出力 | [#21](https://github.com/nero-15/tokapen/issues/21) 写真選択、[#22](https://github.com/nero-15/tokapen/issues/22) 配置、[#19](https://github.com/nero-15/tokapen/issues/19) 画像、[#20](https://github.com/nero-15/tokapen/issues/20) PDF、[#61](https://github.com/nero-15/tokapen/issues/61) 結果表示 | 元写真・原画・出力ファイルが独立し、中止や失敗から戻れる |
+| 並行する遊び | [#23](https://github.com/nero-15/tokapen/issues/23) 試し描きから [#24](https://github.com/nero-15/tokapen/issues/24) 光るペンへ。[#22](https://github.com/nero-15/tokapen/issues/22) 配置から [#33](https://github.com/nero-15/tokapen/issues/33) 自作シール、[#34](https://github.com/nero-15/tokapen/issues/34) 水族館へ | 紙を狭めず、本人が自分で始めてやめられる |
+
+これは着手順の提案。P0 は先に確かめる候補、P1 は続く候補。候補の受入条件と進捗は GitHub で管理する。採用後は[仕様IDごとの受入条件](../specs/README.md)と[実際の検証結果](progress.md)を正とする。
+
+## 目的別の索引
+
+| 目的 | 機能候補 [#45](https://github.com/nero-15/tokapen/issues/45) | 制作・操作の改善 [#72](https://github.com/nero-15/tokapen/issues/72) |
+| --- | --- | --- |
+| 始める・見つける | [#18](https://github.com/nero-15/tokapen/issues/18) トップ、[#38](https://github.com/nero-15/tokapen/issues/38) なぞり、[#43](https://github.com/nero-15/tokapen/issues/43) 左利きと縦長 | [#51](https://github.com/nero-15/tokapen/issues/51) お手本、[#69](https://github.com/nero-15/tokapen/issues/69) 一筆のヒント、[#71](https://github.com/nero-15/tokapen/issues/71) 展示棚 |
+| 描く・直す | [#39](https://github.com/nero-15/tokapen/issues/39) 型、[#40](https://github.com/nero-15/tokapen/issues/40) 色の再利用、[#41](https://github.com/nero-15/tokapen/issues/41) 図形、[#42](https://github.com/nero-15/tokapen/issues/42) 紙、[#44](https://github.com/nero-15/tokapen/issues/44) 複製 | [#46](https://github.com/nero-15/tokapen/issues/46) 拡大、[#47](https://github.com/nero-15/tokapen/issues/47) 線と色、[#48](https://github.com/nero-15/tokapen/issues/48) 部分編集、[#49](https://github.com/nero-15/tokapen/issues/49) 遅れ、[#50](https://github.com/nero-15/tokapen/issues/50) 筆圧 |
+| 筆で遊ぶ | [#23](https://github.com/nero-15/tokapen/issues/23) 見本、[#24](https://github.com/nero-15/tokapen/issues/24) 光、[#25](https://github.com/nero-15/tokapen/issues/25) 道、[#26](https://github.com/nero-15/tokapen/issues/26) 削り、[#27](https://github.com/nero-15/tokapen/issues/27) 万華鏡、[#28](https://github.com/nero-15/tokapen/issues/28) リボン、[#29](https://github.com/nero-15/tokapen/issues/29) 毛並み、[#30](https://github.com/nero-15/tokapen/issues/30) 水彩、[#31](https://github.com/nero-15/tokapen/issues/31) 変形、[#32](https://github.com/nero-15/tokapen/issues/32) ドット | [#60](https://github.com/nero-15/tokapen/issues/60) 動きの調整 |
+| 写真・動く作品 | [#21](https://github.com/nero-15/tokapen/issues/21) 写真、[#22](https://github.com/nero-15/tokapen/issues/22) 配置、[#33](https://github.com/nero-15/tokapen/issues/33) シール、[#34](https://github.com/nero-15/tokapen/issues/34) 水族館、[#35](https://github.com/nero-15/tokapen/issues/35) 経路、[#36](https://github.com/nero-15/tokapen/issues/36) パラパラ | [#57](https://github.com/nero-15/tokapen/issues/57) ドラッグの代替、[#62](https://github.com/nero-15/tokapen/issues/62) 無効な理由、[#70](https://github.com/nero-15/tokapen/issues/70) 大人の目的検索 |
+| 仕上げる・贈る | [#19](https://github.com/nero-15/tokapen/issues/19) 画像、[#20](https://github.com/nero-15/tokapen/issues/20) PDF、[#37](https://github.com/nero-15/tokapen/issues/37) 絵本 | [#52](https://github.com/nero-15/tokapen/issues/52) 文字、[#53](https://github.com/nero-15/tokapen/issues/53) 額、[#54](https://github.com/nero-15/tokapen/issues/54) 折りカード、[#61](https://github.com/nero-15/tokapen/issues/61) 結果通知 |
+| 操作を支える | [#16](https://github.com/nero-15/tokapen/issues/16) 初見の観察 | [#55](https://github.com/nero-15/tokapen/issues/55) 読み上げ、[#56](https://github.com/nero-15/tokapen/issues/56) キー、[#58](https://github.com/nero-15/tokapen/issues/58) 色の識別、[#59](https://github.com/nero-15/tokapen/issues/59) 文字 |
+| 作品を守る・検証する | [#7](https://github.com/nero-15/tokapen/issues/7) Windows実機、[#17](https://github.com/nero-15/tokapen/issues/17) Mac標準選択 | [#63](https://github.com/nero-15/tokapen/issues/63) 未保存の編集、[#64](https://github.com/nero-15/tokapen/issues/64) 世代復旧、[#65](https://github.com/nero-15/tokapen/issues/65) 公開前保護、[#66](https://github.com/nero-15/tokapen/issues/66) 自動検査、[#67](https://github.com/nero-15/tokapen/issues/67) 再開、[#68](https://github.com/nero-15/tokapen/issues/68) 操作試験 |
+
+## 実装へ移すとき
+
+1. [仕様一覧](../specs/README.md)で既存IDの影響範囲を探す。新しい挙動の要件、設計、作業と依存関係をそろえる。Issue番号は追跡用に残す。
+2. [検証ループ](harness.md)で失敗と修正結果を確認し、[操作試験](../verification/experience.md)で原画・履歴・出力を照合する。未確認は未確認として残す。
+3. 使えるようになった操作だけを[子ども向け手順](../manual/README.md)と大人向け手順に移す。公開情報に実作品や端末情報を添付しない。
+
+## これまでに採用したもの
+
+- [#1](https://github.com/nero-15/tokapen/issues/1)、[#6](https://github.com/nero-15/tokapen/issues/6)、[#12](https://github.com/nero-15/tokapen/issues/12)、[#13](https://github.com/nero-15/tokapen/issues/13)、[#14](https://github.com/nero-15/tokapen/issues/14) で筆、色、紙を整理。[#2](https://github.com/nero-15/tokapen/issues/2) の色ページ案を右側の56色に置き換えた。
+- [#3](https://github.com/nero-15/tokapen/issues/3)、[#4](https://github.com/nero-15/tokapen/issues/4)、[#5](https://github.com/nero-15/tokapen/issues/5)、[#10](https://github.com/nero-15/tokapen/issues/10)、[#15](https://github.com/nero-15/tokapen/issues/15) で大人の機能検索、写真の受け渡し、再読込を整えた。標準のファイル選択は [#17](https://github.com/nero-15/tokapen/issues/17) で引き続き確認する。
+- [#8](https://github.com/nero-15/tokapen/issues/8)、[#9](https://github.com/nero-15/tokapen/issues/9)、[#11](https://github.com/nero-15/tokapen/issues/11) で混色、塗りの予告、再生を追加。試験範囲は[作業台](progress.md)に記録した。
 
 [国内4製品](research-japan.md) · [海外の遊び6製品](research-play.md) · [海外の編集5製品](research-editor.md)
 
-公式資料で機能を調べ、親子が一緒に一枚を作れるかで候補を絞った。製品ごとの応用案は検討時の記録。採用した動作は[画面設計](../specs/drawing/design.md)を参照。
-
-- 子どもが一人で試せるように、かがみと花火は紙の中央を基準にする。片羽を描くと両羽がそろい、同じ線でも花火では6方向に増える。8方向と比べて中心が混み合いにくい6方向から試す。
-- 絵に自信がなくても、一つ押すと花、なぞると花畑になる。線の精度を問わずタップとドラッグで遊べる花・ハート・紙吹雪を採用した。素材は数式から生成する。
-- 大人は「暗い」「くっきり」など困りごとで検索できる。写真を子どもに渡すときは画像を合成して別の紙に固定し、元画像を編集しても子どもの描いた線がずれないようにした。
-- 音や自動再生は、静かな環境での遊びや描画の邪魔にならない止め方を決めてから試す。ぬりえでは線の小さな隙間を判定時だけ塞ぎ、押したまま塗る範囲を確認できる。
-
-## 今回の採用と検証
-
-### [#1](https://github.com/nero-15/tokapen/issues/1) KID-07 一筆で水玉・星・虹を描ける遊びのブラシ
-
-実装済み ／ 描画
-
-水玉、星、虹色、スプレー、マーカーを既存の道具に加える。絵だけで選びやすく、太さ変更、取り消し、保存後の再開、消しゴムからの復帰を確認する。
-
-### [#13](https://github.com/nero-15/tokapen/issues/13) KID-08 右側だけで56色を選ぶ
-
-4列14段で、左から右に色が濃くなる。現在の色名・見本・選択印を右側に集める。[旧案 #2](https://github.com/nero-15/tokapen/issues/2) のページ切り替えは取りやめた。
-
-### KID-10 紙を広げてボタンを整理する
-
-- [#12 紙の面積と左右の非表示](https://github.com/nero-15/tokapen/issues/12)　上の帯を96から52に、紙の内余白を20から8にする。
-- [#14 道具を15種類同時に表示](https://github.com/nero-15/tokapen/issues/14)　絵と名前を2列に置いて一度で選ぶ。
-- [#16 初めての人が押し間違えないか](https://github.com/nero-15/tokapen/issues/16)　4画面で操作領域を自動検査。初めて使う人の押し外しは[匿名の観察票](../manual/usability.md)に記録する。
-
-### [#3](https://github.com/nero-15/tokapen/issues/3) UX-01 大人画面に目的別の機能一覧と検索を置く
-
-実装済み ／ 大人画面
-
-明るい水色と濃い文字で、写真を開く・調整・加工・保存へ進める一覧を作る。閉じた後もすぐに開き直せるようにし、未選択時の操作を案内する。
-
-### [#4](https://github.com/nero-15/tokapen/issues/4) UX-02 写真を開いて加工し、原本を変えずに子ども用の紙へ渡す
-
-実装済み ／ 保存と編集
-
-大人が端末から選んだ写真の見た目を A4 横に収め、別の描画レイヤーを作る。自動保存は作品フォルダーだけに行い、外部への送信は行わない。合成画像で確認する。
-
-[#15 元作品の再読込](https://github.com/nero-15/tokapen/issues/15) では、コピー後のタブが元作品の再読込を妨げないか、未保存のタブが残るか確認する。
-
-### [#5](https://github.com/nero-15/tokapen/issues/5) UX-03 Mac で初回描画から写真加工・再読込まで通しで確認する
-
-通し試験合格・[実機の長押しとファイル選択 #17](https://github.com/nero-15/tokapen/issues/17) を確認中 ／ Mac 検証
-
-検証用プロファイルと合成画像を使う。ブラシ、色、一覧、画像の取り込み、取り消し、保存と再開を確認する。実作品・利用者の画像・端末情報は記録しない。
-
-## 追加採用と実機確認
-
-### [#6](https://github.com/nero-15/tokapen/issues/6) KID-09 遊びの候補を比較する　鏡描き・花火・スタンプ・ぬりえ
-
-対称描画とスタンプを採用 ／ 体験設計
-
-鏡描きは片側の一筆が2か所に、花火は6か所に現れる。どちらも1回で取り消せる。中心に線が集まりやすい花火に対し、花やハートは押した場所にだけ形を残せる。ペンでの追従と紙上の見やすさは #7 で確認する。
-
-### [#7](https://github.com/nero-15/tokapen/issues/7) WIN-01 Windows でペン・復旧・A4 印刷を確認する
-
-保留 ／ Windows 検証
-
-Mac での確認後に別途実施。初回起動、長い一筆の強制終了後の復旧、印刷余白と重複防止、ペン入力の追従を合成作品で確認。個人情報・機器名は記録しない。
-
-## 調査から採用した4つの操作
-
-1. [#10 写真の仕上がりを確認](https://github.com/nero-15/tokapen/issues/10)　縦写真を渡す前に上下左右の余白が分かるようにする。
-2. [#8 まぜまぜ](https://github.com/nero-15/tokapen/issues/8)　作品の外で2色を混ぜて試せるようにする。
-3. [#9 ぬりえ](https://github.com/nero-15/tokapen/issues/9)　線の隙間から漏れそうな色を先に見せる。
-4. [#11 もういっかい](https://github.com/nero-15/tokapen/issues/11)　直近32コマを最大512ピクセルで保持。タップで再生を止め、次の一筆から描ける。大人画面や別の作品に移ると破棄する。
-
-## 遊びの比較表
-
-今は押して動かすだけで絵が変わり、一筆で戻せるものを優先した。水玉で模様、星で夜空、シャボン玉で色の変化、スプレーで霧、マーカーで重なりを楽しめる。
-
-| 候補 | 試したい遊び | 採用前に確かめること |
-| --- | --- | --- |
-| 鏡描き | 片方の羽でちょうちょが完成 | 中央線で二重に濃くならない |
-| 花火 | タップした場所から放射状の星 | 点滅を使わず一度で戻せる |
-| スタンプ | 花・葉・足跡を並べて道を作る | 自作の絵柄で印刷も鮮明 |
-| ぬりえ | 写真の輪郭に好きな色をのせる | 人物や背景を端末内だけで処理 |
-| リボン | 曲がると裏の色が見える | 急な折り返しで形が崩れない |
-| 万華鏡 | 真ん中を囲む模様ができる | ペンに追従し、紙の端でも止まらない |
-| 紙吹雪 | 細い線に小さな色紙を散らす | 太さで密度を変え、印刷時も見分けられる |
-| もようローラー | 道路・線路・波をひと筆で延ばす | 短い線や曲線でもつなぎ目が見えない |
+鏡は片羽から両羽を、花火は一筆から6方向の模様を作る。中心が混みすぎないよう花火は6方向から試した。花やハートはタップでも使えるよう数式で形を作る。写真は合成したコピーを背景にし、元画像を編集しても子どもの線がずれないようにする。各候補の追加調査は個別Issueの参考資料を参照。

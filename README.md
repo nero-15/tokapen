@@ -24,6 +24,8 @@
 
 ## 開発に参加する
 
+[目指す描き心地と次期案](docs/product/README.md) · [課題を目的別に探す](docs/development/issues.md) · [制作の通し試験](docs/verification/experience.md)
+
 | やりたいこと | 読む場所 |
 | --- | --- |
 | 最初の環境を用意する | [開発ガイド](docs/development/README.md) · [ビルド](docs/development/harness.md) |

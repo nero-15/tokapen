@@ -1,5 +1,7 @@
 # 検証一覧
 
+[制作の通し試験とアクセシビリティ](experience.md) · [初見の観察票](../manual/usability.md)
+
 [文書一覧](../README.md) · [作業台](../development/progress.md) · [マイルストーン](../development/milestones.md)
 
 ## 開発環境で確かめること

@@ -1,5 +1,7 @@
 # 仕様一覧
 
+現行版の受入条件は下表から開く。[体験設計](../product/README.md)と[開発課題](../development/issues.md)には次期案が含まれる。実装に入るときは変更する挙動に対応するIDを選び、要件・設計・作業・依存関係を一緒に更新する。
+
 | 範囲 | 受入条件 | 設計 | 作業 |
 | --- | --- | --- | --- |
 | BASE-01〜02、DOC-01、PKG-01、WIN-01 | [開発基盤](foundation/requirements.md) | [検査と依存](foundation/design.md) | [基盤作業](foundation/tasks.md) |
