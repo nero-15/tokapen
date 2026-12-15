@@ -21,7 +21,8 @@
 | 「さくひん」と自動保存（KID-04） | [一覧](../../crates/ui-egui/src/tokapen/gallery.rs) → [保存・再読込](../../crates/ui-egui/src/tokapen/store.rs) → [保存のタイミング](../../crates/ui-egui/src/tokapen/store/clock.rs)と[作品フォルダー・世代管理](../../crates/ui-egui/src/tokapen/store/files.rs)。 |
 | 印刷する前の確認と送信（KID-05） | [プレビューと送信](../../crates/ui-egui/src/tokapen/print.rs) → [枚数制限](../../crates/ui-egui/src/tokapen/print/limit.rs) → [印刷命令](../../crates/engine-core/src/cmd/print_cmds.rs)。送信成功と紙への印刷完了は別に確認する。 |
 | 遊びと色（KID-07〜10） | [ブラシ](../../crates/ui-egui/src/tokapen/brushes.rs) · [道具](../../crates/ui-egui/src/tokapen/model.rs) · [色と紙](../../crates/ui-egui/src/tokapen/screen.rs) |
-| 機能一覧と写真（UX-01・02） | [一覧](../../crates/ui-egui/src/tokapen/adult.rs) · [検索対象](../../crates/ui-egui/src/tokapen/adult/catalog.rs) · [写真から新しい紙へ](../../crates/ui-egui/src/tokapen/photo.rs) |
+| 混色・再生・ぬりえ（KID-11〜13） | [色の決定](../../crates/ui-egui/src/tokapen/mix.rs) · [縮小画像の再生](../../crates/ui-egui/src/tokapen/replay.rs) · [バケツの範囲](../../crates/ui-egui/src/tokapen/bucket.rs) · [線画](../../crates/ui-egui/src/tokapen/photo/lines.rs) |
+| 機能一覧と写真（UX-01・02・04） | [一覧](../../crates/ui-egui/src/tokapen/adult.rs) · [検索対象](../../crates/ui-egui/src/tokapen/adult/catalog.rs) · [写真から新しい紙へ](../../crates/ui-egui/src/tokapen/photo.rs) |
 | 大人の画面への切り替え（KID-06） | [長押しの入口](../../crates/ui-egui/src/tokapen/gallery.rs) → [かけ算の判定](../../crates/ui-egui/src/tokapen/model.rs) → [画面の切り替え](../../crates/ui-egui/src/tokapen/mod.rs) → [無操作時の復帰と終了](../../crates/ui-egui/src/tokapen/lifecycle.rs)。大人用の配色は [theme_tokapen.rs](../../crates/ui-egui/src/theme_tokapen.rs)。 |
 
 ## tokapen と上流の境界
