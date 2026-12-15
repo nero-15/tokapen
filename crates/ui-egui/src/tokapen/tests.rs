@@ -1,5 +1,6 @@
 use super::*;
-use egui::{Event, pos2};
+use egui::{Event, Key, Modifiers, PointerButton, pos2};
+use serde_json::json;
 
 fn start() -> (Box<PhotocraftApp>, tempfile::TempDir) {
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
@@ -23,7 +24,7 @@ fn child_input_keeps_primary_strokes_but_blocks_desktop_events() {
     }
     assert!(filter(&mut app, &mut input));
     assert!(matches!(input.events.as_slice(),[Event::PointerButton{button:PointerButton::Primary,modifiers,..}] if modifiers.is_none()));
-    assert!(app.tokapen.as_ref().unwrap().keys.undo);
+    assert_eq!(app.tokapen.as_ref().unwrap().keys, [input::Edit::Undo]);
 }
 
 #[test]
@@ -115,4 +116,77 @@ fn fifty_separate_marks_can_be_undone_and_redone() {
         history(&mut app, true);
     }
     assert_eq!(pixels(&app), marked);
+}
+
+#[test]
+fn first_event_after_idle_deadline_returns_to_child() {
+    let (mut app, _dir) = start();
+    app.child_canvas = false;
+    let state = app.tokapen.as_mut().unwrap();
+    state.scene = Scene::Adult { last_input: 1. };
+    let ctx = app.ctx().clone();
+    let input = egui::RawInput { time: Some(301.), events: vec![Event::PointerMoved(pos2(40., 40.))], ..Default::default() };
+    ctx.run_ui(input, |_| {
+        logic(&mut app, &ctx);
+    })
+    .textures_delta
+    .clear();
+    assert!(app.child_canvas);
+    assert!(matches!(app.tokapen.as_ref().unwrap().scene, Scene::Gallery));
+}
+
+#[test]
+fn close_cannot_publish_a_late_adult_tab_as_child_art() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    app.run("file.new", json!({"width":12,"height":18})).unwrap();
+    app.run("layer.new.layer", json!({})).unwrap();
+    assert_eq!(state.close_requested(&mut app), craft::ui::shell::embed::CloseDecision::Hold);
+    state.store.refresh().unwrap();
+    assert!(!state.store.has_art());
+    assert!(app.session.documents()[1].is_dirty());
+    assert_eq!(state.paper.unwrap().doc, app.session.active().unwrap().doc.id);
+}
+
+#[test]
+fn history_shortcuts_in_one_frame_keep_order_and_repetitions() {
+    let (mut app, _dir) = start();
+    app.tokapen.as_mut().unwrap().scene = Scene::Drawing;
+    let mut raw = egui::RawInput::default();
+    for key in [Key::Z, Key::Z, Key::Y] {
+        raw.events.push(Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::CTRL });
+    }
+    assert!(filter(&mut app, &mut raw));
+    assert_eq!(app.tokapen.as_ref().unwrap().keys, [input::Edit::Undo, input::Edit::Undo, input::Edit::Redo]);
+}
+
+#[test]
+fn child_resume_restores_paint_layer_and_deselects_adult_selection() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    let st = app.session.active().unwrap();
+    let layer = st.active_layer;
+    let bg = st.doc.background().unwrap().id;
+    app.run("layer.select", json!({"layer": bg.0})).unwrap();
+    app.run("select.all", json!({})).unwrap();
+    state.scene = Scene::Gallery;
+    state.resume(&mut app).unwrap();
+    let st = app.session.active().unwrap();
+    assert_eq!(st.active_layer, layer);
+    assert!(st.doc.selection.is_none());
+}
+
+#[test]
+fn child_does_not_unlock_a_protected_paint_layer() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    let id = app.session.active().unwrap().active_layer.unwrap();
+    app.run("layer.lockLayers", json!({"pixels": true})).unwrap();
+    state.scene = Scene::Gallery;
+    assert!(state.resume(&mut app).is_err());
+    assert!(matches!(state.scene, Scene::Gallery));
+    assert!(app.session.active().unwrap().doc.effective_locks(id).pixels);
 }

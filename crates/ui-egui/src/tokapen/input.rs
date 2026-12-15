@@ -1,0 +1,59 @@
+//! Only plain primary input and the two history shortcuts reach the child workspace.
+use super::Scene;
+use crate::PhotocraftApp;
+use egui::{Event, Key, Modifiers, PointerButton};
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Edit {
+    Undo,
+    Redo,
+}
+
+pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> bool {
+    // Before egui dispatches the first event after sleep, discard the stale
+    // gesture. The logic pass will restore the child's gallery.
+    if let (Some(state), Some(time)) = (app.tokapen.as_ref(), input.time)
+        && state.adult_expired(time)
+    {
+        input.events.clear();
+        input.dropped_files.clear();
+        input.hovered_files.clear();
+        return true;
+    }
+    if !app.child_canvas {
+        return false;
+    }
+    input.dropped_files.clear();
+    input.hovered_files.clear();
+    if app.ctx().input(|i| i.modifiers.any()) {
+        input.events.push(Event::ModifiersChanged(Modifiers::NONE));
+    }
+    let Some(state) = &mut app.tokapen else { return false };
+    input.events.retain_mut(|e| match e {
+        Event::Key { key, pressed: true, repeat: false, modifiers, .. } if modifiers.ctrl && !modifiers.alt && !modifiers.shift => {
+            if matches!(state.scene, Scene::Drawing) && !state.printer.is_open() {
+                match key {
+                    Key::Z => state.keys.push(Edit::Undo),
+                    Key::Y => state.keys.push(Edit::Redo),
+                    _ => {}
+                }
+            }
+            false
+        }
+        Event::PointerButton { button, modifiers, .. } => {
+            *modifiers = Modifiers::NONE;
+            *button == PointerButton::Primary
+        }
+        Event::ModifiersChanged(modifiers) => {
+            *modifiers = Modifiers::NONE;
+            true
+        }
+        Event::WindowFocused(true) => {
+            state.fullscreen = false;
+            true
+        }
+        Event::PointerMoved(_) | Event::PointerGone | Event::WindowFocused(_) | Event::Touch { .. } | Event::MouseMoved(_) => true,
+        _ => false,
+    });
+    true
+}
