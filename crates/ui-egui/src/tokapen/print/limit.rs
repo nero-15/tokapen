@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use web_time::{Duration, Instant};
 
 const LIMIT: &str = "きょうは おしまい";
-const DAILY: u8 = 10;
+const DAILY: usize = 10;
 
 #[derive(Default)]
 pub(super) struct Lock {
@@ -31,13 +31,55 @@ impl Lock {
     }
 }
 
-// An exclusive file creation reserves one sheet even across simultaneous app instances.
-// On a crash or ambiguous spooler error keep the reservation until an adult resets it.
-pub(super) fn reserve(root: &Path, date: &str) -> Result<PathBuf, &'static str> {
+// Never follow a redirected ticket directory. Windows junctions also carry
+// FILE_ATTRIBUTE_REPARSE_POINT and need not appear as ordinary symbolic links.
+fn ensure_dir(dir: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let meta = fs::symlink_metadata(dir)?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Err(std::io::Error::from(ErrorKind::InvalidData));
+        }
+    }
+    if !meta.is_dir() {
+        return Err(std::io::Error::from(ErrorKind::InvalidData));
+    }
+    Ok(())
+}
+
+// Validate all ten slots before resetting any. Only empty regular files are tickets.
+fn tickets(root: &Path, date: &str) -> std::io::Result<Vec<PathBuf>> {
+    ensure_dir(root)?;
     let day = root.join(date);
-    fs::create_dir_all(&day).map_err(|_| super::HELP)?;
+    ensure_dir(&day)?;
+    let mut used = Vec::new();
     for n in 1..=DAILY {
         let ticket = day.join(n.to_string());
+        match fs::symlink_metadata(&ticket) {
+            Ok(meta) if meta.is_file() && meta.len() == 0 => used.push(ticket),
+            Ok(_) => return Err(std::io::Error::from(ErrorKind::InvalidData)),
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(used)
+}
+
+pub(super) fn check(root: &Path, date: &str) -> Result<(), &'static str> {
+    if tickets(root, date).map_err(|_| super::HELP)?.len() == DAILY {
+        return Err(LIMIT);
+    }
+    Ok(())
+}
+
+// Recheck at confirmation, even after a successful preview. Exclusive creation
+// protects the cap across app instances. Uncertain submissions retain their slot.
+pub(super) fn reserve(root: &Path, date: &str) -> Result<PathBuf, &'static str> {
+    check(root, date)?;
+    for n in 1..=DAILY {
+        let ticket = root.join(date).join(n.to_string());
         match fs::File::create_new(&ticket) {
             Ok(_) => return Ok(ticket),
             Err(err) if err.kind() == ErrorKind::AlreadyExists => continue,
@@ -48,11 +90,8 @@ pub(super) fn reserve(root: &Path, date: &str) -> Result<PathBuf, &'static str> 
 }
 
 pub(super) fn reset(root: &Path, date: &str) -> std::io::Result<()> {
-    for n in 1..=DAILY {
-        match fs::remove_file(root.join(date).join(n.to_string())) {
-            Err(err) if err.kind() != ErrorKind::NotFound => return Err(err),
-            _ => {}
-        }
+    for ticket in tickets(root, date)? {
+        fs::remove_file(ticket)?;
     }
     Ok(())
 }
@@ -80,9 +119,34 @@ mod tests {
         for _ in 0..10 {
             reserve(temp.path(), date).unwrap();
         }
+        assert_eq!(check(temp.path(), date), Err(LIMIT));
         assert_eq!(reserve(temp.path(), date), Err(LIMIT));
         reserve(temp.path(), "2026-12-16").unwrap();
         reset(temp.path(), date).unwrap();
         reserve(temp.path(), date).unwrap();
+    }
+
+    #[test]
+    fn adult_reset_preserves_unrecognized_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let date = "2026-12-15";
+        let ticket = reserve(temp.path(), date).unwrap();
+        fs::write(&ticket, b"not a ticket").unwrap();
+        assert!(reset(temp.path(), date).is_err());
+        assert_eq!(fs::read(ticket).unwrap(), b"not a ticket");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_follow_a_redirected_ticket_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let date = "2026-12-15";
+        std::os::unix::fs::symlink(outside.path(), temp.path().join(date)).unwrap();
+        let other = outside.path().join("1");
+        fs::File::create(&other).unwrap();
+        assert!(reset(temp.path(), date).is_err());
+        assert!(other.exists());
+        assert!(reserve(temp.path(), date).is_err());
     }
 }

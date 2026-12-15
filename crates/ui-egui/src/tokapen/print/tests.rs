@@ -50,3 +50,28 @@ fn no_fallback_to_letter_or_virtual_file_dialog() {
         assert!(placement(&doc, &bad).is_err());
     }
 }
+
+#[test]
+fn waiting_during_cooldown_does_not_freeze_the_screen() {
+    let mut state = PrintState::default();
+    let now = Instant::now();
+    state.lock.finish(now);
+    state.phase = Phase::Waiting;
+    assert!(!state.can_prepare(false, now));
+    assert!(!state.can_prepare(true, now + Duration::from_secs(20)));
+    assert!(state.can_prepare(false, now + Duration::from_secs(20)));
+    state.back();
+    assert!(!state.can_prepare(false, now + Duration::from_secs(20)));
+}
+
+#[test]
+fn a_cancelled_preview_never_overwrites_a_later_request() {
+    let worker = std::thread::spawn(|| Err("old"));
+    let mut state = PrintState { phase: Phase::Preparing(worker), ..Default::default() };
+    state.back();
+    assert!(!state.is_open());
+    state.phase = Phase::Waiting;
+    assert!(matches!(state.cancelled.take().unwrap().join(), Ok(Err("old"))));
+    state.poll();
+    assert!(matches!(state.phase, Phase::Waiting));
+}

@@ -29,14 +29,26 @@ struct Preview {
 }
 
 #[derive(Default)]
+enum Phase {
+    #[default]
+    Closed,
+    Waiting,
+    Preparing(JoinHandle<Outcome<Preview>>),
+    Ready(Box<Preview>),
+    Sending(JoinHandle<Outcome<()>>),
+    Message(&'static str),
+}
+
+#[derive(Default)]
 pub(super) struct PrintState {
-    open: bool,
+    phase: Phase,
+    // A cancelled driver query cannot be interrupted. Never display its result.
     cancelled: Option<JoinHandle<Outcome<Preview>>>,
-    preparing: Option<JoinHandle<Outcome<Preview>>>,
-    preview: Option<Preview>,
-    sending: Option<JoinHandle<Outcome<()>>>,
     lock: limit::Lock,
-    message: &'static str,
+}
+
+fn print_dir() -> Outcome<std::path::PathBuf> {
+    super::data_dir().map(|dir| dir.join("prints")).ok_or(HELP)
 }
 
 fn today() -> String {
@@ -82,6 +94,7 @@ fn prepare(doc: Arc<Document>, ctx: egui::Context) -> Outcome<Preview> {
     if cfg!(test) {
         return Err(HELP);
     }
+    limit::check(&print_dir()?, &today())?;
     let page = Session::new().execute("file.print.page", json!({"orientation":"landscape"})).map_err(|_| HELP)?;
     let (args, layout) = placement(&doc, &page)?;
     let thumb = photocraft_compose::thumbnail(&doc, 900);
@@ -96,114 +109,130 @@ fn submit(preview: Preview) -> Outcome<()> {
     }
     let mut session = Session::new();
     session.add_document((*preview.doc).clone(), None);
-    limit::reserve(&super::data_dir().ok_or(HELP)?.join("prints"), &today())?;
+    limit::reserve(&print_dir()?, &today())?;
     let reply = session.execute("file.print", preview.args).map_err(|_| HELP)?;
     if reply["sent"] == true { Ok(()) } else { Err(HELP) }
 }
 
 impl PrintState {
     pub(super) fn is_open(&self) -> bool {
-        self.open
+        !matches!(self.phase, Phase::Closed)
     }
 
     pub(super) fn busy(&self) -> bool {
-        self.sending.is_some()
+        matches!(self.phase, Phase::Sending(_))
     }
 
     pub(super) fn reset_limit(&mut self) -> bool {
-        !self.busy() && super::data_dir().is_some_and(|dir| limit::reset(&dir.join("prints"), &today()).is_ok())
+        !self.busy() && print_dir().is_ok_and(|dir| limit::reset(&dir, &today()).is_ok())
     }
 
     pub(super) fn open(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) {
-        if self.open {
-            return;
+        if !self.is_open() {
+            self.phase = Phase::Waiting;
+            self.start_preview(app, ctx);
         }
-        self.open = true;
-        self.message = WAIT;
+    }
+
+    fn can_prepare(&self, printing: bool, now: Instant) -> bool {
+        matches!(self.phase, Phase::Waiting) && !printing && self.cancelled.is_none() && self.lock.available(now)
+    }
+
+    fn start_preview(&mut self, app: &PhotocraftApp, ctx: &egui::Context) {
         if self.cancelled.as_ref().is_some_and(JoinHandle::is_finished) {
             self.cancelled = None;
         }
-        if app.printing() || self.cancelled.is_some() || !self.lock.available(Instant::now()) {
+        if !self.can_prepare(app.printing(), Instant::now()) {
             return;
         }
-        self.message = HELP;
-        let Some(doc) = app.session.active().map(|s| s.doc.clone()) else { return };
+        let Some(doc) = app.session.active().map(|s| s.doc.clone()) else {
+            self.phase = Phase::Message(HELP);
+            return;
+        };
         let ctx = ctx.clone();
-        self.preparing = Builder::new().name("tokapen-preview".into()).spawn(move || prepare(doc, ctx)).ok();
+        self.phase = Builder::new().name("tokapen-preview".into()).spawn(move || prepare(doc, ctx)).map_or(Phase::Message(HELP), Phase::Preparing);
     }
 
     fn poll(&mut self) {
-        if self.preparing.as_ref().is_some_and(JoinHandle::is_finished)
-            && let Some(worker) = self.preparing.take()
-        {
-            match worker.join().unwrap_or(Err(HELP)) {
-                Ok(preview) => self.preview = Some(preview),
-                Err(message) => self.message = message,
+        self.phase = match std::mem::take(&mut self.phase) {
+            Phase::Preparing(worker) if worker.is_finished() => match worker.join().unwrap_or(Err(HELP)) {
+                Ok(preview) => Phase::Ready(Box::new(preview)),
+                Err(message) => Phase::Message(message),
+            },
+            Phase::Sending(worker) if worker.is_finished() => {
+                self.lock.finish(Instant::now());
+                Phase::Message(match worker.join().unwrap_or(Err(HELP)) {
+                    Ok(()) => "ぷりんたーに おくったよ",
+                    Err(message) => message,
+                })
             }
+            phase => phase,
+        };
+    }
+
+    fn back(&mut self) {
+        if self.busy() {
+            return;
         }
-        if self.sending.as_ref().is_some_and(JoinHandle::is_finished)
-            && let Some(worker) = self.sending.take()
-        {
-            self.lock.finish(Instant::now());
-            self.message = match worker.join().unwrap_or(Err(HELP)) {
-                Ok(()) => "ぷりんたーに おくったよ",
-                Err(message) => message,
+        if let Phase::Preparing(worker) = std::mem::take(&mut self.phase) {
+            self.cancelled = Some(worker);
+        }
+    }
+
+    fn confirm(&mut self) {
+        if !matches!(self.phase, Phase::Ready(_)) || !self.lock.begin(Instant::now()) {
+            return;
+        }
+        if let Phase::Ready(preview) = std::mem::take(&mut self.phase) {
+            self.phase = match Builder::new().name("tokapen-print".into()).spawn(move || submit(*preview)) {
+                Ok(worker) => Phase::Sending(worker),
+                Err(_) => {
+                    self.lock.finish(Instant::now());
+                    Phase::Message(HELP)
+                }
             };
         }
     }
 
     pub(super) fn show(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) {
         self.poll();
-        if self.busy() || self.preparing.is_some() {
+        self.start_preview(app, ui.ctx());
+        let title = match &self.phase {
+            Phase::Closed => return,
+            Phase::Ready(_) => "この えを ぷりんと する？",
+            Phase::Sending(_) => "おくって いるよ",
+            Phase::Waiting | Phase::Preparing(_) => WAIT,
+            Phase::Message(message) => message,
+        };
+        if matches!(self.phase, Phase::Waiting | Phase::Preparing(_) | Phase::Sending(_)) {
             ui.ctx().request_repaint_after(Duration::from_millis(60));
         }
         let mut confirm = false;
         let mut back = false;
         ui.vertical_centered(|ui| {
-            let title = if self.preview.is_some() {
-                "この えを ぷりんと する？"
-            } else if self.busy() {
-                "おくって いるよ"
-            } else if self.preparing.is_some() {
-                WAIT
-            } else {
-                self.message
-            };
             ui.add_space(12.0);
             ui.label(RichText::new(title).size(24.0).strong().color(INK));
             ui.add_space(12.0);
-            if let Some(preview) = &self.preview {
+            if let Phase::Ready(preview) = &self.phase {
                 preview.paint(ui);
             }
             ui.add_space(14.0);
             if !self.busy() {
-                let width = if self.preview.is_some() { 304.0 } else { 140.0 };
+                let width = if matches!(self.phase, Phase::Ready(_)) { 304.0 } else { 140.0 };
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
                     back = action(ui, "もどる", Color32::WHITE, INK);
-                    if self.preview.is_some() {
+                    if matches!(self.phase, Phase::Ready(_)) {
                         ui.add_space(12.0);
-                        confirm = action(ui, "ぷりんと", Color32::from_rgb(255, 212, 106), INK);
+                        confirm = action(ui, "ぷりんと", super::screen::SUN, INK);
                     }
                 });
             }
         });
         if back {
-            if self.preparing.is_some() {
-                self.cancelled = self.preparing.take();
-            }
-            self.open = false;
-            self.preview = None;
-        } else if confirm
-            && !app.printing()
-            && self.lock.begin(Instant::now())
-            && let Some(preview) = self.preview.take()
-        {
-            self.sending = Builder::new().name("tokapen-print".into()).spawn(move || submit(preview)).ok();
-            if self.sending.is_none() {
-                self.lock.finish(Instant::now());
-                self.message = HELP;
-            }
+            self.back();
+        } else if confirm && !app.printing() {
+            self.confirm();
             ui.ctx().request_repaint();
         }
     }
