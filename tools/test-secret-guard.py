@@ -61,6 +61,17 @@ class SecretGuardTests(unittest.TestCase):
         line=f"{ref} {oid} refs/heads/test {remote_old}\n"
         self.guard("pre-push","origin",str(self.remote),data=line,ok=ok)
 
+    def test_upstream_sonar_ids_only_in_history(self):
+        reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
+        finding = dict(File="044fbcac24d11616ac6f18f051a4b0e6f858e72a.txt",
+                       RuleID="generic-api-key", StartLine=175, EndLine=175)
+        self.assertFalse(reviewed(finding))
+        for line in range(175, 280, 8):
+            self.assertTrue(reviewed(dict(finding, StartLine=line, EndLine=line), history=True))
+        for fields in [dict(StartLine=176, EndLine=176), dict(EndLine=176),
+                       dict(RuleID="private-key"), dict(File="other.txt")]:
+            self.assertFalse(reviewed({**finding, **fields}, history=True))
+
     def test_exact_index_and_binary(self):
         self.write("sample.txt","clean")
         self.git("add","sample.txt")
