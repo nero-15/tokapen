@@ -1,0 +1,155 @@
+//! Exercise the desktop shell with synthetic pointer events and an in-memory file picker.
+#![cfg(not(target_arch = "wasm32"))]
+use craft::host::{Picked, ScriptedFiles};
+use egui::{Event, PointerButton, Pos2, vec2};
+use egui_kittest::{Harness, kittest::Queryable};
+use photocraft_engine::Session;
+use photocraft_ui_egui::{PhotocraftApp, Services};
+use std::sync::Arc;
+
+type App = Harness<'static, Box<PhotocraftApp>>;
+
+fn pointer(h: &mut App, pos: Pos2, pressed: bool) {
+    h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() });
+    h.run_steps(1);
+}
+
+fn click(h: &mut App, label: &str) {
+    let pos = h.query_all_by_label(label).next().unwrap_or_else(|| panic!("Missing {label}")).rect().center();
+    click_at(h, pos);
+}
+
+fn click_at(h: &mut App, pos: Pos2) {
+    h.event(Event::PointerMoved(pos));
+    h.run_steps(1);
+    pointer(h, pos, true);
+    pointer(h, pos, false);
+    h.run_steps(3);
+}
+
+// This harness checks actions and document state. Native font coverage is checked separately.
+fn desktop(services: Services) -> App {
+    let mut h = Harness::builder().allow_missing_glyphs().with_size(vec2(1366., 768.)).with_step_dt(0.05).build_eframe(move |cc| {
+        PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
+        let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), Session::new(), services);
+        app.enable_tokapen();
+        app
+    });
+    h.run_steps(5);
+    h
+}
+
+#[test]
+fn gallery_to_photo_and_back() {
+    // Isolate both the host's preferences and the child's autosaves without
+    // changing the environment of other tests in this process.
+    if std::env::var_os("TOKAPEN_WORKFLOW_CHILD").is_none() {
+        let profile = tempfile::tempdir().unwrap();
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .env("TOKAPEN_CONFIG_DIR", profile.path())
+                .env("TOKAPEN_WORKFLOW_CHILD", "1")
+                .args(["--exact", "gallery_to_photo_and_back", "--nocapture"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        return;
+    }
+    let files = Arc::new(ScriptedFiles::held());
+    let services = Services {
+        files: Some(files.clone()),
+        import: Some(Box::new(|name, bytes, opts| {
+            photocraft_io::import_with_options(name, bytes, opts).map(|r| (r.document, r.warnings)).map_err(|e| e.to_string())
+        })),
+        ..Default::default()
+    };
+    let mut h = desktop(services);
+    click(&mut h, "さくひん");
+    let gate = h.query_all_by_label_contains("おとな・写真").next().unwrap().rect().center();
+    h.event(Event::PointerMoved(gate));
+    h.run_steps(1);
+    pointer(&mut h, gate, true);
+    for _ in 0..50 {
+        if h.query_all_by_label("OK").next().is_some() {
+            break;
+        }
+        h.run_steps(1);
+    }
+    assert!(h.query_all_by_label("OK").next().is_some(), "long press should reach the keypad");
+    let answer = h
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| {
+            let egui::Shape::Text(text) = &clipped.shape else { return None };
+            let (left, right) = text.galley.text().strip_suffix(" = ？")?.split_once(" × ")?;
+            Some(left.parse::<u8>().ok()? * right.parse::<u8>().ok()?)
+        })
+        .expect("visible multiplication prompt");
+    pointer(&mut h, gate, false);
+    for digit in answer.to_string().chars() {
+        click(&mut h, &digit.to_string());
+    }
+    click(&mut h, "OK");
+    // Allow the newly opened desktop and modal to settle before measuring a button.
+    h.run_steps(8);
+    click(&mut h, "写真を開く");
+    assert_eq!(files.open(), 1);
+    let mut src = Session::new();
+    src.execute("file.new", serde_json::json!({"width":80,"height":40,"background":"#ff0000"})).unwrap();
+    let png = photocraft_io::export(&src.active().unwrap().doc, "p.png", &Default::default()).unwrap().bytes;
+    files.answer(Picked::Contents(vec![("sample.png".into(), png)])).unwrap();
+    h.run_steps(6);
+    assert_eq!(h.state().session.active().unwrap().doc.size.width, 80);
+    click(&mut h, "機能一覧");
+    let search = h
+        .output()
+        .shapes
+        .iter()
+        .find_map(|clipped| {
+            let egui::Shape::Text(text) = &clipped.shape else { return None };
+            text.galley.text().starts_with("機能を検索").then_some(text.pos + vec2(20., 8.))
+        })
+        .expect("search prompt");
+    click_at(&mut h, search);
+    h.event(Event::Text("90".into()));
+    h.run_steps(4);
+    assert!(h.query_all_by_label("写真を開く").next().is_none());
+    click(&mut h, "右に90度回転");
+    assert_eq!(h.state().session.active().unwrap().doc.size.width, 40);
+    click(&mut h, "機能一覧");
+    click(&mut h, "この画像におえかき");
+    for _ in 0..500 {
+        if h.query_all_by_label("かがみ").next().is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    let st = h.state().session.active().unwrap();
+    assert_eq!(st.doc.size.width, 3508);
+    assert!(st.path.is_some());
+    assert_eq!(st.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+    click(&mut h, "かがみ");
+    click(&mut h, "あお");
+    let point = egui::pos2(600., 410.);
+    h.event(Event::PointerMoved(point));
+    h.run_steps(1);
+    pointer(&mut h, point, true);
+    pointer(&mut h, point, false);
+    h.run_steps(4);
+    click(&mut h, "さくひん");
+    drop(h);
+    let mut reopened = desktop(Default::default());
+    let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
+    click_at(&mut reopened, thumbnail);
+    let st = reopened.state().session.active().unwrap();
+    assert_eq!(st.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+    // The two marks straddle the centre of the A4 paper.
+    let ink = st.doc.layers[1].surface().unwrap();
+    for x in [1538, 1970] {
+        let dot = ink.pixel(x, 1240);
+        assert!(dot[3] > 0. && dot[2] > dot[0], "missing blue dab at {x}");
+    }
+}

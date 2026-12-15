@@ -7,6 +7,7 @@
 | 目的 | 入口 |
 | --- | --- |
 | 最初の一枚を描く | [こどもの使い方](manual/README.md) |
+| 写真を加工し、絵を重ねる | [大人向け Mac ガイド](manual/mac.md) |
 | PC に入れる、作品を守る、印刷する | [大人向け Windows ガイド](manual/windows.md) |
 | 子どもに渡す前に確認する | [実機チェックと記録方法](verification/README.md) |
 
@@ -14,6 +15,7 @@
 
 | 目的 | 入口 |
 | --- | --- |
+| 体験改善の進み具合と遊びの候補 | [課題一覧](development/issues.md) |
 | 前の作業から再開する | [作業台](development/progress.md) · [開発ガイド](development/README.md) |
 | この機能をどこで直すか知る | [ディレクトリ案内](development/repository-map.md) · [アプリ構成図](architecture/README.md) |
 | 色・ボタン・用紙の仕様を調べる | [画面設計](specs/drawing/design.md) · [仕様一覧](specs/README.md) |

@@ -39,7 +39,8 @@ export CRAFT_I18N_DIR="$PWD/target/tokapen-build/i18n"
 test "$(git -C "$CRAFT_I18N_DIR" rev-parse HEAD)" = "$(cat craft-i18n.rev)" || exit 1
 export CRAFT_I18N_REQUIRED=1 PHOTOCRAFT_NO_PRINT=1
 export TOKAPEN_CONFIG_DIR="$PWD/target/tokapen-test-profile"
-cargo test --locked -p photocraft-ui-egui --lib tokapen
+cargo test --locked -p photocraft-ui-egui --lib -- tokapen theme::tests::every_palette_holds_text_contrast --test-threads=1
+cargo test --locked -p photocraft-ui-egui --test tokapen_workflow
 cargo test --locked -p photocraft --bin photocraft tokapen
 cargo build --locked -p photocraft
 ```
@@ -47,3 +48,5 @@ cargo build --locked -p photocraft
 実機確認は [Windows 手順書](../manual/windows.md) を使用する。実機の印刷を試すときはテスト用の環境変数を引き継がない。初回起動の確認には既存の作品がない別の検証用アカウントを使う。
 
 [Windows 検証版のビルドと ZIP 作成](build-windows.md) · [検証一覧](../verification/README.md)
+
+[写真の通し試験](../../crates/ui-egui/tests/tokapen_workflow.rs) は一時保存先を使い、選択した合成 PNG をメモリから渡す。OS のファイル選択と日本語フォントの表示は [Mac で別途確認](../manual/mac.md)する。
