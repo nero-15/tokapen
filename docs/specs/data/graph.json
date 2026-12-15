@@ -1,0 +1,11 @@
+[
+  {"id":"BASE-01","feature":"foundation","requires":[],"check":"guard"},
+  {"id":"BASE-02","feature":"foundation","requires":["BASE-01"],"check":"graph"},
+  {"id":"WIN-01","feature":"foundation","requires":["BASE-02"],"check":"manual"},
+  {"id":"KID-01","feature":"drawing","requires":["WIN-01"],"check":"manual"},
+  {"id":"KID-02","feature":"drawing","requires":["KID-01"],"check":"manual"},
+  {"id":"KID-03","feature":"drawing","requires":["KID-01"],"check":"manual"},
+  {"id":"KID-04","feature":"drawing","requires":["KID-01"],"check":"manual"},
+  {"id":"KID-05","feature":"drawing","requires":["KID-04"],"check":"manual"},
+  {"id":"KID-06","feature":"drawing","requires":["KID-03","KID-04"],"check":"manual"}
+]
