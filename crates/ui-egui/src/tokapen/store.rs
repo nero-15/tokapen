@@ -153,6 +153,11 @@ impl Store {
         files::rotate(dir, &bytes).map_err(|_| SAVE_ERROR.into())
     }
 
+    pub(super) fn contains_art(&self, name: &str) -> bool {
+        let path = Path::new(name);
+        path.parent().is_some_and(|dir| path == dir.join(MAIN) && files::inside(&self.root, dir) && path.is_file())
+    }
+
     pub fn open(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<(), String> {
         if !self.root.is_absolute() {
             return Err(SAVE_ERROR.into());

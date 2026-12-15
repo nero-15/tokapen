@@ -190,3 +190,41 @@ fn child_does_not_unlock_a_protected_paint_layer() {
     assert!(matches!(state.scene, Scene::Gallery));
     assert!(app.session.active().unwrap().doc.effective_locks(id).pixels);
 }
+
+#[test]
+fn mirrored_and_radial_dabs_share_one_undo_and_do_not_change_the_adult_guide() {
+    for (pen, copies) in [(model::Pen::Mirror, 2), (model::Pen::Firework, 6), (model::Pen::Ink, 1)] {
+        let (mut app, _dir) = start();
+        let mut state = app.tokapen.take().unwrap();
+        app.run("file.new", json!({"width":400,"height":400,"background":"white"})).unwrap();
+        app.run("layer.new.layer", json!({"name":"おえかき"})).unwrap();
+        app.session.active_mut().unwrap().history.clear();
+        state.kit.select(pen);
+        state.resume(&mut app).unwrap();
+        app.tokapen = Some(state);
+        let ctx = app.ctx().clone();
+        // Paper centre is (661,410), scale 700/400 at one device pixel per point.
+        let pos = pos2(836., 410.);
+        let press = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for events in [vec![], vec![Event::PointerMoved(pos)], vec![press(true)], vec![press(false)], vec![]] {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0., 0.), egui::vec2(1366., 768.))), events, ..Default::default() };
+            ctx.run_ui(input, |ui| {
+                assert!(render(&mut app, ui));
+            })
+            .textures_delta
+            .clear();
+        }
+        let st = app.session.active().unwrap();
+        assert!(st.symmetry.is_none());
+        let ink = st.doc.layers.last().unwrap().surface().unwrap();
+        for i in 0..6 {
+            let a = i as f32 * std::f32::consts::TAU / 6.;
+            let alpha = ink.pixel((200. + 100. * a.cos()) as i32, (200. + 100. * a.sin()) as i32)[3];
+            assert_eq!(alpha > 0., i % (6 / copies) == 0, "{pen:?} at {i}");
+        }
+        history(&mut app, false);
+        let st = app.session.active().unwrap();
+        assert!(!st.history.can_undo());
+        assert_eq!(st.doc.layers.last().unwrap().surface().unwrap().pixel(300, 200)[3], 0.);
+    }
+}

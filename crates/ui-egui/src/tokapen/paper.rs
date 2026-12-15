@@ -1,10 +1,6 @@
 //! Bridge child tools and A4 sheets to PhotoCraft's document commands.
-use super::{
-    Scene, State,
-    model::{Kit, Pen},
-    screen,
-};
-use crate::{PhotocraftApp, state::Tool};
+use super::{Scene, State, model::Kit};
+use crate::PhotocraftApp;
 use serde_json::json;
 
 /// The child's layer belongs to this document alone. Never reuse a layer ID across tabs.
@@ -102,34 +98,5 @@ impl State {
 pub(super) fn history(app: &mut PhotocraftApp, redo: bool) {
     if app.live_stroke.is_none() && app.session.active().is_some_and(|st| if redo { st.history.can_redo() } else { st.history.can_undo() }) {
         let _ = app.run(if redo { "edit.redo" } else { "edit.undo" }, json!({}));
-    }
-}
-
-impl Kit {
-    pub(super) fn apply(&self, app: &mut PhotocraftApp) -> Result<(), String> {
-        app.ui.tool = match self.pen {
-            Pen::Bucket => Tool::PaintBucket,
-            Pen::Eraser => Tool::Eraser,
-            _ => Tool::Brush,
-        };
-        crate::paint_mouse::sync_tool_brush(app);
-        let brush = &mut app.session.tools.brush;
-        **brush = Default::default();
-        brush.size = match self.pen {
-            Pen::Eraser => [38., 95., 180.],
-            Pen::Ink => [10., 25., 56.],
-            _ => [20., 56., 120.],
-        }[self.width()];
-        brush.smoothing.amount = 0.2;
-        brush.noise = self.pen == Pen::Chalk;
-        brush.hardness = match self.pen {
-            Pen::Soft => 0.1,
-            Pen::Chalk => 0.76,
-            _ => 1.,
-        };
-        brush.opacity = if self.pen == Pen::Chalk { 0.82 } else { 1. };
-        let [r, g, b] = screen::COLORS[self.shade];
-        app.run("tools.setColors", json!({"foreground":format!("#{r:02x}{g:02x}{b:02x}"),"background":"#ffffff"})).map_err(|_| "いろを かえられなかったよ")?;
-        Ok(())
     }
 }

@@ -1,9 +1,12 @@
 //! The native child workspace. The same session and document remain live in adult mode.
+mod adult;
+mod brushes;
 mod gallery;
 mod input;
 mod lifecycle;
 mod model;
 mod paper;
+mod photo;
 mod print;
 mod screen;
 mod store;
@@ -11,9 +14,10 @@ mod store;
 mod tests;
 
 use crate::PhotocraftApp;
+pub(super) use adult::adult_controls;
 use egui::{Color32, Ui, ViewportCommand};
 pub(super) use input::filter;
-pub(super) use lifecycle::{adult_controls, logic};
+pub(super) use lifecycle::logic;
 use model::{Gate, Kit};
 use paper::history;
 use std::path::PathBuf;
@@ -42,6 +46,8 @@ enum Scene {
 }
 
 pub(crate) struct State {
+    adult_menu: adult::MenuState,
+    photo_job: Option<photo::Job>,
     scene: Scene,
     paper: Option<paper::Paper>,
     store: store::Store,
@@ -57,6 +63,8 @@ impl PhotocraftApp {
     pub fn enable_tokapen(&mut self) {
         self.child_canvas = true;
         self.tokapen = Some(Box::new(State {
+            adult_menu: Default::default(),
+            photo_job: None,
             scene: Scene::Start,
             paper: None,
             store: store::Store::default(),
@@ -146,6 +154,7 @@ impl State {
                         }
                         model::Answer::Adult => {
                             self.error = None;
+                            self.adult_menu = Default::default();
                             self.scene = Scene::Adult { last_input: ctx.input(|i| i.time) };
                             app.child_canvas = false;
                             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));

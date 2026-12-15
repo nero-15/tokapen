@@ -27,6 +27,19 @@ mod tests {
     }
 
     #[test]
+    fn special_brush_is_restored_with_its_width_after_erasing() {
+        for &pen in &TOOLS[5..] {
+            let mut kit = Kit::default();
+            kit.select(pen);
+            kit.set_width(2);
+            kit.select(Pen::Eraser);
+            assert_eq!(kit.width(), 1);
+            kit.color(41);
+            assert_eq!((kit.pen, kit.shade, kit.width()), (pen, 41, 2));
+        }
+    }
+
+    #[test]
     fn paper_fits_and_keeps_aspect() {
         for (w, h) in [(1366., 768.), (960., 540.), (500., 800.)] {
             let z = fit(w, h, 3508., 2480.);
@@ -42,32 +55,61 @@ pub enum Pen {
     Soft,
     Eraser,
     Bucket,
+    Dots,
+    Spray,
+    Marker,
+    Rainbow,
+    Star,
+    Mirror,
+    Firework,
+    Flower,
+    Heart,
+    Confetti,
 }
+
+pub const TOOLS: [Pen; 15] = [
+    Pen::Ink,
+    Pen::Chalk,
+    Pen::Soft,
+    Pen::Eraser,
+    Pen::Bucket,
+    Pen::Dots,
+    Pen::Spray,
+    Pen::Marker,
+    Pen::Rainbow,
+    Pen::Star,
+    Pen::Mirror,
+    Pen::Firework,
+    Pen::Flower,
+    Pen::Heart,
+    Pen::Confetti,
+];
 
 pub struct Kit {
     pub pen: Pen,
     last: Pen,
     pub shade: usize,
-    widths: [usize; 5],
+    widths: [usize; TOOLS.len()],
+    pub focused: bool,
 }
 
 impl Default for Kit {
     fn default() -> Self {
-        Self { pen: Pen::Ink, last: Pen::Ink, shade: 6, widths: [1; 5] }
+        Self { pen: Pen::Ink, last: Pen::Ink, shade: 3, widths: [1; TOOLS.len()], focused: false }
     }
 }
 
 impl Kit {
     pub fn select(&mut self, pen: Pen) {
         self.pen = pen;
-        if matches!(pen, Pen::Ink | Pen::Chalk | Pen::Soft) {
+        if !matches!(pen, Pen::Bucket | Pen::Eraser) {
             self.last = pen;
         }
     }
 
     pub fn color(&mut self, shade: usize) {
         if self.pen == Pen::Eraser {
-            self.pen = self.last;
+            self.select(self.last);
         }
         self.shade = shade;
     }

@@ -2,7 +2,7 @@
 use super::{Scene, State};
 use crate::PhotocraftApp;
 use craft::ui::shell::embed::{self, CloseDecision};
-use egui::{Context, Event, Ui, ViewportCommand};
+use egui::{Context, Event, ViewportCommand};
 use std::time::Duration;
 
 const ADULT_IDLE_SECONDS: f64 = 300.;
@@ -86,6 +86,7 @@ impl State {
 pub(crate) fn logic(app: &mut PhotocraftApp, ctx: &Context) -> bool {
     let Some(mut state) = app.tokapen.take() else { return false };
     state.check_timeout(app, ctx);
+    state.update_photo(app, ctx);
     if app.child_canvas {
         if !state.fullscreen {
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
@@ -95,24 +96,4 @@ pub(crate) fn logic(app: &mut PhotocraftApp, ctx: &Context) -> bool {
     }
     app.tokapen = Some(state);
     app.child_canvas
-}
-
-pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
-    let Some(mut state) = app.tokapen.take() else { return };
-    egui::Area::new(egui::Id::unique("tokapen-adult")).anchor(egui::Align2::CENTER_BOTTOM, [0., -28.]).show(ui.ctx(), |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                if ui.button("こどもがめんへ").clicked() {
-                    state.back_to_child(app, ui.ctx());
-                }
-                if ui.button("今日の印刷枚数をリセット").clicked() {
-                    state.error = Some(if state.printer.reset_limit() { "リセットしました" } else { "リセットできません" }.into());
-                }
-                if let Some(msg) = &state.error {
-                    ui.label(msg);
-                }
-            });
-        });
-    });
-    app.tokapen = Some(state);
 }

@@ -161,7 +161,8 @@ fn footer(ui: &mut Ui, layout: &Layout, store: &mut Store) -> Option<Action> {
             }
         }
     }
-    let gate = ui.put(Rect::from_center_size(pos2(layout.area.right() - 72. * s, y), vec2(106., 60.) * s), button("おとな", 20. * s));
+    let bounds = Rect::from_center_size(pos2(layout.area.right() - 120. * s, y), vec2(200., 76.) * s);
+    let gate = ui.put(bounds, button("おとな・写真\n2秒長押し", 21. * s));
     // egui drops the click target after its short-click threshold. Once a
     // press starts here, track the physical button until release or leaving.
     let press_id = gate.id.with("adult-press");

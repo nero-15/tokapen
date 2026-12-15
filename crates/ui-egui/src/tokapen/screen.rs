@@ -16,27 +16,88 @@ pub(super) const EDGE: Color32 = Color32::from_rgb(71, 112, 128);
 const SELECTED: Color32 = Color32::from_rgb(205, 231, 235);
 pub(super) const SUN: Color32 = Color32::from_rgb(255, 212, 106);
 const WHITE: Color32 = Color32::WHITE;
-pub(super) const COLORS: [[u8; 3]; 14] = [
-    [92, 198, 238],
-    [222, 60, 65],
-    [247, 139, 43],
-    [141, 150, 157],
-    [255, 201, 154],
-    [141, 80, 46],
-    [26, 30, 34],
-    [44, 93, 209],
-    [152, 207, 65],
-    [245, 138, 183],
-    [140, 79, 190],
-    [255, 224, 47],
-    [255, 255, 255],
-    [26, 155, 97],
+// Each row keeps a colour family together, with lighter shades on the left.
+const SWATCHES: [([u8; 3], &str); 56] = [
+    ([255, 255, 255], "しろ"),
+    ([184, 196, 206], "ぎんいろ"),
+    ([100, 117, 132], "ねずみ"),
+    ([26, 30, 34], "くろ"),
+    ([255, 229, 208], "くりーむ"),
+    ([255, 201, 154], "うすだいだい"),
+    ([230, 153, 105], "こむぎ"),
+    ([182, 101, 66], "しなもん"),
+    ([230, 200, 169], "みるくてぃー"),
+    ([199, 150, 110], "らくだ"),
+    ([141, 80, 46], "ちゃいろ"),
+    ([76, 42, 37], "ちょこ"),
+    ([255, 204, 208], "さくら"),
+    ([255, 133, 130], "さんご"),
+    ([231, 51, 67], "あか"),
+    ([157, 24, 56], "えんじ"),
+    ([255, 222, 187], "あんず"),
+    ([255, 175, 96], "みかん"),
+    ([247, 139, 43], "だいだい"),
+    ([204, 75, 24], "かき"),
+    ([255, 246, 176], "れもん"),
+    ([255, 224, 47], "きいろ"),
+    ([255, 185, 16], "ひまわり"),
+    ([183, 121, 18], "おうど"),
+    ([227, 245, 175], "わかば"),
+    ([188, 231, 96], "らいむ"),
+    ([131, 195, 57], "きみどり"),
+    ([80, 116, 9], "まっちゃ"),
+    ([185, 240, 203], "わかくさ"),
+    ([86, 216, 137], "くさ"),
+    ([26, 155, 97], "みどり"),
+    ([5, 87, 67], "もり"),
+    ([172, 245, 235], "はっか"),
+    ([84, 225, 201], "みんと"),
+    ([10, 178, 174], "あおみどり"),
+    ([0, 107, 117], "くじゃく"),
+    ([200, 238, 255], "こおり"),
+    ([92, 198, 238], "みずいろ"),
+    ([31, 153, 218], "そら"),
+    ([0, 102, 145], "うみ"),
+    ([190, 208, 255], "わすれなぐさ"),
+    ([116, 159, 255], "あじさい"),
+    ([44, 93, 209], "あお"),
+    ([21, 46, 128], "こんいろ"),
+    ([220, 211, 255], "ふじ"),
+    ([165, 138, 244], "すみれ"),
+    ([113, 74, 212], "あおむらさき"),
+    ([64, 40, 135], "よぞら"),
+    ([237, 198, 250], "らいらっく"),
+    ([213, 130, 233], "らん"),
+    ([145, 56, 186], "むらさき"),
+    ([80, 31, 129], "ぶどう"),
+    ([255, 212, 231], "いちごみるく"),
+    ([245, 138, 183], "ももいろ"),
+    ([229, 61, 140], "ぴんく"),
+    ([171, 29, 105], "きいちご"),
 ];
-const NAMES: [&str; 14] =
-    ["みずいろ", "あか", "だいだい", "はいいろ", "うすだいだい", "ちゃいろ", "くろ", "あお", "きみどり", "ももいろ", "むらさき", "きいろ", "しろ", "みどり"];
+pub(super) const COLORS: [[u8; 3]; SWATCHES.len()] = {
+    let mut colors = [[0; 3]; SWATCHES.len()];
+    let mut i = 0;
+    while i < SWATCHES.len() {
+        colors[i] = SWATCHES[i].0;
+        i += 1;
+    }
+    colors
+};
+const NAMES: [&str; SWATCHES.len()] = {
+    let mut names = [""; SWATCHES.len()];
+    let mut i = 0;
+    while i < SWATCHES.len() {
+        names[i] = SWATCHES[i].1;
+        i += 1;
+    }
+    names
+};
 
 fn check_color(i: usize) -> Color32 {
-    if matches!(i, 1 | 5 | 6 | 7 | 10) { WHITE } else { INK }
+    let [r, g, b] = COLORS[i].map(|v| v as f32 / 255.);
+    let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+    if 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.26 { WHITE } else { INK }
 }
 
 fn hit(ui: &Ui, r: Rect, label: &str) -> Response {
@@ -81,6 +142,7 @@ enum Action {
     Redo,
     Print,
     ConfirmErase,
+    Focus,
     Tool(Pen),
     Color(usize),
     Width(usize),
@@ -119,6 +181,7 @@ impl State {
                 self.store.flush(app)?;
                 self.printer.open(app, ctx);
             }
+            Action::Focus => self.kit.focused = !self.kit.focused,
             Action::ConfirmErase => self.scene = Scene::Erase,
             Action::Tool(pen) => {
                 self.kit.select(pen);
@@ -137,7 +200,11 @@ impl State {
     }
 
     fn paper_view(&mut self, app: &mut PhotocraftApp, ui: &mut Ui, layout: Layout) {
-        let pane = layout.paper;
+        let mut pane = layout.paper;
+        if self.kit.focused {
+            pane.set_left(ui.max_rect().left());
+            pane.set_right(ui.max_rect().right());
+        }
         let s = layout.scale;
         canvas::document_area::each_pass(app, ui.ctx());
         app.stylus.use_pressure = false;
@@ -151,14 +218,34 @@ impl State {
         view.clear_pending();
         view.rotation = 0.;
         view.center = [w / 2., h / 2.];
-        view.zoom = super::model::fit(pane.width() - 40. * s, pane.height() - 40. * s, w, h) * ui.ctx().pixels_per_point();
+        view.zoom = super::model::fit(pane.width() - 16. * s, pane.height() - 16. * s, w, h) * ui.ctx().pixels_per_point();
         let host = canvas::CanvasHost::main_front(app, idx);
         app.last_canvas_rect = pane;
         app.last_canvas_layer = ui.layer_id();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pane));
         child.set_clip_rect(pane);
+        // Scope the guide to this pass. No path, history step or change to adult tool settings.
+        let symmetry = child_symmetry(self.kit.pen, size);
+        let Some(st) = app.session.active_mut() else { return };
+        let id = st.doc.id;
+        let previous = std::mem::replace(&mut st.symmetry, symmetry);
         canvas::canvas_view(app, &mut child, host, pane, view, true);
+        if let Some(st) = app.session.active_mut().filter(|st| st.doc.id == id) {
+            st.symmetry = previous;
+        }
     }
+}
+
+fn child_symmetry(pen: Pen, size: photocraft_doc::Size) -> Option<photocraft_engine::symmetry_cmds::PaintingSymmetry> {
+    use photocraft_engine::symmetry_cmds::PaintingSymmetry;
+    use photocraft_paint::symmetry::{PresetSymmetry, SymmetryMode};
+    let center = [f64::from(size.width) / 2., f64::from(size.height) / 2.];
+    let guide = match pen {
+        Pen::Mirror => PresetSymmetry::new(SymmetryMode::Vertical, center, 0.)?,
+        Pen::Firework => PresetSymmetry::new(SymmetryMode::Radial, center, 0.)?.with_axes(6)?,
+        _ => return None,
+    };
+    Some(PaintingSymmetry::Preset(guide, None))
 }
 
 pub(super) fn erase(ui: &Ui) -> Option<bool> {
@@ -223,6 +310,16 @@ mod tests {
         state.dispatch(&mut app, &ctx, Action::ConfirmErase).unwrap();
         assert!(matches!(state.scene, Scene::Erase));
         assert_eq!(app.session.active().unwrap().revision, revision);
+    }
+
+    #[test]
+    fn each_palette_slot_has_a_unique_color_and_button_id() {
+        assert_eq!(COLORS.len(), 56);
+        assert_eq!(COLORS.len(), NAMES.len());
+        for (i, color) in COLORS.iter().enumerate() {
+            assert!(!COLORS[..i].contains(color));
+            assert!(!NAMES[..i].contains(&NAMES[i]));
+        }
     }
 
     fn luminance(c: Color32) -> f32 {
