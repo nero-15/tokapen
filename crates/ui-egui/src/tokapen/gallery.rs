@@ -138,6 +138,38 @@ fn card(ui: &mut Ui, layout: &Layout, slot: usize, index: usize, entry: Option<&
     action
 }
 
+// The click target can disappear during a long press. Follow the physical
+// press in event order, including an exit and return between repaints.
+fn gate_hold(input: &egui::InputState, rect: Rect, mut start: Option<f64>) -> Option<(f64, bool)> {
+    use egui::{Event, PointerButton};
+    if !input.focused || input.events.iter().any(|e| matches!(e, Event::WindowFocused(false))) {
+        return None;
+    }
+    for event in &input.events {
+        match *event {
+            Event::PointerButton { button: PointerButton::Primary, pos, pressed: true, .. } => {
+                start = rect.contains(pos).then_some(input.time);
+            }
+            Event::PointerButton { button: PointerButton::Primary, pos, pressed: false, .. } => {
+                // A release may be the first repaint after the two-second deadline.
+                // Touch screens can send PointerGone immediately after it.
+                if !input.pointer.primary_down() {
+                    return rect.contains(pos).then_some((start?, false));
+                }
+                start = None;
+            }
+            Event::PointerMoved(pos) if !rect.contains(pos) => start = None,
+            Event::PointerGone => start = None,
+            _ => {}
+        }
+    }
+    if input.pointer.primary_down() && rect.contains(input.pointer.press_origin()?) && rect.contains(input.pointer.latest_pos()?) {
+        Some((start?, true))
+    } else {
+        None
+    }
+}
+
 fn footer(ui: &mut Ui, layout: &Layout, store: &mut Store) -> Option<Action> {
     let s = layout.scale;
     let y = layout.footer() + 48. * s;
@@ -163,20 +195,19 @@ fn footer(ui: &mut Ui, layout: &Layout, store: &mut Store) -> Option<Action> {
     }
     let bounds = Rect::from_center_size(pos2(layout.area.right() - 120. * s, y), vec2(200., 76.) * s);
     let gate = ui.put(bounds, button("おとな・写真\n2秒長押し", 21. * s));
-    // egui drops the click target after its short-click threshold. Once a
-    // press starts here, track the physical button until release or leaving.
     let press_id = gate.id.with("adult-press");
     let started = ui.ctx().data_mut(|data| data.remove_temp::<f64>(press_id));
-    if gate.contains_pointer() && ui.input(|i| i.focused && i.pointer.primary_down()) && (gate.is_pointer_button_down_on() || started.is_some()) {
-        let now = ui.input(|i| i.time);
-        let start = if ui.input(|i| i.pointer.primary_pressed()) { now } else { started.unwrap_or(now) };
+    let (now, hold) = ui.input(|i| (i.time, gate_hold(i, gate.rect, started)));
+    if let Some((start, down)) = hold {
         let elapsed = now - start;
         if elapsed >= 2. {
             return Some(Action::Adult);
         }
-        ui.ctx().data_mut(|data| data.insert_temp(press_id, start));
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
-        ui.painter().hline(gate.rect.left()..=gate.rect.left() + gate.rect.width() * (elapsed as f32 * 0.5), gate.rect.bottom(), Stroke::new(4., EDGE));
+        if down {
+            ui.ctx().data_mut(|data| data.insert_temp(press_id, start));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+            ui.painter().hline(gate.rect.left()..=gate.rect.left() + gate.rect.width() * (elapsed as f32 * 0.5), gate.rect.bottom(), Stroke::new(4., EDGE));
+        }
     }
     None
 }

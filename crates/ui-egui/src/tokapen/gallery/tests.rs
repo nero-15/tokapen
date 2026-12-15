@@ -28,28 +28,6 @@ fn more_than_seven_entries_get_another_page() {
 }
 
 #[test]
-fn short_press_cannot_open_adult_gate_and_holding_for_two_seconds_can() {
-    use super::{Action, Store, show};
-    use egui::{Event, PointerButton, RawInput, pos2};
-    let ctx = egui::Context::default();
-    let mut store = Store::default();
-    let pos = pos2(1294., 720.);
-    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
-    let mut frame = |time, events| {
-        let mut opened = false;
-        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))), time: Some(time), events, ..Default::default() };
-        ctx.run_ui(input, |ui| opened |= matches!(show(ui, &mut store), Some(Action::Adult))).textures_delta.clear();
-        opened
-    };
-    assert!(!frame(0., vec![Event::PointerMoved(pos)]));
-    assert!(!frame(0.1, vec![button(true)]));
-    assert!(!frame(0.5, vec![button(false)]));
-    assert!(!frame(1., vec![button(true)]));
-    assert!(!frame(2.9, vec![]));
-    assert!(frame(3.1, vec![]));
-}
-
-#[test]
 fn page_arrow_opens_eighth_drawing_in_second_slot() {
     use super::{Action, Entry, Store, show};
     use egui::{Event, PointerButton, RawInput, pos2};
@@ -79,23 +57,82 @@ fn page_arrow_opens_eighth_drawing_in_second_slot() {
     assert_eq!(click(Layout::new(area).paper(1).center()), Some("8".into()));
 }
 
-#[test]
-fn a_release_and_repress_in_one_frame_restarts_the_gate_timer() {
+const GATE: Pos2 = egui::pos2(1294., 720.);
+const OUTSIDE: Pos2 = egui::pos2(1100., 720.);
+
+fn gate_button(pressed: bool) -> egui::Event {
+    egui::Event::PointerButton { pos: GATE, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }
+}
+
+fn gallery_gate() -> impl FnMut(f64, bool, Vec<egui::Event>) -> bool {
     use super::{Action, Store, show};
-    use egui::{Event, PointerButton, RawInput, pos2};
     let ctx = egui::Context::default();
     let mut store = Store::default();
-    let pos = pos2(1294., 720.);
-    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
-    let mut frame = |time, events| {
+    move |time, focused, events| {
         let mut opened = false;
-        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))), time: Some(time), events, ..Default::default() };
+        let input =
+            egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))), time: Some(time), focused, events, ..Default::default() };
         ctx.run_ui(input, |ui| opened |= matches!(show(ui, &mut store), Some(Action::Adult))).textures_delta.clear();
         opened
-    };
-    assert!(!frame(0., vec![Event::PointerMoved(pos)]));
-    assert!(!frame(0.1, vec![button(true)]));
-    assert!(!frame(1.9, vec![button(false), button(true)]));
-    assert!(!frame(2.2, vec![]));
-    assert!(frame(4., vec![]));
+    }
+}
+
+#[test]
+fn short_press_cannot_open_adult_gate_and_holding_for_two_seconds_can() {
+    let mut frame = gallery_gate();
+    assert!(!frame(0., true, vec![egui::Event::PointerMoved(GATE)]));
+    assert!(!frame(0.1, true, vec![gate_button(true)]));
+    assert!(!frame(0.5, true, vec![gate_button(false)]));
+    assert!(!frame(1., true, vec![gate_button(true)]));
+    assert!(!frame(2.9, true, vec![]));
+    assert!(frame(3.1, true, vec![]));
+    assert!(!frame(3.2, true, vec![gate_button(false)]));
+}
+
+#[test]
+fn a_release_and_repress_in_one_frame_restarts_the_gate_timer() {
+    let mut frame = gallery_gate();
+    assert!(!frame(0., true, vec![egui::Event::PointerMoved(GATE)]));
+    assert!(!frame(0.1, true, vec![gate_button(true)]));
+    assert!(!frame(1.9, true, vec![gate_button(false), gate_button(true)]));
+    assert!(!frame(2.2, true, vec![]));
+    assert!(frame(4., true, vec![]));
+}
+
+#[test]
+fn no_hover_or_intermediate_repaint_is_required_for_a_long_press() {
+    let mut frame = gallery_gate();
+    assert!(!frame(0., true, vec![gate_button(true)]));
+    assert!(frame(2., true, vec![gate_button(false), egui::Event::PointerGone]));
+    assert!(!frame(2.1, true, vec![]));
+}
+
+#[test]
+fn leaving_even_within_one_frame_or_losing_focus_cancels_the_hold_until_a_new_press() {
+    use egui::Event::*;
+    for (focused, events) in [
+        (true, vec![PointerMoved(OUTSIDE), PointerMoved(GATE)]),
+        (true, vec![PointerGone, PointerMoved(GATE)]),
+        (false, vec![]),
+        (true, vec![WindowFocused(false), WindowFocused(true)]),
+    ] {
+        let mut frame = gallery_gate();
+        assert!(!frame(0., true, vec![PointerMoved(GATE)]));
+        assert!(!frame(0.1, true, vec![gate_button(true)]));
+        assert!(!frame(1., focused, events));
+        assert!(!frame(3.5, true, vec![PointerMoved(GATE)]));
+        assert!(!frame(6., true, vec![gate_button(false)]));
+        assert!(!frame(7., true, vec![gate_button(true)]));
+        assert!(frame(9., true, vec![]));
+    }
+}
+
+#[test]
+fn dragging_into_the_button_or_releasing_outside_never_opens_the_gate() {
+    let mut frame = gallery_gate();
+    let button = |pressed| egui::Event::PointerButton { pos: OUTSIDE, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() };
+    assert!(!frame(0., true, vec![button(true), egui::Event::PointerMoved(GATE)]));
+    assert!(!frame(3., true, vec![gate_button(false)]));
+    assert!(!frame(4., true, vec![gate_button(true)]));
+    assert!(!frame(7., true, vec![button(false)]));
 }
