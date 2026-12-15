@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "docs/specs"
 DOCS = ("requirements", "design", "tasks")
 CHECKS = {
+    "handbook": [["tools/check_suite.py", "test_handbook"], ["tools/check_handbook.py"]],
     "guard": [["tools/secret-guard", "tracked"], ["tools/check_suite.py", "test-secret-guard"]],
     "package": [["tools/check_suite.py", "test-package-tokapen"]],
     "graph": [["tools/check_suite.py", "test_harness"]],

@@ -1,6 +1,7 @@
 [
   {"id":"BASE-01","feature":"foundation","requires":[],"check":"guard"},
   {"id":"BASE-02","feature":"foundation","requires":["BASE-01"],"check":"graph"},
+  {"id":"DOC-01","feature":"foundation","requires":["BASE-02"],"check":"handbook"},
   {"id":"PKG-01","feature":"foundation","requires":["BASE-02"],"check":"package"},
   {"id":"WIN-01","feature":"foundation","requires":["PKG-01"],"check":"manual"},
   {"id":"KID-01","feature":"drawing","requires":["WIN-01"],"check":"manual"},
