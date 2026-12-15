@@ -2,14 +2,18 @@
 
 子どもが自分で描いて、A4 の紙に印刷できる Windows 向けお絵描きアプリを目指しています。[PhotoCraft](https://github.com/storytold/photocraft) から分岐し、描画・保存・印刷機能を引き継ぎます。
 
-**開発準備中。** 子ども用の画面は未実装で、配布版はありません。このブランチの Rust コードは上流の候補版のままです。起動すると PhotoCraft の設定や通信機能を使用するため、検証用環境で扱ってください。
+**Windows x64 向けの検証版です。** 初めて開くと A4 横の白い紙が出ます。名前を付けずに描き始められ、次回は「さくひん」から続きが描けます。印刷する前には紙と絵を確認できます。
+
+[こども向けの使い方](docs/manual/README.md) ・ [おとなの方へ](docs/manual/windows.md)
+
+Windows とペンタブレット、実際に使うプリンターの組み合わせは、大人が先に確認してください。作品は PC 内に保存します。
 
 ## 開発を始める
 
-main は上流との同期用です。新しく取得する場合は開発ブランチを指定します。
+main は tokapen の製品ブランチです。
 
 ```sh
-git clone --branch codex/tokapen https://github.com/nero-15/tokapen.git
+git clone https://github.com/nero-15/tokapen.git
 cd tokapen
 ```
 
@@ -20,6 +24,8 @@ tools/install-hooks
 python3 tools/tokapen_harness.py verify
 python3 tools/tokapen_harness.py show WIN-01
 ```
+
+Rust 本体は [ビルドと検証](docs/development/harness.md) に従い、日本語カタログを指定してビルドしてください。
 
 - [初版の受入条件](docs/specs/drawing/requirements.md) と [全体の仕様](docs/specs/README.md)
 - [開発手順](docs/development/README.md) と [現在の作業](docs/development/progress.md)

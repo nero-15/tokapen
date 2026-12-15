@@ -20,6 +20,6 @@ git switch --detach 85bd4c8947ae0dcaa06496c4905567deff99a659
 
 ## ブランチ運用
 
-main を上流の同期用に保ち、tokapen の差分を codex/tokapen に積む。[Sync fork](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork) は同期用ブランチでだけ使う。GitHub 上の操作にはローカルフックが効かない。上流のワークフローを実行しないよう Actions の状態を確認する。候補ブランチに同期結果を直接上書きしない。
+main は tokapen 用。最初の統合で上流 main の 982dddc81cba762d0152a5ea733e302421f83f49 を取り込んだ。以後は必要なときだけ別の同期用ブランチを作る。[Sync fork](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork) は同期用ブランチでだけ使う。GitHub 上の操作にはローカルフックが効かない。上流のワークフローを実行しないよう Actions の状態を確認する。候補ブランチに同期結果を直接上書きしない。
 
 採用後も別ブランチで `git merge-tree --write-tree HEAD upstream/main` を使い競合を調べる。共通祖先は `git merge-base HEAD upstream/main` で先に確認する。依存、ライセンス、ロゴ、通信、ワークフロー、辞書の差分を再レビューする。上流の通知・署名・配布設定は導入しない。

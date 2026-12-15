@@ -1,15 +1,16 @@
+//! tokapen: the profile and portable data are independent of PhotoCraft.
 //! Where the desktop app keeps its per-user data: preferences, brush presets, crash-recovery
 //! autosaves, imported ICC profiles and the GPU startup marker all live under the one directory
 //! [`config_dir`] returns.
 //!
 //! In order:
-//! 1. `PHOTOCRAFT_CONFIG_DIR`, when set (tests, agents, custom setups).
+//! 1. `TOKAPEN_CONFIG_DIR`, when set (tests, agents, custom setups).
 //! 2. **Portable mode** (#228): a marker file ([`PORTABLE_MARKERS`]) beside the executable puts
-//!    everything in `<exe dir>/PhotoCraftData`, so a portable copy on a USB stick leaves nothing in
+//!    everything in `<exe dir>/tokapenData`, so a portable copy on a USB stick leaves nothing in
 //!    `%APPDATA%`. The Windows portable zip ships with `portable.txt`; the MSI doesn't. If that
 //!    folder can't be written (read-only medium, Program Files), the app warns and falls back.
-//! 3. The platform convention: macOS `~/Library/Application Support/Photocraft`, Windows
-//!    `%APPDATA%\Photocraft`, Linux `$XDG_CONFIG_HOME/photocraft` or `~/.config/photocraft`.
+//! 3. The platform convention: macOS `~/Library/Application Support/tokapen`, Windows
+//!    `%APPDATA%\tokapen`, Linux `$XDG_CONFIG_HOME/tokapen` or `~/.config/tokapen`.
 //!
 //! The rules live in [`photocraft_automation::app_dirs`], so `photocraft-cli` resolves the same
 //! folder; this module resolves it once for the app and logs the outcome.
@@ -38,7 +39,7 @@ pub fn current() -> &'static DataDir {
         };
         if let Some(w) = &d.warning {
             log::warn!("{w}");
-            eprintln!("photocraft: {w}");
+            eprintln!("tokapen: {w}");
         }
         log::info!("settings directory ({:?}): {:?}", d.mode, d.dir);
         d
@@ -66,13 +67,13 @@ pub fn recovery_dir() -> Option<PathBuf> {
 
 /// The recovery folder for `data`. Autosaves hold whole documents and are rewritten every few
 /// minutes, so with the platform convention they stay out of what is synced with the settings:
-/// - Windows (#5648): the machine-local `%LOCALAPPDATA%\Photocraft\Recovery`; the roaming
+/// - Windows (#5648): the machine-local `%LOCALAPPDATA%\tokapen\Recovery`; the roaming
 ///   `%APPDATA%` may be synced at sign-in and sign-out or capped by policy.
-/// - Linux and other XDG systems (#6612): `$XDG_STATE_HOME/photocraft/Recovery`, by default
-///   `~/.local/state/photocraft/Recovery`, where the XDG Base Directory spec puts state that
+/// - Linux and other XDG systems (#6612): `$XDG_STATE_HOME/tokapen/Recovery`, by default
+///   `~/.local/state/tokapen/Recovery`, where the XDG Base Directory spec puts state that
 ///   should outlive a restart but isn't configuration; dotfile managers and config sync often copy
 ///   `~/.config` whole. As the spec asks, a relative `XDG_STATE_HOME` is ignored.
-/// - macOS: `~/Library/Application Support/Photocraft/Recovery` as before. Apple's guidelines put
+/// - macOS: `~/Library/Application Support/tokapen/Recovery` as before. Apple's guidelines put
 ///   app-created data that can't be regenerated there; `~/Library/Caches` may be purged by the
 ///   system.
 ///
@@ -82,7 +83,7 @@ pub fn resolve_recovery(data: &DataDir, env: impl Fn(&str) -> Option<OsString>) 
     if data.mode == Mode::Platform {
         if cfg!(windows) {
             if let Some(local) = env("LOCALAPPDATA").filter(|l| !l.is_empty()) {
-                return Some(PathBuf::from(local).join("Photocraft").join(RECOVERY));
+                return Some(PathBuf::from(local).join("tokapen").join(RECOVERY));
             }
         } else if !cfg!(target_os = "macos") {
             let state = env("XDG_STATE_HOME")
@@ -90,14 +91,14 @@ pub fn resolve_recovery(data: &DataDir, env: impl Fn(&str) -> Option<OsString>) 
                 .filter(|s| s.is_absolute())
                 .or_else(|| env("HOME").filter(|h| !h.is_empty()).map(|h| PathBuf::from(h).join(".local").join("state")));
             if let Some(state) = state {
-                return Some(state.join("photocraft").join(RECOVERY));
+                return Some(state.join("tokapen").join(RECOVERY));
             }
         }
     }
     data.dir.as_ref().map(|d| d.join(RECOVERY))
 }
 
-/// The lock file, beside the recovery folder, that keeps two PhotoCraft processes starting at
+/// The lock file, beside the recovery folder, that keeps two tokapen processes starting at
 /// once (`--new-instance`, control launches) from moving the same autosaves.
 const MIGRATION_LOCK: &str = "recovery-migration.lock";
 
@@ -147,7 +148,7 @@ fn adopt_legacy_recovery_waiting(legacy: &Path, dir: &Path, wait: std::time::Dur
             Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(50)),
             Err(std::fs::TryLockError::WouldBlock) => {
                 // Another process is moving and may yet remove the old folder: never write there.
-                log::info!("another PhotoCraft is moving crash-recovery autosaves; using {}", dir.display());
+                log::info!("another tokapen is moving crash-recovery autosaves; using {}", dir.display());
                 return dir.to_path_buf();
             }
             Err(std::fs::TryLockError::Error(e)) => {
@@ -320,7 +321,7 @@ fn move_path(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Move `from` to `to` by copying. `from` is first renamed aside on its own volume
 /// (`.<name>.<pid>-<n>.held`, [`hold`]), so a process still writing to the old path (another
-/// launch that couldn't take the lock, an older PhotoCraft) starts a new `from` there instead of
+/// launch that couldn't take the lock, an older tokapen) starts a new `from` there instead of
 /// adding to what is copied, and nothing it writes is removed. The held original is copied to a
 /// staged path ([`stage_copy`]), published without replacing anything ([`publish`]), and only
 /// then removed. If the copy or publish fails, the held original is put back ([`put_back`]).

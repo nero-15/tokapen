@@ -1,5 +1,4 @@
-//! Set the immutable nightly Windows identity before any native window or COM service.
-//! Stable deliberately leaves its implicit shortcut/path identity unchanged.
+//! tokapen: set an explicit Windows identity on both channels before creating any windows.
 
 use std::sync::OnceLock;
 
@@ -9,18 +8,18 @@ pub enum IdentityError {
     Configuration(String),
 }
 
-pub fn initialize(nightly: bool, app_id: &str) -> Result<(), IdentityError> {
-    configure(nightly && cfg!(windows), app_id, |id| {
+pub fn initialize(app_id: &str) -> Result<(), IdentityError> {
+    configure(cfg!(windows), app_id, |id| {
         static RESULT: OnceLock<Result<(), String>> = OnceLock::new();
         RESULT
             .get_or_init(|| {
                 #[cfg(windows)]
                 {
-                    winsafe::SetCurrentProcessExplicitAppUserModelID(id).map_err(|error| format!("cannot set the nightly Windows identity: {error}"))?;
+                    winsafe::SetCurrentProcessExplicitAppUserModelID(id).map_err(|error| format!("cannot set the tokapen Windows identity: {error}"))?;
                     let actual = winsafe::GetCurrentProcessExplicitAppUserModelID()
-                        .map_err(|error| format!("cannot read back the nightly Windows identity: {error}"))?;
+                        .map_err(|error| format!("cannot read back the tokapen Windows identity: {error}"))?;
                     if actual != id {
-                        return Err("the native Windows identity did not match the selected nightly channel".into());
+                        return Err("the native Windows identity did not match the selected channel".into());
                     }
                     Ok(())
                 }
@@ -35,16 +34,28 @@ pub fn initialize(nightly: bool, app_id: &str) -> Result<(), IdentityError> {
     .map_err(IdentityError::Configuration)
 }
 
-fn configure(explicit_nightly: bool, app_id: &str, set: impl FnOnce(&str) -> Result<(), String>) -> Result<(), String> {
-    if explicit_nightly { set(app_id) } else { Ok(()) }
+fn configure(windows: bool, app_id: &str, set: impl FnOnce(&str) -> Result<(), String>) -> Result<(), String> {
+    if windows { set(app_id) } else { Ok(()) }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn stable_does_not_call_the_explicit_identity_api() {
-        configure(false, "nightly-id", |_| panic!("stable identity must remain implicit")).unwrap();
+    fn non_windows_does_not_call_the_explicit_identity_api() {
+        configure(false, "nightly-id", |_| panic!("only Windows needs an explicit identity")).unwrap();
+    }
+
+    #[test]
+    fn stable_uses_its_own_application_identity_on_windows() {
+        let id = photocraft_ui_egui::os_window::APP_ID;
+        let applied = std::cell::Cell::new(false);
+        configure(true, id, |name| {
+            applied.set(name == "io.github.nero15.tokapen");
+            Ok(())
+        })
+        .unwrap();
+        assert!(applied.get());
     }
 
     #[test]

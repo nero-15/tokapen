@@ -61,14 +61,15 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=/DELAYLOAD:prntvpt.dll");
         println!("cargo:rustc-link-arg-bins=delayimp.lib");
     }
+    // tokapen: retain the executable name and upstream copyright.
     let mut res = winresource::WindowsResource::new();
     res.set_icon(build_channel::windows_icon_path(nightly))
-        .set("ProductName", if nightly { "PhotoCraft Nightly" } else { "PhotoCraft" })
-        .set("FileDescription", if nightly { "PhotoCraft Nightly image editor" } else { "PhotoCraft image editor" })
-        .set("CompanyName", "Learning Machines LLC")
-        .set("LegalCopyright", "Copyright (c) the PhotoCraft authors. MIT OR Apache-2.0.")
+        .set("ProductName", if nightly { "tokapen Nightly" } else { "tokapen" })
+        .set("FileDescription", if nightly { "tokapen Nightly image editor" } else { "tokapen image editor" })
+        .set("CompanyName", "tokapen contributors")
+        .set("LegalCopyright", "Copyright (c) the PhotoCraft and tokapen authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "photocraft.exe")
-        .set("InternalName", "photocraft");
+        .set("InternalName", "tokapen");
     if nightly {
         // Launcher verifies the PE ProductVersion against the exact feed identity, not FileVersion.
         res.set("ProductVersion", &built_version);

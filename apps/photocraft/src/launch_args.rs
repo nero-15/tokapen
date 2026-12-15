@@ -21,11 +21,11 @@ use photocraft_automation::args::{AutomationArgs, ControlArgs, blank_env_is_unse
 
 use crate::presentation;
 
-/// Opens PhotoCraft with the given files
+/// Opens tokapen with the given files
 #[derive(Parser)]
-#[command(name = "photocraft", version = photocraft_engine::build_info::long_version_static(), after_help = ENVIRONMENT)]
+#[command(name = "photocraft", display_name = "tokapen", version = photocraft_engine::build_info::long_version_static(), after_help = ENVIRONMENT)]
 pub(crate) struct LaunchArgs {
-    /// Files to open. On Windows and Linux they open as new tabs in the PhotoCraft already running.
+    /// Files to open. On Windows and Linux they open as new tabs in the tokapen already running.
     /// Put `--` before a name that starts with `-`
     pub(crate) files: Vec<PathBuf>,
     /// Start with the CPU renderer for this launch (after a graphics driver crash)
@@ -35,7 +35,7 @@ pub(crate) struct LaunchArgs {
     /// or off is off; empty is unset)
     #[arg(long, env = "PHOTOCRAFT_IN_WINDOW_MENUS", value_parser = FalseyValueParser::new())]
     pub(crate) in_window_menus: bool,
-    /// Windows and Linux: start a separate PhotoCraft instead of opening the files in the one
+    /// Windows and Linux: start a separate tokapen instead of opening the files in the one
     /// already running
     #[arg(long)]
     pub(crate) new_instance: bool,
@@ -65,7 +65,7 @@ pub(crate) struct LaunchArgs {
 
 /// The variables that aren't a flag's fallback, for the end of `--help`.
 const ENVIRONMENT: &str = "\
-Environment: PHOTOCRAFT_NEW_INSTANCE (anything but 0 or empty: as --new-instance), PHOTOCRAFT_CONFIG_DIR (the settings folder)";
+Environment: PHOTOCRAFT_NEW_INSTANCE (anything but 0 or empty: as --new-instance), TOKAPEN_CONFIG_DIR (the settings folder)";
 
 /// An option that applies only to the process it's given to: a launch with any of them keeps its
 /// own process instead of handing its files to the running one (`single_instance`). Shown as the
@@ -343,7 +343,7 @@ mod tests {
     fn version_stops_parsing() {
         let e = parse_args(&["--version", "--control"]).err().unwrap();
         assert_eq!((e.kind(), e.exit_code()), (ErrorKind::DisplayVersion, 0));
-        assert_eq!(e.to_string(), format!("photocraft {}\n", photocraft_engine::build_info::long_version()));
+        assert_eq!(e.to_string(), format!("tokapen {}\n", photocraft_engine::build_info::long_version()));
     }
 
     #[test]

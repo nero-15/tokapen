@@ -18,6 +18,7 @@ NOTICES = (
     "assets/icons/LICENSE-symmetry-axes.txt", "assets/app-icon/LICENSE.txt",
     "assets/dict/LICENSE-DE-MORPHY.txt", "assets/dict/LICENSE-SCOWL.txt",
     "crates/algo/data/LICENSE-libfacedetection.txt",
+    "licenses/craft-i18n/LICENSE-MIT",
     "licenses/jpeg-encoder-0.6.1/LICENSE-MIT", "licenses/jpeg-encoder-0.6.1/LICENSE-APACHE",
 )
 

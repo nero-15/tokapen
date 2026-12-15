@@ -18,6 +18,9 @@
 //!
 //! Widgets read [`Tokens::get`] instead of hard-coding colours, so every theme applies everywhere.
 
+#[path = "theme_tokapen.rs"]
+mod theme_tokapen;
+
 use craft::theme::{ColorToken, ThemeDef, ThemeId};
 use craft::ui::fonts::UiFonts;
 use egui::{Color32, CornerRadius, FontData, FontFamily, FontId, Stroke, TextStyle, Visuals};
@@ -356,27 +359,8 @@ impl Tokens {
 
     fn for_palette(kind: Palette) -> Self {
         match kind {
-            // Sampled from Photoshop 2026's default brightness (raw display values).
-            Palette::ProMedium => Tokens {
-                dark: kind.is_dark(),
-                chrome: Color32::from_rgb(83, 83, 83),
-                dock: Color32::from_rgb(66, 66, 66),
-                card: Color32::from_rgb(83, 83, 83),
-                card_border: Color32::from_rgb(66, 66, 66),
-                field: Color32::from_rgb(69, 69, 69),
-                field_border: Color32::from_rgb(104, 104, 104),
-                hover: Color32::from_rgb(98, 98, 98),
-                pressed: Color32::from_rgb(112, 112, 112),
-                text: Color32::from_rgb(238, 238, 238),
-                text_dim: Color32::from_rgb(212, 212, 212),
-                text_faint: Color32::from_rgb(160, 160, 160),
-                icon: Color32::from_rgb(226, 226, 226),
-                accent_soft: Color32::from_rgb(110, 110, 110),
-                separator: Color32::from_rgb(62, 62, 62),
-                tab_strip: Color32::from_rgb(74, 74, 74),
-                row_selected: Color32::from_rgb(107, 107, 107),
-                ..Tokens::for_palette(Palette::Pro)
-            },
+            // tokapen: keep the existing dark slot so saved theme selection still works.
+            Palette::ProMedium => theme_tokapen::ink(),
             // Photoshop's medium-light brightness: #B8B8B8 panels, dark text, a mid-grey canvas.
             Palette::ProLightGray => Tokens {
                 dark: kind.is_dark(),

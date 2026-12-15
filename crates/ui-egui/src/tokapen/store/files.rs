@@ -1,0 +1,140 @@
+use super::{Entry, MAIN};
+use photocraft_format::{atomic_write_no_follow as write, read_file, read_file_limited};
+use std::fs;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use web_time::{SystemTime, UNIX_EPOCH};
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as u64
+}
+
+pub(super) fn allocate(root: &Path) -> io::Result<PathBuf> {
+    fs::create_dir_all(root)?;
+    let created = now();
+    for n in 0..1000 {
+        let dir = root.join(format!("{created}-{n:03}"));
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(ErrorKind::AlreadyExists.into())
+}
+
+pub(super) fn inside(root: &Path, dir: &Path) -> bool {
+    dir.parent() == Some(root)
+        && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit() || c == b'-'))
+        && fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
+        && root.canonicalize().is_ok_and(|base| dir.canonicalize().is_ok_and(|p| p.parent() == Some(&base)))
+}
+
+fn previous(dir: &Path, n: usize) -> PathBuf {
+    dir.join(format!("art.prev-{n}.pcraft"))
+}
+
+fn regular(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+}
+
+pub(super) fn list(root: &Path) -> io::Result<Vec<Entry>> {
+    if !root.try_exists()? {
+        return Ok(Vec::new());
+    }
+    let mut entries = Vec::new();
+    for dir in fs::read_dir(root)?.flatten().map(|e| e.path()).filter(|d| inside(root, d)) {
+        let path = dir.join(MAIN);
+        if regular(&path) || (1..=3).any(|n| regular(&previous(&dir, n))) {
+            let modified = fs::metadata(path).and_then(|m| m.modified()).ok();
+            let modified_ms = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).and_then(|d| i64::try_from(d.as_millis()).ok());
+            entries.push((modified, Entry { dir, preview: None, tried: false, modified_ms }));
+        }
+    }
+    entries.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    Ok(entries.into_iter().map(|(_, entry)| entry).collect())
+}
+
+pub(super) fn rotate(dir: &Path, bytes: &[u8]) -> io::Result<()> {
+    let newest = previous(dir, 1);
+    if regular(&newest) && read_file(&newest)? == bytes {
+        return Ok(());
+    }
+    for n in (1..=2).rev() {
+        let src = previous(dir, n);
+        if regular(&src) {
+            write(&previous(dir, n + 1), &read_file(&src)?)?;
+        }
+    }
+    write(&previous(dir, 1), bytes)
+}
+
+#[derive(serde::Deserialize, serde::Serialize, Default)]
+struct Metadata {
+    created_ms: u64,
+    updated_ms: u64,
+    saves: u64,
+}
+
+fn metadata(dir: &Path) -> Metadata {
+    let path = dir.join("meta.json");
+    if regular(&path)
+        && let Ok(bytes) = read_file_limited(&path, 4096)
+        && let Ok(meta) = serde_json::from_slice(&bytes)
+    {
+        return meta;
+    }
+    Metadata { created_ms: now(), ..Default::default() }
+}
+
+fn thumbnail(dir: &Path, bytes: &[u8]) -> io::Result<()> {
+    let png = photocraft_format::read_thumbnail(bytes).ok().flatten().ok_or(ErrorKind::InvalidData)?;
+    write(&dir.join("thumb.png"), &png)
+}
+
+pub(super) fn publish(dir: &Path, bytes: &[u8]) -> io::Result<()> {
+    let path = dir.join(MAIN);
+    let mut meta = metadata(dir);
+    meta.saves = meta.saves.saturating_add(1);
+    if path.try_exists()? {
+        if !regular(&path) {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        if meta.saves.is_multiple_of(5) || !regular(&previous(dir, 1)) {
+            rotate(dir, &read_file(&path)?)?;
+        }
+    }
+    write(&path, bytes)?;
+    thumbnail(dir, bytes)?;
+    meta.updated_ms = now();
+    write(&dir.join("meta.json"), &serde_json::to_vec(&meta)?)
+}
+
+pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
+    let path = dir.join(MAIN);
+    for candidate in std::iter::once(path.clone()).chain((1..=3).map(|n| previous(dir, n))) {
+        if !regular(&candidate) {
+            continue;
+        }
+        let bytes = read_file(&candidate)?;
+        let Ok(doc) = photocraft_format::load_from_bytes(&bytes) else { continue };
+        if candidate == path {
+            rotate(dir, &bytes)?;
+        } else {
+            if path.try_exists()? {
+                if !regular(&path) {
+                    return Err(ErrorKind::InvalidData.into());
+                }
+                let backup = dir.join(format!("art.broken-{}.pcraft", now()));
+                if backup.try_exists()? {
+                    return Err(ErrorKind::AlreadyExists.into());
+                }
+                write(&backup, &read_file(&path)?)?;
+            }
+            write(&path, &bytes)?;
+            thumbnail(dir, &bytes)?;
+        }
+        return Ok(doc);
+    }
+    Err(ErrorKind::InvalidData.into())
+}

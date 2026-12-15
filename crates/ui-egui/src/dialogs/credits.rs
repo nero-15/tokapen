@@ -3,7 +3,7 @@
 //! contributors/contributors.json; nothing is read at run time. The framework's `AboutDialog` draws them.
 
 use craft::ui::dialog::DialogId;
-use craft::ui::patterns::form_dialogs::{AboutInfo, AboutLink, AboutTab, Contributor as CreditedPerson, Credits, HostedAbout, HostedReport, ModelCredit};
+use craft::ui::patterns::form_dialogs::{AboutInfo, AboutTab, Contributor as CreditedPerson, Credits, HostedAbout, HostedReport, ModelCredit};
 
 use crate::PhotocraftApp;
 
@@ -77,26 +77,16 @@ pub fn credits() -> Credits {
     Credits::new(people, models, TOTAL_COMMITS)
 }
 
-/// The About tab's contents: name, blurb, version, the community button and the project links.
+/// The About tab's contents, including the upstream reference.
 pub fn about_info(_app: &PhotocraftApp) -> AboutInfo {
     about_info_for(crate::os_window::identity(), photocraft_engine::build_info::long_version(), photocraft_engine::build_info::git_sha())
 }
 
 fn about_info_for(identity: crate::os_window::LaunchIdentity, version: String, commit: Option<&str>) -> AboutInfo {
     let nightly = identity == crate::os_window::LaunchIdentity::NightlyV1;
-    let mut links = vec![
-        AboutLink::new(tl!("PhotoCraft website"), crate::links::APP_PAGE),
-        AboutLink::new(tl!("GitHub"), crate::links::GITHUB),
-        AboutLink::new(tl!("ArtCraft"), crate::links::ARTCRAFT_WEBSITE),
-    ];
-    if nightly {
-        // Opens only after a user click. No diagnostics, paths or documents are sent automatically.
-        links.push(AboutLink::new(tl!("Report a problem"), crate::links::ISSUES));
-    }
+    // tokapen: retain the contributors and upstream attribution without outbound links.
     let version = if nightly { nightly_about_version(&version, commit) } else { version };
-    AboutInfo::new(crate::os_window::name_for(identity), tl!("PhotoCraft — an open-source, native image editor written in Rust."), version)
-        .community(AboutLink::new(tl!("Join us on Discord"), crate::links::DISCORD))
-        .links(links)
+    AboutInfo::new(crate::os_window::name_for(identity), "PhotoCraft をもとに作った、お絵描きアプリです。", version)
         .built_with("egui · wgpu · photocraft-engine")
 }
 
@@ -135,29 +125,17 @@ mod nightly_about_tests {
     use crate::os_window::LaunchIdentity;
 
     #[test]
-    fn stable_about_preserves_its_name_version_and_existing_links() {
-        let info = about_info_for(LaunchIdentity::Stable, "0.23.1 (dev build)".into(), None);
-        let expected = AboutInfo::new("PhotoCraft", "", "0.23.1 (dev build)".to_owned());
-        assert_eq!(info.app_name, expected.app_name);
-        assert_eq!(info.version, expected.version);
-        assert_eq!(
-            info.links.iter().map(|link| link.url.as_str()).collect::<Vec<_>>(),
-            [crate::links::APP_PAGE, crate::links::GITHUB, crate::links::ARTCRAFT_WEBSITE]
-        );
-        assert_eq!(info.community.unwrap().url, crate::links::DISCORD);
-    }
-
-    #[test]
-    fn nightly_about_names_its_channel_and_adds_a_user_initiated_report_link() {
-        let commit = "0123456789abcdef0123456789abcdef01234567";
-        let version = "0.23.1-nightly.20261121.17.1.g0123456789ab";
-        let info = about_info_for(LaunchIdentity::NightlyV1, version.into(), Some(commit));
-        let expected = AboutInfo::new("PhotoCraft Nightly", "", nightly_about_version(version, Some(commit)));
-        assert_eq!(info.app_name, expected.app_name);
-        assert_eq!(info.version, expected.version);
-        assert_eq!(info.links.len(), 4);
-        assert_eq!(info.links.last().unwrap().url, crate::links::ISSUES);
-        assert_eq!(info.community.unwrap().url, crate::links::DISCORD);
+    fn tokapen_about_retains_version_and_offers_no_outbound_links() {
+        for (identity, name) in [(LaunchIdentity::Stable, "tokapen"), (LaunchIdentity::NightlyV1, "tokapen Nightly")] {
+            let info = about_info_for(identity, "0.23.1".into(), None);
+            let version = if identity == LaunchIdentity::Stable { "0.23.1".into() } else { nightly_about_version("0.23.1", None) };
+            let expected = AboutInfo::new(name, "", version);
+            assert_eq!(info.app_name, expected.app_name);
+            assert_eq!(info.version, expected.version);
+            assert!(info.part_of.is_none());
+            assert!(info.links.is_empty());
+            assert!(info.community.is_none());
+        }
     }
 
     #[test]

@@ -9,11 +9,8 @@
 //!   shortcut's icon under its `<Icon Id>`, so that id must carry the target's `.exe` extension
 //!   (ICE50); an extensionless id showed a blank page on the taskbar. The tests below check it.
 //!
-//! Stable keeps Windows' implicit AppUserModelID (derived from the executable path), which
-//! is what makes that matching work for both the MSI shortcut and the portable exe. Changing
-//! stable's ID would also require changing its matching shortcut policy. Nightly is separate:
-//! its app bootstrap uses the existing safe Windows bindings to set its persistent channel
-//! identity before any native window.
+//! tokapen: both builds set their own AppUserModelID. The initial Windows package is portable.
+//! A future MSI shortcut must be updated to match the appropriate channel's explicit identity.
 
 /// Window, taskbar and (when running unbundled) Dock icon. macOS gets the padded 1024 px render
 /// on Apple's icon grid; elsewhere the 256 px hicolor render of the full tile.

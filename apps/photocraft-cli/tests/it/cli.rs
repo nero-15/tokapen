@@ -2597,7 +2597,7 @@ fn mcp_without_consent_works_headless() {
     let empty = tmp("mcp-plain-launcher");
     // `crate::command()` keeps the machine's launcher and flags out already; this test names its
     // own settings and an empty launcher folder as well, to say what it relies on.
-    let env = [("PHOTOCRAFT_CONFIG_DIR", dir.as_os_str()), ("CRAFT_MCP_DIR", empty.as_os_str())];
+    let env = [("TOKAPEN_CONFIG_DIR", dir.as_os_str()), ("CRAFT_MCP_DIR", empty.as_os_str())];
     let calls = [("command_list", json!({})), ("ui_inspect", json!({}))];
     let r = mcp_session(&["mcp", "--when-closed", "error"], &env, &calls);
     assert_ne!(r[0]["isError"], true, "headless commands run: {}", r[0]);

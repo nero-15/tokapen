@@ -41,7 +41,7 @@ fn run_with(args: &[&str], vars: &[(&str, &str)]) -> Run {
     let output = cmd
         .args(args)
         .envs(vars.iter().copied())
-        .env("PHOTOCRAFT_CONFIG_DIR", &dir)
+        .env("TOKAPEN_CONFIG_DIR", &dir)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY")
         .env_remove("WAYLAND_SOCKET")
@@ -91,7 +91,7 @@ fn version_prints_the_long_version() {
     // The binary records its checkout's commit at startup (#5247); the build script hands the
     // same value to this test.
     photocraft_engine::build_info::set_checkout(option_env!("PHOTOCRAFT_CHECKOUT_SHA"));
-    assert_eq!(stdout, format!("photocraft {}\n", photocraft_engine::build_info::long_version()));
+    assert_eq!(stdout, format!("tokapen {}\n", photocraft_engine::build_info::long_version()));
 }
 
 #[test]

@@ -37,11 +37,11 @@ fn no_marker_uses_the_platform_dir() {
     assert!(!exe.join(PORTABLE_DATA_DIR).exists(), "no portable folder without a marker");
     // The convention per platform.
     if cfg!(target_os = "macos") {
-        assert_eq!(dir, root.join("home/Library/Application Support/Photocraft"));
+        assert_eq!(dir, root.join("home/Library/Application Support/tokapen"));
     } else if cfg!(windows) {
-        assert_eq!(dir, root.join("appdata").join("Photocraft"));
+        assert_eq!(dir, root.join("appdata").join("tokapen"));
     } else {
-        assert_eq!(dir, root.join("home/.config/photocraft"));
+        assert_eq!(dir, root.join("home/.config/tokapen"));
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -50,7 +50,7 @@ fn no_marker_uses_the_platform_dir() {
 fn either_marker_keeps_everything_beside_the_exe() {
     for marker in PORTABLE_MARKERS {
         let root = temp("portable");
-        let exe = root.join("PhotoCraft");
+        let exe = root.join("tokapen");
         std::fs::create_dir_all(&exe).unwrap();
         std::fs::write(exe.join(marker), b"").unwrap();
         let d = resolve(fake_home(&root), Some(&exe));
@@ -105,7 +105,7 @@ fn override_wins_over_portable() {
     std::fs::create_dir_all(&exe).unwrap();
     std::fs::write(exe.join("portable.txt"), b"").unwrap();
     let custom = root.join("custom");
-    let d = resolve(env_of(&[("PHOTOCRAFT_CONFIG_DIR", &custom)]), Some(&exe));
+    let d = resolve(env_of(&[("TOKAPEN_CONFIG_DIR", &custom)]), Some(&exe));
     assert_eq!((d.mode, d.dir), (Mode::Override, Some(custom)));
     assert!(!exe.join(PORTABLE_DATA_DIR).exists());
     let _ = std::fs::remove_dir_all(&root);
@@ -116,11 +116,11 @@ fn override_wins_over_portable() {
 #[test]
 fn autosaves_stay_out_of_the_roaming_profile() {
     let root = temp("recovery-local");
-    let settings = root.join("appdata").join("Photocraft");
+    let settings = root.join("appdata").join("tokapen");
     let local = root.join("local");
     let env = env_of(&[("LOCALAPPDATA", &local)]);
     let platform = DataDir { dir: Some(settings.clone()), mode: Mode::Platform, warning: None };
-    let expected = if cfg!(windows) { local.join("Photocraft").join("Recovery") } else { settings.join("Recovery") };
+    let expected = if cfg!(windows) { local.join("tokapen").join("Recovery") } else { settings.join("Recovery") };
     assert_eq!(resolve_recovery(&platform, &env), Some(expected));
     for mode in [Mode::Override, Mode::Portable] {
         let d = DataDir { dir: Some(settings.clone()), mode, warning: None };
@@ -141,14 +141,14 @@ fn autosaves_stay_out_of_the_roaming_profile() {
 #[test]
 fn autosaves_go_to_the_xdg_state_folder() {
     let root = temp("recovery-xdg");
-    let settings = root.join("home").join(".config").join("photocraft");
+    let settings = root.join("home").join(".config").join("tokapen");
     let home = root.join("home");
     let state = root.join("state");
     let platform = DataDir { dir: Some(settings.clone()), mode: Mode::Platform, warning: None };
     let xdg = !cfg!(windows) && !cfg!(target_os = "macos");
     let expect = |xdg_path: PathBuf| Some(if xdg { xdg_path } else { settings.join("Recovery") });
-    assert_eq!(resolve_recovery(&platform, env_of(&[("XDG_STATE_HOME", &state), ("HOME", &home)])), expect(state.join("photocraft").join("Recovery")));
-    let default = home.join(".local").join("state").join("photocraft").join("Recovery");
+    assert_eq!(resolve_recovery(&platform, env_of(&[("XDG_STATE_HOME", &state), ("HOME", &home)])), expect(state.join("tokapen").join("Recovery")));
+    let default = home.join(".local").join("state").join("tokapen").join("Recovery");
     assert_eq!(resolve_recovery(&platform, env_of(&[("HOME", &home)])), expect(default.clone()));
     let relative = PathBuf::from("relative/state");
     assert_eq!(resolve_recovery(&platform, env_of(&[("XDG_STATE_HOME", &relative), ("HOME", &home)])), expect(default.clone()));
@@ -174,7 +174,7 @@ fn autosave(dir: &Path, key: &str) {
 fn autosaves_from_the_old_folder_move_to_the_new_one() {
     let root = temp("recovery-move");
     let legacy = root.join("roaming").join("Recovery");
-    let dir = root.join("local").join("Photocraft").join("Recovery");
+    let dir = root.join("local").join("tokapen").join("Recovery");
     autosave(&legacy, "a");
     assert_eq!(adopt_legacy_recovery(&legacy, &dir), dir);
     assert!(!legacy.exists(), "the old folder is gone");
@@ -353,7 +353,7 @@ fn a_launch_that_times_out_never_writes_where_a_move_removes() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// A writer that still uses the old path while it is being copied (an older PhotoCraft)
+/// A writer that still uses the old path while it is being copied (an older tokapen)
 /// starts a new folder there; the move removes only the original it held aside.
 #[test]
 fn a_write_to_the_old_path_during_a_copy_is_not_removed() {
@@ -440,7 +440,7 @@ fn missing_exe_dir_or_env_never_panics() {
     let d = resolve(|_| None, None);
     assert_eq!((d.mode, d.dir), (Mode::Platform, None));
     let empty = PathBuf::new();
-    let d = resolve(env_of(&[("PHOTOCRAFT_CONFIG_DIR", &empty), ("HOME", &empty), ("APPDATA", &empty)]), None);
+    let d = resolve(env_of(&[("TOKAPEN_CONFIG_DIR", &empty), ("HOME", &empty), ("APPDATA", &empty)]), None);
     assert_eq!(d.dir, None, "empty variables are ignored");
 }
 

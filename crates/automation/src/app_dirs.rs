@@ -1,15 +1,16 @@
-//! Where PhotoCraft keeps its per-user data, resolved the same way by the desktop app and
+//! tokapen: the profile and portable data are independent of PhotoCraft.
+//! Where tokapen keeps its per-user data, resolved the same way by the desktop app and
 //! `photocraft-cli` (which finds the app's agent connection file there, see [`crate::agent_link`]).
 //!
 //! In order:
-//! 1. `PHOTOCRAFT_CONFIG_DIR`, when set (tests, agents, custom setups).
+//! 1. `TOKAPEN_CONFIG_DIR`, when set (tests, agents, custom setups).
 //! 2. **Portable mode** (#228): a marker file ([`PORTABLE_MARKERS`]) beside the executable puts
-//!    everything in `<exe dir>/PhotoCraftData`, so a portable copy on a USB stick leaves nothing in
+//!    everything in `<exe dir>/tokapenData`, so a portable copy on a USB stick leaves nothing in
 //!    `%APPDATA%`. The Windows portable zip ships with `portable.txt`; the MSI doesn't. If that
 //!    folder can't be written (read-only medium, Program Files), the platform folder is used and
 //!    [`DataDir::warning`] says why.
-//! 3. The platform convention: macOS `~/Library/Application Support/Photocraft`, Windows
-//!    `%APPDATA%\Photocraft`, Linux `$XDG_CONFIG_HOME/photocraft` or `~/.config/photocraft`.
+//! 3. The platform convention: macOS `~/Library/Application Support/tokapen`, Windows
+//!    `%APPDATA%\tokapen`, Linux `$XDG_CONFIG_HOME/tokapen` or `~/.config/tokapen`.
 //!
 //! The desktop app's `app_dirs` resolves it once per process and adds the crash-recovery folder.
 
@@ -17,16 +18,16 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Files beside the executable that switch on portable mode (either one; contents are ignored).
-pub const PORTABLE_MARKERS: [&str; 2] = ["portable.txt", "PhotoCraft.portable"];
+pub const PORTABLE_MARKERS: [&str; 2] = ["portable.txt", "tokapen.portable"];
 /// The data folder created beside the executable in portable mode.
-pub const PORTABLE_DATA_DIR: &str = "PhotoCraftData";
+pub const PORTABLE_DATA_DIR: &str = "tokapenData";
 
 /// How [`DataDir::dir`] was chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    /// `PHOTOCRAFT_CONFIG_DIR`.
+    /// `TOKAPEN_CONFIG_DIR`.
     Override,
-    /// `<exe dir>/PhotoCraftData`.
+    /// `<exe dir>/tokapenData`.
     Portable,
     /// The platform's per-user config directory.
     Platform,
@@ -44,7 +45,7 @@ pub struct DataDir {
 
 /// Resolve the data directory from the environment (`env`) and the executable's folder.
 pub fn resolve(env: impl Fn(&str) -> Option<OsString>, exe_dir: Option<&Path>) -> DataDir {
-    if let Some(d) = env("PHOTOCRAFT_CONFIG_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = env("TOKAPEN_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return DataDir { dir: Some(PathBuf::from(d)), mode: Mode::Override, warning: None };
     }
     let platform = platform_dir(&env);
@@ -67,14 +68,14 @@ pub fn resolve(env: impl Fn(&str) -> Option<OsString>, exe_dir: Option<&Path>) -
 pub fn platform_dir(env: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let home = env("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support/Photocraft"));
+        return home.map(|h| h.join("Library/Application Support/tokapen"));
     }
     if cfg!(windows) {
-        return env("APPDATA").filter(|a| !a.is_empty()).map(|a| PathBuf::from(a).join("Photocraft"));
+        return env("APPDATA").filter(|a| !a.is_empty()).map(|a| PathBuf::from(a).join("tokapen"));
     }
     // XDG requires absolute paths. With Windows handled above, a root is sufficient,
     // including on wasm where is_absolute does not recognize rooted paths.
-    env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|x| x.has_root()).or_else(|| home.map(|h| h.join(".config"))).map(|c| c.join("photocraft"))
+    env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|x| x.has_root()).or_else(|| home.map(|h| h.join(".config"))).map(|c| c.join("tokapen"))
 }
 
 /// The first portable marker file in `exe_dir`, if any.
@@ -122,7 +123,7 @@ mod tests {
     #[test]
     fn relative_xdg_config_home_is_ignored() {
         for xdg in ["relative/config", ".", "~/config"] {
-            for (home, expected) in [(Some("/home/test"), Some("/home/test/.config/photocraft")), (None, None), (Some(""), None)] {
+            for (home, expected) in [(Some("/home/test"), Some("/home/test/.config/tokapen")), (None, None), (Some(""), None)] {
                 let env = |key: &str| {
                     match key {
                         "HOME" => home,
@@ -139,10 +140,10 @@ mod tests {
     #[test]
     fn absolute_and_default_xdg_config_home_still_work() {
         for (xdg, home, expected) in [
-            (Some("/config"), Some("/home/test"), Some("/config/photocraft")),
-            (Some("/config"), None, Some("/config/photocraft")),
-            (None, Some("/home/test"), Some("/home/test/.config/photocraft")),
-            (Some(""), Some("/home/test"), Some("/home/test/.config/photocraft")),
+            (Some("/config"), Some("/home/test"), Some("/config/tokapen")),
+            (Some("/config"), None, Some("/config/tokapen")),
+            (None, Some("/home/test"), Some("/home/test/.config/tokapen")),
+            (Some(""), Some("/home/test"), Some("/home/test/.config/tokapen")),
             (None, None, None),
             (Some(""), None, None),
         ] {
@@ -162,7 +163,7 @@ mod tests {
     fn custom_config_override_still_accepts_relative_paths() {
         let env = |key: &str| {
             match key {
-                "PHOTOCRAFT_CONFIG_DIR" => Some("custom/config"),
+                "TOKAPEN_CONFIG_DIR" => Some("custom/config"),
                 "XDG_CONFIG_HOME" => Some("/config"),
                 "HOME" => Some("/home/test"),
                 _ => None,
@@ -173,5 +174,19 @@ mod tests {
         assert_eq!(result.dir, Some(PathBuf::from("custom/config")));
         assert_eq!(result.mode, Mode::Override);
         assert!(result.warning.is_none());
+    }
+}
+
+#[cfg(test)]
+mod tokapen_tests {
+    use super::*;
+
+    #[test]
+    fn tokapen_never_adopts_the_upstream_profile() {
+        let old = |key: &str| (key == "PHOTOCRAFT_CONFIG_DIR").then(|| OsString::from("upstream"));
+        assert_eq!(resolve(old, None).mode, Mode::Platform);
+        let custom = |key: &str| (key == "TOKAPEN_CONFIG_DIR").then(|| OsString::from("custom"));
+        assert_eq!(resolve(custom, None).dir, Some(PathBuf::from("custom")));
+        assert_ne!(PORTABLE_DATA_DIR, "PhotoCraftData");
     }
 }

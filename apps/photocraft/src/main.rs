@@ -1,9 +1,9 @@
-//! PhotoCraft desktop app.
+//! tokapen desktop app.
 //!
 //! Usage: `photocraft [options] [--] [files…]`; `photocraft --help` lists the options, which are
 //! declared, with what makes a usage error (exit status 2), in `launch_args`.
 //!
-//! On Windows and Linux a launch hands its files to the PhotoCraft that is already running (new
+//! On Windows and Linux a launch hands its files to the tokapen that is already running (new
 //! tabs in its window) and exits; `--new-instance` starts a separate copy instead, as does any
 //! `--control` launch (see `single_instance`).
 //!
@@ -91,7 +91,7 @@ fn title_bar_pref(prefs: &photocraft_engine::prefs::Preferences) -> TitleBarPref
 /// The automation roots: `--automation-read-root` / `--automation-write-root` (or their
 /// variables) win; a direction without one takes Preferences › AI Integrations' folder, and with
 /// that empty too the channel's default agent folder: stable uses
-/// `Documents/ArtCraft/Agents/PhotoCraft`; Nightly uses its private profile's `AgentFiles`.
+/// `Documents/ArtCraft/Agents/tokapen`; Nightly uses its private profile's `AgentFiles`.
 /// It is created only when first used (`AgentSettings::folders_with`). A flag's
 /// root that can't be opened stops the launch (exit status 2) as before. A preference's root that
 /// can't be opened, or isn't an absolute path (it would depend on the folder the app was started
@@ -119,8 +119,8 @@ fn automation_workspace_for_profile(
     automation_workspace_in(flags, prefs, default.as_deref())
 }
 
-/// The app's name in its default agent folder, `Documents/ArtCraft/Agents/PhotoCraft`.
-const AGENT_APP_NAME: &str = "PhotoCraft";
+/// The app's name in its default agent folder, `Documents/ArtCraft/Agents/tokapen`.
+const AGENT_APP_NAME: &str = "tokapen";
 
 /// [`automation_workspace`] with `default` as the default agent folder (tests use a temporary one).
 fn automation_workspace_in(
@@ -193,7 +193,7 @@ fn native_options(frame: &Frame) -> eframe::NativeOptions {
     eframe::NativeOptions {
         viewport: window_policy::apply(viewport, frame),
         centered: true,
-        // PhotoCraft owns its fallback fonts (`cjk_fonts`, craft-fonts): eframe's system-font
+        // tokapen owns its fallback fonts (`cjk_fonts`, craft-fonts): eframe's system-font
         // provider would compete with it and make glyph choice machine-dependent (#8512).
         system_font_fallback: false,
         // eframe saves native window geometry and egui panel/window sizes on exit.
@@ -207,7 +207,7 @@ fn native_options(frame: &Frame) -> eframe::NativeOptions {
 /// The window eframe restores from `ui.ron`, corrected before it is created: at least the
 /// minimum size, and not full screen. On Windows and macOS eframe still makes a window saved full
 /// screen full screen after creating it, so `ui_state` keeps full screen out of `ui.ron` too
-/// (#19901). PhotoCraft always starts in Standard Screen Mode, but
+/// (#19901). tokapen always starts in Standard Screen Mode, but
 /// eframe also saves and restores full screen, and a window closed in a full-screen mode is
 /// saved full screen and maximized at once: the overlap the window's screen-mode sequence
 /// (`AppShell`'s `ScreenModeFollow`) keeps apart at run time. [OBSERVED 2026-10-12, Windows 11] Restored that way, View › Screen Mode ›
@@ -218,7 +218,7 @@ fn restored_window(builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
 
 /// Grow a restored window that is smaller than the minimum size, keeping its centre. On
 /// Windows, eframe saves a minimized window's size (160 pt wide, 64 pt tall once eframe has
-/// clamped it), and the minimum size isn't applied to a restored one: PhotoCraft then reopened
+/// clamped it), and the minimum size isn't applied to a restored one: tokapen then reopened
 /// as a 160 × 64 strip on every launch.
 fn at_least_min_size(mut builder: egui::ViewportBuilder) -> egui::ViewportBuilder {
     let (Some(size), Some(min)) = (builder.inner_size, builder.min_inner_size) else { return builder };
@@ -235,16 +235,16 @@ fn at_least_min_size(mut builder: egui::ViewportBuilder) -> egui::ViewportBuilde
 fn attach_log_file(logger: Option<&'static logging::AppLogger>) {
     if let (Some(logger), Some(dir)) = (logger, services::config_dir()) {
         match logger.attach_dir(&dir.join("logs")) {
-            Ok(path) => log::info!("PhotoCraft {}, log file {}", photocraft_engine::build_info::long_version(), path.display()),
+            Ok(path) => log::info!("tokapen {}, log file {}", photocraft_engine::build_info::long_version(), path.display()),
             // Standard error only by now (`attach_dir` gave up on the file); unlike `eprintln!`, never panics.
             Err(e) => log::warn!("no log file: {e}"),
         }
     }
 }
 
-/// One PhotoCraft per user (#3708). Only with the per-user settings folder (a portable copy's may
+/// One tokapen per user (#3708). Only with the per-user settings folder (a portable copy's may
 /// be shared between users), and not for automation, `--new-instance` or per-process options.
-/// `Break` when the files were handed to the running PhotoCraft and this launch is done.
+/// `Break` when the files were handed to the running tokapen and this launch is done.
 #[cfg(not(target_os = "macos"))]
 fn claim_single_instance(
     files: &[String],
@@ -272,7 +272,7 @@ fn claim_single_instance(
     };
     match (single_instance::skip_reason(&context), services::config_dir()) {
         (Some(reason), _) => {
-            log::info!("running as a separate PhotoCraft: {reason}");
+            log::info!("running as a separate tokapen: {reason}");
             Continue(None)
         }
         (None, None) => Continue(None),
@@ -280,21 +280,21 @@ fn claim_single_instance(
             let paths: Vec<String> = files.iter().map(|f| single_instance::absolute(f)).collect();
             match single_instance::claim(&dir, &paths) {
                 single_instance::Launch::Forwarded => {
-                    log::info!("handed {} file(s) to the running PhotoCraft", paths.len());
+                    log::info!("handed {} file(s) to the running tokapen", paths.len());
                     Break(())
                 }
                 single_instance::Launch::Primary(primary) => Continue(Some(primary)),
                 single_instance::Launch::Unconfirmed(reason) => {
                     log::warn!("file-open handoff unconfirmed: {reason}");
                     let message = photocraft_ui_egui::i18n::t(
-                        "PhotoCraft could not confirm that the running window received the files. Check its tabs before opening them again.",
+                        "tokapen could not confirm that the running window received the files. Check its tabs before opening them again.",
                     );
                     use std::io::Write as _;
                     let _ = writeln!(std::io::stderr(), "{message}");
                     #[cfg(any(windows, target_os = "linux"))]
                     if startup_report::needs_dialog(control) {
                         let _ = rfd::MessageDialog::new()
-                            .set_title("PhotoCraft")
+                            .set_title("tokapen")
                             .set_description(message)
                             .set_level(rfd::MessageLevel::Warning)
                             .set_buttons(rfd::MessageButtons::Ok)
@@ -303,7 +303,7 @@ fn claim_single_instance(
                     std::process::exit(1);
                 }
                 single_instance::Launch::Standalone(reason) => {
-                    log::warn!("starting a separate PhotoCraft: {reason}");
+                    log::warn!("starting a separate tokapen: {reason}");
                     Continue(None)
                 }
             }
@@ -318,11 +318,11 @@ fn claim_single_instance(
 fn x11_unavailable_notice(flatpak_override: Option<&str>) -> (&'static str, Vec<String>) {
     use photocraft_ui_egui::i18n;
     let why = i18n::t(
-        "Preferences › Performance › Linux display server is set to X11, but this session has no X server (DISPLAY is not set), so PhotoCraft opened on Wayland.",
+        "Preferences › Performance › Linux display server is set to X11, but this session has no X server (DISPLAY is not set), so tokapen opened on Wayland.",
     );
     let fix = match flatpak_override {
         Some(command) => i18n::fmt(
-            i18n::t("A Flatpak gets an X server only without its Wayland socket. To open PhotoCraft on X11 from the next launch on, run: `{command}`"),
+            i18n::t("A Flatpak gets an X server only without its Wayland socket. To open tokapen on X11 from the next launch on, run: `{command}`"),
             &[("command", command)],
         ),
         None => i18n::t("Install or enable Xwayland, or set the preference back to Auto.").to_owned(),
@@ -431,12 +431,9 @@ fn control_setup_in(
             std::process::exit(2);
         }
     };
-    if let Some(path) = &token_file {
-        eprintln!("photocraft: control token file: {}", path.display());
-    } else if supplied.is_none() {
-        eprintln!("photocraft: control token: {token}");
-    } else {
-        eprintln!("photocraft: using supplied control token");
+    // tokapen: neither authentication secrets nor their file paths belong in logs.
+    if supplied.is_none() && token_file.is_none() {
+        eprintln!("tokapen: ephemeral control token hidden. Use --control-token-file to connect.");
     }
     let (workspace, warning) = match automation_workspace(automation, &prefs.agents) {
         Ok(workspace) => workspace,
@@ -484,32 +481,35 @@ static ALLOCATOR: cap::Cap<mimalloc::MiMalloc> = cap::Cap::new(mimalloc::MiMallo
 #[global_allocator]
 static ALLOCATOR: cap::Cap<std::alloc::System> = cap::Cap::new(std::alloc::System, usize::MAX);
 
-fn initialize_nightly_process_identity() -> Result<(), process_identity::IdentityError> {
-    process_identity::initialize(build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1, os_window::id_for(os_window::LaunchIdentity::NightlyV1))
+fn initialize_process_identity() -> Result<(), process_identity::IdentityError> {
+    let identity = match build_flavor::COMPILED {
+        build_flavor::BuildFlavor::NightlyV1 => os_window::LaunchIdentity::NightlyV1,
+        _ => os_window::LaunchIdentity::Stable,
+    };
+    process_identity::initialize(os_window::id_for(identity))
 }
 
 /// Whether a refusal may also open a native message box. Standard error always carries the reason;
 /// this only adds a box where one renders without the app's event loop. Never on macOS: rfd's alert
 /// there needs the AppKit run loop this start has not reached, so a refused nightly launch hangs in
-/// an invisible modal instead of exiting (GridCraft Mac smoke, 2026-11-26). PhotoCraft's own Mac
-/// smoke passed, so this is preventive here.
+/// an invisible modal instead of exiting (GridCraft Mac smoke, 2026-11-26). Keep this precaution on tokapen.
 fn refusal_dialog(flavor: build_flavor::BuildFlavor, desktop_session: bool, macos: bool) -> bool {
     build_flavor::needs_native_error(flavor, desktop_session) && !macos
 }
 
 fn report_launch_profile_error(error: &str) {
-    eprintln!("PhotoCraft launch profile: {error}");
+    eprintln!("tokapen launch profile: {error}");
     let desktop_session = cfg!(windows)
         || cfg!(target_os = "macos")
         || (cfg!(target_os = "linux") && ["DISPLAY", "WAYLAND_DISPLAY"].into_iter().any(|key| std::env::var_os(key).is_some_and(|v| !v.is_empty())));
     if refusal_dialog(build_flavor::COMPILED, desktop_session, cfg!(target_os = "macos")) {
-        if let Err(error) = initialize_nightly_process_identity() {
-            eprintln!("PhotoCraft launch profile: {error}");
+        if let Err(error) = initialize_process_identity() {
+            eprintln!("tokapen launch profile: {error}");
             return;
         }
         #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
         let _ = rfd::MessageDialog::new()
-            .set_title("PhotoCraft Nightly")
+            .set_title("tokapen Nightly")
             .set_description(error)
             .set_level(rfd::MessageLevel::Error)
             .set_buttons(rfd::MessageButtons::Ok)
@@ -524,7 +524,7 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
     let argv: Vec<_> = std::env::args_os().skip(1).collect();
     if build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1 && build_flavor::version_query(&argv) {
         use std::io::Write as _;
-        let _ = writeln!(std::io::stdout(), "PhotoCraft {}", build_flavor::version(build_flavor::COMPILED, env!("PHOTOCRAFT_BUILT_VERSION")));
+        let _ = writeln!(std::io::stdout(), "tokapen {}", build_flavor::version(build_flavor::COMPILED, env!("PHOTOCRAFT_BUILT_VERSION")));
         return None;
     }
     let spec = launch_profile::profile_spec();
@@ -537,10 +537,10 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
     // --version`: answered before process identity, IPC or any window.
     if build_flavor::COMPILED == build_flavor::BuildFlavor::NightlyV1 && early.is_version_query() {
         use std::io::Write as _;
-        let _ = writeln!(std::io::stdout(), "PhotoCraft {}", build_flavor::version(build_flavor::COMPILED, env!("PHOTOCRAFT_BUILT_VERSION")));
+        let _ = writeln!(std::io::stdout(), "tokapen {}", build_flavor::version(build_flavor::COMPILED, env!("PHOTOCRAFT_BUILT_VERSION")));
         return None;
     }
-    if let Err(error) = initialize_nightly_process_identity() {
+    if let Err(error) = initialize_process_identity() {
         report_launch_profile_error(&error.to_string());
         std::process::exit(2);
     }
@@ -551,6 +551,16 @@ fn prepare_launch() -> Option<Vec<std::ffi::OsString>> {
     }
 
     Some(launch_profile::app_args(early))
+}
+
+// tokapen: filter before the single-instance handoff as well as the initial window.
+fn launch_files(files: launch_args::FileNames, child_launch: bool) -> launch_args::FileNames {
+    if child_launch { launch_args::FileNames { openable: Vec::new(), unreadable: Vec::new() } } else { files }
+}
+
+// tokapen: consume later OS file-open events without making them available after the adult gate.
+fn quit_only(mut receive: photocraft_ui_egui::OsEventsFn) -> photocraft_ui_egui::OsEventsFn {
+    Box::new(move || receive().into_iter().filter(|event| matches!(event, photocraft_ui_egui::OsEvent::Quit)).collect())
 }
 
 fn main() -> eframe::Result {
@@ -566,16 +576,7 @@ fn main() -> eframe::Result {
     // Then, so the panic hook and every start-up warning are recorded (`logging`).
     let logger = logging::install();
     crash_guard::install_hook();
-    #[cfg(not(target_arch = "wasm32"))]
-    if !launch_profile::current().is_nightly()
-        && let Some(done) = craft_update::self_update::finish(&photocraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>())
-    {
-        if let Err(e) = done {
-            eprintln!("PhotoCraft update helper failed: {e}");
-            std::process::exit(1);
-        }
-        return Ok(());
-    }
+    // tokapen: never process upstream self-update arguments.
 
     // The system font scan can take seconds (minutes on some Macs): run it off the UI thread.
     photocraft_ui_egui::type_tool::warm_fonts();
@@ -584,7 +585,7 @@ fn main() -> eframe::Result {
     // names the argument on standard error and exits 2, so a launcher sees the failure. Neither
     // panics when the stream is closed or a pipe (`photocraft --help | head -1`).
     let launch = launch_args::parse(launch_args::command_for_profile(launch_profile::current().is_nightly()), arguments).unwrap_or_else(|e| e.exit());
-    let launch_args::FileNames { openable: files, unreadable: unreadable_paths } = launch.file_names();
+    let requested_files = launch.file_names();
     let launch_args::LaunchArgs {
         files: _,
         safe_gpu,
@@ -616,9 +617,9 @@ fn main() -> eframe::Result {
     if gpu_startup::adapter_override_is_process_specific(std::env::var("PHOTOCRAFT_GPU_ADAPTER").ok().as_deref(), rendering_mode, gpu_startup::ADAPTER_CHOICE) {
         launch_options.push(launch_args::PerProcess::GpuAdapterEnv);
     }
-    // One PhotoCraft per user (#3708): files opened from Explorer or a file manager while it runs
-    // become tabs in its window. Lives until the event loop returns, then `shutdown` lets the next
-    // launch become the primary.
+    // tokapen: only an allowed, explicit automation launch may consume file arguments.
+    let child_launch = launch_profile::current().is_nightly() || control_port_for(control_port, &prefs.integrations).0.is_none();
+    let launch_args::FileNames { openable: files, unreadable: unreadable_paths } = launch_files(requested_files, child_launch);
     #[cfg(not(target_os = "macos"))]
     let single_instance = match claim_single_instance(&files, new_instance, control_port.is_some(), !unreadable_paths.is_empty(), launch_options) {
         std::ops::ControlFlow::Break(()) => return Ok(()),
@@ -674,6 +675,9 @@ fn main() -> eframe::Result {
     let decision = window_policy::decide_for(Prefix::new("PHOTOCRAFT"), Backend::from_env(), title_bar_pref(prefs));
     let integrated_frame = matches!(decision.frame, Frame::Integrated(_));
     let mut options = native_options(&decision.frame);
+    if child_launch {
+        options.viewport = options.viewport.with_drag_and_drop(false);
+    }
     // winit picks Wayland whenever `WAYLAND_DISPLAY` is set; open on X11 when that was chosen.
     #[cfg(target_os = "linux")]
     if session == linux_libs::DisplaySession::X11 {
@@ -778,7 +782,14 @@ fn main() -> eframe::Result {
                 let ctx = cc.egui_ctx.clone();
                 craft::host::Wake::new(move || ctx.request_repaint())
             };
-            let settings = settings.and_then(|thread| thread.join().ok()).unwrap_or_else(services::settings_store);
+            let mut settings = settings.and_then(|thread| thread.join().ok()).unwrap_or_else(services::settings_store);
+            // tokapen: use Japanese on first launch without overriding a saved language.
+            if matches!(settings.1.source, craft::settings::Source::Defaults) {
+                settings.0.update(|saved| {
+                    saved.prefs.interface.language = "ja".into();
+                    saved.prefs.general.automatically_check_updates = false;
+                });
+            }
             let interface = settings.0.get().prefs.interface.clone();
             let mut services = services::native(automation, wake, settings);
             services.preset_store = presets;
@@ -804,7 +815,11 @@ fn main() -> eframe::Result {
             // the first (R71); the app then runs on that context.
             PhotocraftApp::setup_window_with_preferences(&cc.egui_ctx, Default::default(), decision, services::config_dir().as_deref(), &interface);
             let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), session, services);
-            app.open_suite(&cc.egui_ctx);
+            // tokapen: initialize before GPU startup so no hidden adult prompt can take input.
+            // Keep the in-memory theme store separate from the upstream suite.
+            if child_launch {
+                app.enable_tokapen();
+            }
             app.min_frame_ms = uncapped.then_some(1000.0 / 240.0);
             // Only the title bar's free gap drags the window, never the menus (mac_window.rs).
             #[cfg(target_os = "macos")]
@@ -902,7 +917,7 @@ fn main() -> eframe::Result {
             // switch (Settings › AI agents) is the one consent; without it, as before, a Control
             // Port saved in the preferences. The launch flags (`--control`) manage the connection
             // for the whole run instead.
-            if !launch_profile::current().is_nightly() {
+            if !child_launch && !launch_profile::current().is_nightly() {
                 app.services.agent_switch = Some(craft::automation::agents::AgentSwitch::watch(photocraft_automation::agent_link::LAUNCHER_APP_ID, {
                     let ctx = cc.egui_ctx.clone();
                     move || ctx.request_repaint()
@@ -924,7 +939,7 @@ fn main() -> eframe::Result {
             {
                 app.services.os_events = Some(apple_events.connect(&cc.egui_ctx));
                 // The macOS menu bar, installed now so winit's default menu doesn't stay up.
-                if !in_window_menus {
+                if !child_launch && !in_window_menus {
                     app.services.native_menu = photocraft_ui_egui::native_menu::install(&cc.egui_ctx, &mut app);
                 }
             }
@@ -934,6 +949,9 @@ fn main() -> eframe::Result {
             #[cfg(not(target_os = "macos"))]
             if let Some(primary) = single_instance {
                 app.services.os_events = Some(primary.connect(&cc.egui_ctx));
+            }
+            if child_launch {
+                app.services.os_events = app.services.os_events.take().map(quit_only);
             }
             // Where file drags and drops are (winit 0.30 doesn't say).
             app.services.cursor_pos = cursor::service(cc);
@@ -956,8 +974,9 @@ fn main() -> eframe::Result {
             app.services.right_button_down = tablet::right_button_service();
             app.services.pen_barrel = tablet::pen_barrel_service(&app.stylus.feed);
             app.services.pen_end = tablet::pen_end_service();
-            // Paths on the command line (Linux/Windows file associations, `photocraft a.psd`).
-            app.open_paths(&files);
+            if !files.is_empty() {
+                app.open_paths(&files);
+            }
             if !unreadable_paths.is_empty() {
                 use photocraft_ui_egui::i18n;
                 let line = i18n::t("{path}: the path is not valid Unicode; rename the file and open it again.");
@@ -967,21 +986,13 @@ fn main() -> eframe::Result {
             if previous_nightly_unclean || session_health_warning {
                 use photocraft_ui_egui::i18n;
                 let message = if previous_nightly_unclean {
-                    i18n::t(
-                        "The previous PhotoCraft Nightly session did not finish normally. You can report a problem from About. No diagnostics have been sent.",
-                    )
+                    i18n::t("The previous tokapen Nightly session did not finish normally. No diagnostics have been sent.")
                 } else {
                     i18n::t(
-                        "PhotoCraft Nightly could not record session health in its private profile. You can still edit, but abnormal-exit detection is unavailable.",
+                        "tokapen Nightly could not record session health in its private profile. You can still edit, but abnormal-exit detection is unavailable.",
                     )
                 };
-                photocraft_ui_egui::notices::post(
-                    &mut app,
-                    i18n::t("PhotoCraft Nightly"),
-                    vec![message.to_owned()],
-                    craft::theme::variant::Tone::Neutral,
-                    None,
-                );
+                photocraft_ui_egui::notices::post(&mut app, i18n::t("tokapen Nightly"), vec![message.to_owned()], craft::theme::variant::Tone::Neutral, None);
                 notice_shown_in_callback.store(previous_nightly_unclean, std::sync::atomic::Ordering::Relaxed);
             }
             #[cfg(target_os = "macos")]
@@ -1087,6 +1098,18 @@ pub(crate) fn no_child_spawns() -> std::sync::RwLockWriteGuard<'static, ()> {
 mod tests {
     use photocraft_engine::prefs::SavedPrefsExt;
 
+    #[test]
+    fn tokapen_normal_launch_never_imports_paths_but_keeps_os_quit() {
+        use photocraft_ui_egui::OsEvent;
+        let paths = super::launch_args::FileNames { openable: vec!["outside.png".into()], unreadable: vec!["bad".into()] };
+        let filtered = super::launch_files(paths, true);
+        assert!(filtered.openable.is_empty() && filtered.unreadable.is_empty());
+        let mut receive = super::quit_only(Box::new(|| vec![OsEvent::Open(vec!["outside.png".into()]), OsEvent::Quit]));
+        assert_eq!(receive(), [OsEvent::Quit]);
+        let control = super::launch_args::FileNames { openable: vec!["fixture.png".into()], unreadable: vec![] };
+        assert_eq!(super::launch_files(control, false).openable, ["fixture.png"]);
+    }
+
     /// Linux display server = X11 without an X server (#17998): the notice says why the window is
     /// on Wayland, and gives a Flatpak the `flatpak override` command.
     #[test]
@@ -1172,7 +1195,7 @@ mod tests {
             .with_fullscreen(true)
             .with_maximized(true);
         let opened = hook(saved);
-        assert_eq!(opened.fullscreen, Some(false), "Standard Screen Mode is where PhotoCraft starts");
+        assert_eq!(opened.fullscreen, Some(false), "Standard Screen Mode is where tokapen starts");
         assert_eq!(opened.maximized, Some(true), "the rest of the saved geometry is kept");
         assert_eq!(opened.inner_size, Some(egui::vec2(2560.0, 1392.0)));
     }
@@ -1362,7 +1385,7 @@ mod tests {
     fn nightly_agent_workspace_uses_its_private_profile_not_stable_documents() {
         let dir = temp_dir("nightly-agent-roots");
         let private = dir.join("nightly profile");
-        let stable = dir.join("redirected Documents/ArtCraft/Agents/PhotoCraft");
+        let stable = dir.join("redirected Documents/ArtCraft/Agents/tokapen");
         std::fs::create_dir_all(&private).unwrap();
         std::fs::create_dir_all(&stable).unwrap();
         std::fs::write(stable.join("existing-document"), b"stable document bytes").unwrap();
@@ -1386,7 +1409,7 @@ mod tests {
     #[test]
     fn stable_agent_workspace_preserves_the_resolved_default_folder() {
         let dir = temp_dir("stable-agent-roots");
-        let stable = dir.join("redirected Documents/ArtCraft/Agents/PhotoCraft");
+        let stable = dir.join("redirected Documents/ArtCraft/Agents/tokapen");
         let (ws, warning) = super::automation_workspace_for_profile(
             &flags(None, None),
             &craft::automation::agents::AgentSettings::default(),
@@ -1412,7 +1435,7 @@ mod tests {
     #[test]
     fn empty_folder_preferences_use_the_default_agent_folder() {
         let dir = temp_dir("automation-roots-default");
-        let default = dir.join("ArtCraft").join("Agents").join("PhotoCraft");
+        let default = dir.join("ArtCraft").join("Agents").join("tokapen");
         let empty = craft::automation::agents::AgentSettings::default();
 
         let (ws, warning) = super::automation_workspace_in(&flags(None, None), &empty, Some(&default)).unwrap();
@@ -1441,7 +1464,7 @@ mod tests {
         // A default that can't be made is left out with a warning; the app still starts.
         let file = dir.join("file");
         std::fs::write(&file, b"x").unwrap();
-        let (ws, warning) = super::automation_workspace_in(&flags(None, None), &empty, Some(&file.join("PhotoCraft"))).unwrap();
+        let (ws, warning) = super::automation_workspace_in(&flags(None, None), &empty, Some(&file.join("tokapen"))).unwrap();
         assert_eq!(warning, None, "a folder that couldn't be created is no folder at all");
         assert!(ws.read_folders().is_empty() && ws.write_folder().is_none());
         let _ = std::fs::remove_dir_all(&dir);

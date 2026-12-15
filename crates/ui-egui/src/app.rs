@@ -48,6 +48,9 @@ impl PhotocraftApp {
         let framework = framework::Framework::new(services.files.clone());
         let pen_feed = stylus::StylusFeed::of(&ctx);
         let mut app = Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            tokapen: None,
+            child_canvas: false,
             session,
             ui: UiState::default(),
             services,
@@ -338,6 +341,14 @@ impl eframe::App for PhotocraftApp {
         // (maximize, restore, …): take it off again before the frame is laid out (#2246).
         if let Some(window_frame) = self.services.window_frame.as_mut() {
             window_frame();
+        }
+        // tokapen: keep the tablet feed but never dispatch desktop shortcuts or drops.
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::tokapen::filter(self, raw_input) {
+            let pen_down = self.stylus.pen_contacts.observe(&raw_input.events);
+            stylus::pen_hold_is_no_right_click(ctx, pen_down);
+            self.perf.stage.start(frame_start, raw_input.events.len());
+            return;
         }
         // Native menu clicks become the commands they fire (see `native_menu`).
         native_menu::poll(self, ctx);

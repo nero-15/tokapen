@@ -1,0 +1,116 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn adult_gate_closes_after_three_misses() {
+        let mut gate = Gate::new(42);
+        assert_eq!(gate.enter(0), Answer::Retry);
+        assert_eq!(gate.enter(0), Answer::Retry);
+        assert_eq!(gate.enter(0), Answer::Exit);
+        let mut gate = Gate::new(2);
+        assert_eq!(gate.enter(gate.left * gate.right), Answer::Adult);
+    }
+
+    #[test]
+    fn eraser_remembers_drawing_tool_and_sizes() {
+        let mut kit = Kit::default();
+        kit.select(Pen::Chalk);
+        kit.set_width(2);
+        kit.select(Pen::Eraser);
+        kit.set_width(0);
+        kit.color(1);
+        assert_eq!(kit.pen, Pen::Chalk);
+        assert_eq!(kit.width(), 2);
+        assert_eq!(kit.shade, 1);
+        kit.select(Pen::Eraser);
+        assert_eq!(kit.width(), 0);
+    }
+
+    #[test]
+    fn paper_fits_and_keeps_aspect() {
+        for (w, h) in [(1366., 768.), (960., 540.), (500., 800.)] {
+            let z = fit(w, h, 3508., 2480.);
+            assert!(z > 0. && z * 3508. <= w + 0.01 && z * 2480. <= h + 0.01);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pen {
+    Ink,
+    Chalk,
+    Soft,
+    Eraser,
+    Bucket,
+}
+
+pub struct Kit {
+    pub pen: Pen,
+    last: Pen,
+    pub shade: usize,
+    widths: [usize; 5],
+}
+
+impl Default for Kit {
+    fn default() -> Self {
+        Self { pen: Pen::Ink, last: Pen::Ink, shade: 6, widths: [1; 5] }
+    }
+}
+
+impl Kit {
+    pub fn select(&mut self, pen: Pen) {
+        self.pen = pen;
+        if matches!(pen, Pen::Ink | Pen::Chalk | Pen::Soft) {
+            self.last = pen;
+        }
+    }
+
+    pub fn color(&mut self, shade: usize) {
+        if self.pen == Pen::Eraser {
+            self.pen = self.last;
+        }
+        self.shade = shade;
+    }
+
+    pub fn width(&self) -> usize {
+        self.widths[self.pen as usize]
+    }
+    pub fn set_width(&mut self, width: usize) {
+        self.widths[self.pen as usize] = width;
+    }
+}
+
+pub fn fit(w: f32, h: f32, doc_w: f32, doc_h: f32) -> f32 {
+    (w / doc_w.max(1.)).min(h / doc_h.max(1.)).max(0.001)
+}
+
+pub struct Gate {
+    pub left: u8,
+    pub right: u8,
+    pub number: u8,
+    misses: u8,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Answer {
+    Retry,
+    Exit,
+    Adult,
+}
+
+impl Gate {
+    pub fn new(seed: u64) -> Self {
+        Self { left: 6 + (seed % 4) as u8, right: 4 + ((seed / 4) % 6) as u8, number: 0, misses: 0 }
+    }
+    pub fn missed(&self) -> bool {
+        self.misses > 0
+    }
+    pub fn enter(&mut self, number: u8) -> Answer {
+        if number == self.left * self.right {
+            return Answer::Adult;
+        }
+        self.number = 0;
+        self.misses += 1;
+        if self.misses >= 3 { Answer::Exit } else { Answer::Retry }
+    }
+}

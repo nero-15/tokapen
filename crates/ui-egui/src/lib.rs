@@ -9,21 +9,15 @@
 #![recursion_limit = "256"]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
-/// PhotoCraft as craft-update knows it, with its 128 px icon and accent colour: the update
-/// prompt shows both, and an AppImage's menu entry gets the icon.
-#[cfg(not(target_arch = "wasm32"))]
-pub const UPDATE_APP: craft::update::app::App = craft::update::app::App {
-    icon_png: Some(include_bytes!("../../../assets/app-icon/hicolor/128x128/apps/ai.storyteller.photocraft.png")),
-    accent: Some([0x2f, 0x7b, 0xf5]),
-    ..craft::update::suite::PHOTOCRAFT
-};
-
 /// Translate a string literal into the current UI language: `tl!("Image Size…")`.
 macro_rules! tl {
     ($s:expr) => {
         $crate::i18n::t($s)
     };
 }
+// tokapen: only the desktop launcher opts in.
+#[cfg(not(target_arch = "wasm32"))]
+mod tokapen;
 mod brush_mode_menu;
 pub mod canvas;
 mod channel_titles;
@@ -330,6 +324,9 @@ type InfoSampleKey = (DocId, i32, i32, u64, u32, u32);
 type TypeLayoutKey = (u64, u64, u64, u64);
 
 pub struct PhotocraftApp {
+    #[cfg(not(target_arch = "wasm32"))]
+    tokapen: Option<Box<tokapen::State>>,
+    child_canvas: bool,
     pub session: Session,
     pub ui: UiState,
     pub services: Services,

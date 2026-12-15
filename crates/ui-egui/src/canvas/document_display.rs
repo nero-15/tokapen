@@ -236,7 +236,7 @@ const FIT_MARGIN_BITMAP_PX: f32 = 10.0;
 /// How thick the scroll bars along the canvas's bottom and right edges are, in points; 0 when the screen mode hides
 /// them. Document chrome draws them `size.icon.md` thick, with no margin.
 pub(crate) fn scroll_bar_thickness(app: &PhotocraftApp, ui: &egui::Ui) -> f32 {
-    if app.ui.view.hides_chrome() { 0.0 } else { craft::ui::runtime::env::Env::of(ui).tokens.tokens().size.icon.md }
+    if app.child_canvas || app.ui.view.hides_chrome() { 0.0 } else { craft::ui::runtime::env::Env::of(ui).tokens.tokens().size.icon.md }
 }
 
 /// Stops a tool's auto-pan at the visible image edge while keeping the stored view in whole-canvas coordinates.
@@ -325,6 +325,10 @@ enum Prepared {
 /// The pasteboard colour of document `idx`: its slot's in Preferences › Interface (the screen mode's, or Artboards for a
 /// document with artboards), else black in Full Screen Mode (the backdrop there) and the theme's canvas otherwise.
 fn pasteboard_color(app: &PhotocraftApp, idx: usize) -> PasteboardColor {
+    // tokapen: neutral desk around the paper.
+    if app.child_canvas {
+        return PasteboardColor::Custom(DataColor::new(egui::Color32::from_rgb(231, 233, 233)));
+    }
     let slot = crate::prefs_ui::pasteboard_slot(app, app.session.documents().get(idx).map(|st| &*st.doc));
     match crate::prefs_ui::slot_color(app, slot) {
         Some(color) => PasteboardColor::Custom(DataColor::new(color)),
@@ -847,7 +851,8 @@ fn canvas_controls(
     // The task bars float above everything, so they stay inside the canvas short of the scroll bars: a bar that slides
     // over a crop frame larger than the view would otherwise sit on the horizontal bar and take its presses (#16231).
     let mut bar_area = rect;
-    if !app.ui.view.hides_chrome() {
+    // tokapen: the whole sheet stays in view and children cannot import files.
+    if !app.child_canvas && !app.ui.view.hides_chrome() {
         let thickness = scroll_bar_thickness(app, ui);
         bar_area.max -= egui::vec2(thickness, thickness);
         let size = app.session.documents()[host.idx].doc.size;
@@ -866,7 +871,10 @@ fn canvas_controls(
     }
     // One contextual task bar per window: the active document's tile carries it, not the tile drawn last, and of two
     // views of that document only the front one's (#16893).
-    if app.session.active_index() == Some(host.idx) && super::document_windows::front_key(app, host.idx).is_some_and(|front| front.view == host.view) {
+    if !app.child_canvas
+        && app.session.active_index() == Some(host.idx)
+        && super::document_windows::front_key(app, host.idx).is_some_and(|front| front.view == host.view)
+    {
         let mut drawn = crate::crop_task_bar::show(app, ui, bar_area);
         if primary {
             drawn |= crate::transform_task_bar::show(app, ui, bar_area);

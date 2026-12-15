@@ -6,9 +6,10 @@ use std::path::PathBuf;
 
 pub use craft_nightly::Profile;
 
-const APP_ID: &str = "photocraft";
-const STABLE_DIR_NAMES: &[&str] = &["photocraft", "Photocraft", "PhotoCraft"];
-const FORBIDDEN_ENV_VARS: &[&str] = &["PHOTOCRAFT_CONFIG_DIR"];
+// tokapen: a separate profile even for explicitly requested nightly builds.
+const APP_ID: &str = "tokapen";
+const STABLE_DIR_NAMES: &[&str] = &["tokapen", "photocraft", "Photocraft", "PhotoCraft"];
+const FORBIDDEN_ENV_VARS: &[&str] = &["TOKAPEN_CONFIG_DIR", "PHOTOCRAFT_CONFIG_DIR"];
 pub(crate) const FOLDER_ONLY_ENTRIES: &[&str] = &["Recovery", "AgentFiles", "Presets", "logs"];
 const LEADING_FLAGS: &[&str] = &["--safe-gpu"];
 
@@ -64,10 +65,10 @@ fn extra_install_roots(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
 pub fn profile_spec_with_extra(extra_forbidden_roots: Vec<PathBuf>) -> craft_nightly::AppProfileSpec {
     craft_nightly::AppProfileSpec {
         app_id: APP_ID,
-        display_name: "PhotoCraft",
+        display_name: "tokapen",
         stable_dir_names: STABLE_DIR_NAMES,
-        stable_package_id: "ai.storyteller.photocraft",
-        nightly_package_id: "ai.storyteller.photocraft.nightly",
+        stable_package_id: "io.github.nero15.tokapen",
+        nightly_package_id: "io.github.nero15.tokapen.nightly",
         profile_root_env: None,
         forbidden_env_vars: FORBIDDEN_ENV_VARS,
         portable_markers: &photocraft_automation::app_dirs::PORTABLE_MARKERS,
@@ -213,9 +214,9 @@ mod tests {
     fn photocraft_spec_preserves_required_fencing_configuration() {
         let agent = PathBuf::from(absolute()).join("stable-agent");
         let spec = profile_spec_with_extra(vec![agent.clone()]);
-        assert_eq!(spec.app_id, "photocraft");
-        assert_eq!(spec.stable_dir_names, &["photocraft", "Photocraft", "PhotoCraft"]);
-        assert_eq!(spec.forbidden_env_vars, &["PHOTOCRAFT_CONFIG_DIR"]);
+        assert_eq!(spec.app_id, "tokapen");
+        assert_eq!(spec.stable_dir_names, &["tokapen", "photocraft", "Photocraft", "PhotoCraft"]);
+        assert_eq!(spec.forbidden_env_vars, &["TOKAPEN_CONFIG_DIR", "PHOTOCRAFT_CONFIG_DIR"]);
         assert_eq!(spec.portable_markers, &photocraft_automation::app_dirs::PORTABLE_MARKERS);
         assert_eq!(spec.folder_only_entries, &["Recovery", "AgentFiles", "Presets", "logs"]);
         assert_eq!(spec.extra_forbidden_roots, vec![agent]);

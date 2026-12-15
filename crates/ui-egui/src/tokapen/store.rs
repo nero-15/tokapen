@@ -1,0 +1,184 @@
+//! One local folder per drawing. Publish the editable document atomically before
+//! announcing a successful save. The gallery never needs to decode full drawings.
+mod clock;
+mod files;
+#[cfg(test)]
+mod tests;
+
+use crate::PhotocraftApp;
+use clock::Clock;
+use photocraft_doc::DocId;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const SAVE_ERROR: &str = "ほぞん できなかったよ。おとなを よんでね";
+const OPEN_ERROR: &str = "ひらけなかったよ。おとなを よんでね";
+const MAIN: &str = "art.pcraft";
+
+pub(super) struct Entry {
+    pub dir: PathBuf,
+    pub preview: Option<egui::TextureHandle>,
+    pub tried: bool,
+    pub modified_ms: Option<i64>,
+}
+
+pub(super) struct Store {
+    root: PathBuf,
+    pub entries: Vec<Entry>,
+    pub page: usize,
+    pub adult_press: Option<f64>,
+    clock: Clock,
+    owner: Option<DocId>,
+    // Keep the folder when a live preview has been checkpointed but not committed yet.
+    pending: Option<PathBuf>,
+    live_saved: bool,
+}
+
+impl Default for Store {
+    fn default() -> Self {
+        Self::at(super::data_dir().map(|dir| dir.join("art")).unwrap_or_default())
+    }
+}
+
+impl Store {
+    pub(super) fn at(root: PathBuf) -> Self {
+        Self { root, entries: Vec::new(), page: 0, adult_press: None, clock: Clock::default(), owner: None, pending: None, live_saved: false }
+    }
+
+    pub fn has_art(&self) -> bool {
+        !self.entries.is_empty()
+    }
+
+    pub fn refresh(&mut self) -> Result<(), String> {
+        if !self.root.is_absolute() {
+            return Err(SAVE_ERROR.into());
+        }
+        self.page = 0;
+        self.adult_press = None;
+        self.entries = files::list(&self.root).map_err(|_| OPEN_ERROR)?;
+        Ok(())
+    }
+
+    fn track(&mut self, id: DocId) {
+        if self.owner != Some(id) {
+            self.clock = Clock::default();
+            self.owner = Some(id);
+            self.pending = None;
+            self.live_saved = false;
+        }
+    }
+
+    pub fn tick(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) -> Result<(), String> {
+        let Some(active) = app.session.active() else { return Ok(()) };
+        self.track(active.doc.id);
+        let live = app.session.active_index().is_some_and(|i| crate::canvas::strokes::live_stroke(app, i).is_some());
+        if !active.is_dirty() && !live && !self.live_saved {
+            self.clock = Clock::default();
+            return Ok(());
+        }
+        let now = ctx.input(|i| i.time);
+        let revision = active.revision;
+        let remaining = self.clock.wait(now, revision, live);
+        if remaining > 0. {
+            ctx.request_repaint_after(Duration::from_secs_f64(remaining));
+            return Ok(());
+        }
+        self.clock = Clock::default();
+        let result = self.flush(app);
+        if live || result.is_err() {
+            let delay = self.clock.wait(now, revision, live);
+            ctx.request_repaint_after(Duration::from_secs_f64(delay));
+        }
+        result
+    }
+
+    pub fn flush(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        if !self.root.is_absolute() {
+            return Err(SAVE_ERROR.into());
+        }
+        let Some(index) = app.session.active_index() else { return Ok(()) };
+        let active = app.session.active().ok_or(SAVE_ERROR)?;
+        let id = active.doc.id;
+        self.track(id);
+        let live = crate::canvas::strokes::live_stroke(app, index).is_some();
+        if !active.is_dirty() && !live && !self.live_saved {
+            return Ok(());
+        }
+        let current = active.path.as_deref().map(Path::new);
+        let dir = match current.and_then(Path::parent) {
+            Some(parent) if current == Some(parent.join(MAIN).as_path()) && parent.parent() == Some(&self.root) => parent.to_owned(),
+            _ => match &self.pending {
+                Some(dir) => dir.clone(),
+                None => files::allocate(&self.root).map_err(|_| SAVE_ERROR)?,
+            },
+        };
+        self.pending = Some(dir.clone());
+        if !files::inside(&self.root, &dir) {
+            return Err(SAVE_ERROR.into());
+        }
+        let path = dir.join(MAIN);
+        let name = path.to_str().ok_or(SAVE_ERROR)?;
+        let mut options = app.save_settings().io_options();
+        let doc = if live {
+            // The committed revision does not yet include the on-screen stroke.
+            options.pcraft_cache = None;
+            crate::canvas::display_doc(app, index).0
+        } else {
+            active.doc.clone()
+        };
+        let exported = photocraft_io::export(&doc, MAIN, &options).map_err(|_| SAVE_ERROR)?;
+        files::publish(&dir, &exported.bytes).map_err(|_| SAVE_ERROR)?;
+        self.live_saved = live;
+        if !live {
+            app.session.saved_to(name.to_owned());
+            self.pending = None;
+        }
+        app.remember_stamp(id, name);
+        self.clock = Clock::default();
+        Ok(())
+    }
+
+    pub fn before_clear(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        if !self.root.is_absolute() {
+            return Err(SAVE_ERROR.into());
+        }
+        self.flush(app)?;
+        let Some(name) = app.session.active().and_then(|st| st.path.as_deref()) else {
+            return Ok(());
+        };
+        let path = Path::new(name);
+        let dir = path.parent().filter(|dir| files::inside(&self.root, dir)).ok_or(SAVE_ERROR)?;
+        if path != dir.join(MAIN) || !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return Err(SAVE_ERROR.into());
+        }
+        let bytes = photocraft_format::read_file(path).map_err(|_| SAVE_ERROR)?;
+        files::rotate(dir, &bytes).map_err(|_| SAVE_ERROR.into())
+    }
+
+    pub fn open(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<(), String> {
+        if !self.root.is_absolute() {
+            return Err(SAVE_ERROR.into());
+        }
+        if !files::inside(&self.root, dir) {
+            return Err(OPEN_ERROR.into());
+        }
+        self.flush(app)?;
+        let path = dir.join(MAIN);
+        let name = path.to_str().ok_or(OPEN_ERROR)?;
+        if app.session.active().is_some_and(|st| st.path.as_deref() == Some(name)) {
+            return Ok(());
+        }
+        // Decode before replacing the active tab. Failed recovery leaves the drawing intact.
+        let doc = files::restore(dir).map_err(|_| OPEN_ERROR)?;
+        if let Some(index) = app.session.active_index() {
+            app.session.close_and_release(index);
+        }
+        app.session.add_document(doc, Some(name.to_owned()));
+        let id = app.session.active().ok_or(OPEN_ERROR)?.doc.id;
+        app.remember_stamp(id, name);
+        app.sync_views();
+        self.owner = None;
+        self.track(id);
+        Ok(())
+    }
+}

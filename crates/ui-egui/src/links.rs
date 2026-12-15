@@ -1,83 +1,55 @@
-//! Community and project links: the Help menu, the About dialog, the start screen and the title
-//! bar all open these. URLs follow the crafting-app pattern (`getartcraft.com/apps/<app>`,
-//! `github.com/storytold/<app>`).
+//! tokapen: the Help menu and the desktop service never launch a browser.
 
 use serde_json::{Value, json};
 
 use crate::PhotocraftApp;
 
-pub const DISCORD: &str = "https://discord.gg/artcraft";
-pub const ARTCRAFT_WEBSITE: &str = "https://getartcraft.com";
-pub const APP_PAGE: &str = "https://getartcraft.com/apps/photocraft";
-pub const TUTORIALS: &str = "https://getartcraft.com/tutorials";
-pub const GITHUB: &str = "https://github.com/storytold/photocraft";
-pub const ISSUES: &str = "https://github.com/storytold/photocraft/issues";
-
-/// Help-menu link commands: (id, url). Labels live in `menus::UI_COMMANDS`.
-pub const COMMANDS: &[(&str, &str)] =
-    &[("help.discord", DISCORD), ("help.website", APP_PAGE), ("help.artcraftWebsite", ARTCRAFT_WEBSITE), ("help.github", GITHUB), ("help.reportIssue", ISSUES)];
-
-pub fn url_for(id: &str) -> Option<&'static str> {
-    static URLS: std::sync::OnceLock<std::collections::HashMap<&'static str, &'static str>> = std::sync::OnceLock::new();
-    URLS.get_or_init(|| {
-        let mut urls = std::collections::HashMap::new();
-        for &(id, url) in COMMANDS {
-            urls.entry(id).or_insert(url);
-        }
-        urls
-    })
-    .get(id)
-    .copied()
+pub fn url_for(_id: &str) -> Option<&'static str> {
+    None
 }
 
-/// Open `url` in the system browser (a new tab on the web) and note it in the status bar. Prefers
-/// the platform `open_url` service (reliable on Windows/macOS/Linux); falls back to `ctx.open_url`.
-pub fn open(app: &mut PhotocraftApp, ctx: &egui::Context, url: &str) -> Value {
-    let opened = app.services.open_url.as_ref().map(|f| f(url).is_ok()).unwrap_or(false);
-    if !opened {
-        ctx.open_url(egui::OpenUrl::new_tab(url));
-    }
-    let template = "Opened {url}";
-    app.ui.status = crate::i18n::fmt(tl!(template), &[("url", url)]);
-    json!({"url": url})
+pub fn open(app: &mut PhotocraftApp, _ctx: &egui::Context, _url: &str) -> Value {
+    app.ui.status = "外部リンクは無効です。".into();
+    json!({"opened": false})
 }
 
-/// Open a saved local file through the platform `open_url` service (no-op when unset, as on
-/// the web), reporting a failure in the status bar without failing the save.
+/// The shortcut summary is saved locally. Do not hand arbitrary paths to a browser.
 pub fn open_file(app: &mut PhotocraftApp, path: &str) {
-    let Some(open_url) = app.services.open_url.as_ref() else { return };
-    if let Err(e) = open_url(path) {
-        app.ui.status = e;
+    let summary = std::path::Path::new(path);
+    if !summary.has_root()
+        || path.starts_with("//")
+        || path.starts_with(r"\\")
+        || summary.extension().and_then(|ext| ext.to_str()).is_none_or(|ext| !ext.eq_ignore_ascii_case("htm"))
+    {
+        return;
+    }
+    // The native launcher does not install a browser service. A host may provide a local viewer.
+    if let Some(viewer) = &app.services.open_url
+        && let Err(error) = viewer(path)
+    {
+        app.ui.status = error;
     }
 }
 
 #[cfg(test)]
-mod tests {
+mod tokapen_tests {
     use super::*;
 
     #[test]
-    fn links_open_through_the_platform_service() {
-        // Issue #14: links (Help menu, Discord button, start-page links) must open in the browser.
-        // They route through the `open_url` service rather than the unreliable `ctx.open_url`.
-        use std::sync::{Arc, Mutex};
-        let opened: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let rec = opened.clone();
-        let services = crate::Services {
-            open_url: Some(Box::new(move |u: &str| {
-                rec.lock().unwrap().push(u.to_string());
-                Ok(())
-            })),
-            ..Default::default()
-        };
+    fn no_link_reaches_the_platform_or_browser() {
+        let services = crate::Services { open_url: Some(Box::new(|_| panic!("external link opened"))), ..Default::default() };
         let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), services);
         let ctx = app.ctx().clone();
-        // Every Help-menu link id reaches the service with its URL.
-        for (id, url) in COMMANDS {
-            crate::menus::invoke(&mut app, &ctx, id, json!({})).unwrap();
-            assert_eq!(opened.lock().unwrap().last().map(String::as_str), Some(*url), "{id}");
+        let mut output = ctx.run_ui(Default::default(), |_| {
+            open(&mut app, &ctx, "https://example.invalid/");
+            open_file(&mut app, "https://example.invalid/test.htm");
+            open_file(&mut app, "//example.invalid/test.htm");
+            open_file(&mut app, r"\\example.invalid\test.htm");
+        });
+        output.textures_delta.clear();
+        assert!(!output.platform_output.commands.iter().any(|cmd| matches!(cmd, egui::OutputCommand::OpenUrl(_))));
+        for id in ["help.website", "help.discord", "help.artcraftWebsite", "help.github", "help.reportIssue"] {
+            assert!(url_for(id).is_none());
         }
-        // The direct open() helper (Discord button / start-page links) also uses it.
-        open(&mut app, &ctx, DISCORD);
-        assert_eq!(opened.lock().unwrap().last().map(String::as_str), Some(DISCORD));
     }
 }

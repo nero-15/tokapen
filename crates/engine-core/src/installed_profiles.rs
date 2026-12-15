@@ -72,7 +72,7 @@ pub fn profile_dirs() -> Vec<PathBuf> {
     v
 }
 
-/// An explicit folder from [`set_user_dir`], otherwise `PHOTOCRAFT_CONFIG_DIR/Profiles` when that
+/// An explicit folder from [`set_user_dir`], otherwise `TOKAPEN_CONFIG_DIR/Profiles` when that
 /// variable is set. `None` until the app (or a test) chooses one and the variable is unset.
 static USER_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
@@ -88,7 +88,7 @@ pub fn user_dir() -> Option<PathBuf> {
     if let Some(dir) = USER_DIR.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone() {
         return Some(dir);
     }
-    std::env::var_os("PHOTOCRAFT_CONFIG_DIR").filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("Profiles"))
+    std::env::var_os("TOKAPEN_CONFIG_DIR").filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("Profiles"))
 }
 
 /// Every profile under `dirs` that parses, sorted by description; unreadable or malformed files
@@ -416,7 +416,7 @@ pub fn specs() -> Vec<CommandSpec> {
             label: "Import Profile",
             menu: &[],
             shortcut: None,
-            params: r##"{"path":"<file.icc>","data":"<base64>","name":"<file name>"} → {path, description, class, colorSpace} (`data` wins when both are set). Copies an RGB, CMYK or Gray input, display, output or color-space .icc/.icm into the app's Profiles folder (the settings directory, or PHOTOCRAFT_CONFIG_DIR/Profiles). Proof and print menus then list it, and a display or colour-space profile is also offered as a working space; a bad file is refused and nothing is written."##,
+            params: r##"{"path":"<file.icc>","data":"<base64>","name":"<file name>"} → {path, description, class, colorSpace} (`data` wins when both are set). Copies an RGB, CMYK or Gray input, display, output or color-space .icc/.icm into the app's Profiles folder (the settings directory, or TOKAPEN_CONFIG_DIR/Profiles). Proof and print menus then list it, and a display or colour-space profile is also offered as a working space; a bad file is refused and nothing is written."##,
             enabled: |_| Ok(()),
             run: import_cmd,
             journal: false,
@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn import_without_a_profile_folder_fails() {
         let _guard = dir_lock();
-        if std::env::var_os("PHOTOCRAFT_CONFIG_DIR").is_some() {
+        if std::env::var_os("TOKAPEN_CONFIG_DIR").is_some() {
             return;
         }
         set_user_dir(None);

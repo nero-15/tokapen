@@ -73,6 +73,14 @@ impl PhotocraftApp {
         }
         self.last_frame_time = now;
         self.sync_views();
+        // tokapen: no adult dialogs or shortcuts in a child's session.
+        #[cfg(not(target_arch = "wasm32"))]
+        if crate::tokapen::logic(self, ctx) {
+            self.drain_os_events(ctx);
+            self.check_gpu(ctx);
+            jobs_ui::tick(self, ctx);
+            return;
+        }
         crate::brush_picker::note_recent(self);
         // A selection gone by any route puts the Selection Brush's bar back on Add (#16848).
         crate::retouch_ui::settle_selection_brush_mode(self);
@@ -172,6 +180,12 @@ impl PhotocraftApp {
         // A software adapter or CPU mode chosen at startup is every document's reason.
         crate::render_path::frame(self);
         // Every frame that started its stage record closes it, whichever way `ui_body` returns.
+        #[cfg(not(target_arch = "wasm32"))]
+        if !crate::tokapen::render(self, ui) {
+            self.ui_body(ui);
+            crate::tokapen::adult_controls(self, ui);
+        }
+        #[cfg(target_arch = "wasm32")]
         self.ui_body(ui);
         // What an injected step changed is the target of the rest of its request: only a change
         // between passes withdraws queued input (`withdraw_stale_input`).
@@ -206,8 +220,12 @@ impl PhotocraftApp {
         // dialog service delivers every reply, the web's async completion included.
         // PLAN: `pump_files` is written by top-w28 (and `Services::files` by dialogs-w59); it does not exist yet.
         #[cfg(not(target_arch = "wasm32"))]
-        self.pump_files(frame);
-        self.poll_file_dialog();
+        if !self.child_canvas {
+            self.pump_files(frame);
+        }
+        if !self.child_canvas {
+            self.poll_file_dialog();
+        }
         // Issue any due `ui.screenshot` now that this pass's state is settled: a queued request
         // that has waited its passes and animation delay captures exactly this frame.
         #[cfg(not(target_arch = "wasm32"))]

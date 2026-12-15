@@ -385,7 +385,7 @@ fn only_per_user_launches_without_process_options_take_part() {
         launch_options: &[],
     };
     assert_eq!(skip_reason(&base), None);
-    // A portable copy's folder or a PHOTOCRAFT_CONFIG_DIR may be shared between users.
+    // A portable copy's folder or a TOKAPEN_CONFIG_DIR may be shared between users.
     assert!(skip_reason(&LaunchContext { per_user_settings: false, ..base }).is_some());
     assert!(skip_reason(&LaunchContext { new_instance_flag: true, ..base }).is_some());
     assert!(skip_reason(&LaunchContext { new_instance_env: Some("1"), ..base }).is_some());

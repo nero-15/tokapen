@@ -1,10 +1,10 @@
-//! The app id every PhotoCraft OS window carries: the main window (`main.rs`), the runtime's
+//! The app id every tokapen OS window carries: the main window (`main.rs`), the runtime's
 //! windows (`InstallSpec::app_id`) and the extra windows built with [`builder`], so docks show
-//! the PhotoCraft icon on them and Wayland compositors' window rules can match them (Hyprland's
+//! the tokapen icon on them and Wayland compositors' window rules can match them (Hyprland's
 //! `class:`, #6697). Without one the app id is empty.
 
-/// Matches the `.desktop` file and hicolor icon name, so Wayland docks pick up the icon.
-pub const APP_ID: &str = "ai.storyteller.photocraft";
+/// tokapen: distinct from the upstream app even when both are running.
+pub const APP_ID: &str = "io.github.nero15.tokapen";
 
 /// Immutable startup identity. The desktop selects it before any UI/runtime service is created.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +42,7 @@ pub fn identity() -> LaunchIdentity {
 pub const fn id_for(identity: LaunchIdentity) -> &'static str {
     match identity {
         LaunchIdentity::Stable => APP_ID,
-        LaunchIdentity::NightlyV1 => "ai.storyteller.photocraft.nightly-v1",
+        LaunchIdentity::NightlyV1 => "io.github.nero15.tokapen.nightly-v1",
     }
 }
 
@@ -52,8 +52,8 @@ pub fn app_id() -> &'static str {
 
 pub const fn name_for(identity: LaunchIdentity) -> &'static str {
     match identity {
-        LaunchIdentity::Stable => "PhotoCraft",
-        LaunchIdentity::NightlyV1 => "PhotoCraft Nightly",
+        LaunchIdentity::Stable => "tokapen",
+        LaunchIdentity::NightlyV1 => "tokapen Nightly",
     }
 }
 
@@ -74,7 +74,7 @@ pub fn builder() -> egui::ViewportBuilder {
 mod tests {
     #[test]
     fn extra_windows_carry_the_app_id() {
-        assert_eq!(super::builder().app_id.as_deref(), Some("ai.storyteller.photocraft"));
+        assert_eq!(super::builder().app_id.as_deref(), Some("io.github.nero15.tokapen"));
     }
 }
 

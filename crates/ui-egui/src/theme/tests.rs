@@ -239,3 +239,16 @@ fn every_palette_holds_text_contrast() {
         assert!(contrast(t.caption_close_text, t.caption_close) >= 4.0, "{kind:?}: close button glyph");
     }
 }
+
+#[test]
+fn tokapen_default_controls_are_legible_on_ink_surfaces() {
+    let t = AppTheme::default().tokens();
+    for bg in [t.chrome, t.card, t.field, t.hover, t.pressed, t.row_selected] {
+        for fg in [t.text, t.text_dim, t.text_faint, t.accent_text] {
+            assert!(contrast(fg, bg) >= 4.5, "{fg:?} against {bg:?}");
+        }
+        assert!(contrast(t.field_border, bg) >= 3.0);
+        assert!(contrast(t.icon, bg) >= 3.0);
+    }
+    assert!(contrast(t.primary_bg, t.primary_text) >= 4.5);
+}

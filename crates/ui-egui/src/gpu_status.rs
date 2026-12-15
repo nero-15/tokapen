@@ -302,6 +302,11 @@ fn prompt(app: &PhotocraftApp, reason: &str) -> StandardPrompt {
 /// Record the recovery warning for startup and runtime failures and open its prompt.
 pub fn queue_fallback_notice(app: &mut PhotocraftApp, reason: impl Into<String>) {
     let reason = reason.into();
+    // tokapen: CPU rendering is usable. Keep diagnostics without an invisible adult modal.
+    if app.child_canvas {
+        app.ui.gpu_fallback_notice = Some(reason);
+        return;
+    }
     let prompt = prompt(app, &reason);
     // A prompt of another kind already open keeps the input; `gpu_fallback_notice` stays set for the inspector.
     let _ = app.framework.dialogs.open_unless_open(prompt);
@@ -460,6 +465,15 @@ mod tests {
         let options = craft::settings::OpenOptions::new(craft::settings::Location::Dir(scratch)).files(files.clone());
         let services = crate::Services { settings: Some(craft::settings::SettingsStore::open_with(options)), ..Default::default() };
         PhotocraftApp::new(photocraft_engine::Session::new(), services)
+    }
+
+    #[test]
+    fn tokapen_cpu_fallback_does_not_install_an_invisible_modal() {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+        app.child_canvas = true;
+        queue_fallback_notice(&mut app, "software");
+        assert!(!app.framework.dialogs.is_open::<StandardPrompt>());
+        assert_eq!(app.ui.gpu_fallback_notice.as_deref(), Some("software"));
     }
 
     #[test]

@@ -40,7 +40,7 @@ fn escape(harness: &mut AppHarness) {
 fn escape_returns_to_the_active_document_without_deselecting() {
     let mut harness = home(&["First", "Second"]);
     harness.state_mut().run("select.all", json!({})).unwrap();
-    harness.get_by_label("Learn").focus();
+    harness.get_by_label("Home").focus();
     harness.run_steps(2);
     escape(&mut harness);
     assert!(!harness.state_mut().home_screen_up(), "Escape should leave Home");

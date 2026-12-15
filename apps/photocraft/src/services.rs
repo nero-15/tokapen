@@ -40,7 +40,7 @@ pub(crate) fn block_on<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
-/// Per-user settings directory: `PHOTOCRAFT_CONFIG_DIR`, else `<exe dir>/PhotoCraftData` in
+/// Per-user settings directory: `TOKAPEN_CONFIG_DIR`, else `<exe dir>/tokapenData` in
 /// portable mode, else the platform convention. Everything the app persists lives under it
 /// except, on Windows and Linux, crash-recovery autosaves; see [`crate::app_dirs`].
 pub fn config_dir() -> Option<PathBuf> {
@@ -1105,7 +1105,7 @@ pub fn native(
         automation_command: automation.command,
         automation_authorize: automation.authorize,
         inbox: None,
-        open_url: Some(Box::new(|url: &str| open::that(url).map_err(|e| e.to_string()))),
+        open_url: None, // tokapen: no browser handoff, including the adult workspace.
         beep: Some(platform_beep),
         clipboard_set_image: Some({
             let clip = clip.clone();

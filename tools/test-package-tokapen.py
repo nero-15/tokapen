@@ -40,7 +40,7 @@ class PackageTests(unittest.TestCase):
         with zipfile.ZipFile(self.out) as archive:
             self.assertIsNone(archive.testzip())
             self.assertEqual(archive.read("tokapen/photocraft.exe"), binary())
-            for name in ("portable.txt", "はじめに.txt", "おとなのかたへ.txt", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md"):
+            for name in ("portable.txt", "はじめに.txt", "おとなのかたへ.txt", "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "licenses/craft-i18n/LICENSE-MIT"):
                 self.assertTrue(archive.read("tokapen/" + name))
             self.assertFalse(any(archive.read(f) == b"private" for f in archive.namelist()))
         checksum = self.out.with_suffix(".zip.sha256").read_text()
