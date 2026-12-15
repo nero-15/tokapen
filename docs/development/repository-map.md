@@ -16,11 +16,11 @@
 
 | 調べたいこと | 読む順番 |
 | --- | --- |
-| 起動して白い紙が出るまで（KID-01） | [画面の分岐](../../crates/ui-egui/src/app/frame.rs) → [初回の作品確認と `make_paper`](../../crates/ui-egui/src/tokapen/mod.rs)。`file.new` で白紙を作り、`layer.new.layer` で描画用レイヤーを重ねる。 |
-| 道具、色、太さ、取り消し（KID-02・03） | [ボタンと配置](../../crates/ui-egui/src/tokapen/screen.rs) → [道具の状態](../../crates/ui-egui/src/tokapen/model.rs) → [命令への変換と履歴](../../crates/ui-egui/src/tokapen/mod.rs)。入力制限は [アプリの入力処理](../../crates/ui-egui/src/app.rs)から `filter` を呼ぶ。 |
+| 起動して白い紙が出るまで（KID-01） | [画面の分岐](../../crates/ui-egui/src/app/frame.rs) → [初回の作品確認と `make_paper`](../../crates/ui-egui/src/tokapen/paper.rs)。`file.new` で白紙を作り、`layer.new.layer` で描画用レイヤーを重ねる。 |
+| 道具、色、太さ、取り消し（KID-02・03） | [画面](../../crates/ui-egui/src/tokapen/screen.rs) → [配置](../../crates/ui-egui/src/tokapen/screen/layout.rs)・[操作](../../crates/ui-egui/src/tokapen/screen/controls.rs)・[アイコン](../../crates/ui-egui/src/tokapen/screen/icons.rs) → [道具の状態](../../crates/ui-egui/src/tokapen/model.rs) → [命令への変換と履歴](../../crates/ui-egui/src/tokapen/paper.rs)。入力制限は [アプリの入力処理](../../crates/ui-egui/src/app.rs)から [入力フィルター](../../crates/ui-egui/src/tokapen/input.rs)を呼ぶ。 |
 | 「さくひん」と自動保存（KID-04） | [一覧](../../crates/ui-egui/src/tokapen/gallery.rs) → [保存・再読込](../../crates/ui-egui/src/tokapen/store.rs) → [保存のタイミング](../../crates/ui-egui/src/tokapen/store/clock.rs)と[作品フォルダー・世代管理](../../crates/ui-egui/src/tokapen/store/files.rs)。 |
 | 印刷する前の確認と送信（KID-05） | [プレビューと送信](../../crates/ui-egui/src/tokapen/print.rs) → [枚数制限](../../crates/ui-egui/src/tokapen/print/limit.rs) → [印刷命令](../../crates/engine-core/src/cmd/print_cmds.rs)。送信成功と紙への印刷完了は別に確認する。 |
-| 大人の画面への切り替え（KID-06） | [長押しの入口](../../crates/ui-egui/src/tokapen/gallery.rs) → [かけ算の判定](../../crates/ui-egui/src/tokapen/model.rs) → [画面の切り替えと復帰](../../crates/ui-egui/src/tokapen/mod.rs)。大人用の配色は [theme_tokapen.rs](../../crates/ui-egui/src/theme_tokapen.rs)。 |
+| 大人の画面への切り替え（KID-06） | [長押しの入口](../../crates/ui-egui/src/tokapen/gallery.rs) → [かけ算の判定](../../crates/ui-egui/src/tokapen/model.rs) → [画面の切り替え](../../crates/ui-egui/src/tokapen/mod.rs) → [無操作時の復帰と終了](../../crates/ui-egui/src/tokapen/lifecycle.rs)。大人用の配色は [theme_tokapen.rs](../../crates/ui-egui/src/theme_tokapen.rs)。 |
 
 ## tokapen と上流の境界
 

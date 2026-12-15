@@ -21,6 +21,14 @@ flowchart TD
 
 ## 変更するときの境界
 
-- [起動処理](../../apps/photocraft/src/main.rs)が子ども画面を有効にする。[入力と画面遷移](../../crates/ui-egui/src/tokapen/mod.rs)でショートカットや外部ファイル操作を制限する。大人の入口は誤操作防止用で、OS の利用制限は行わない。
-- [道具と紙の配置](../../crates/ui-egui/src/tokapen/screen.rs)は tokapen が担当する。実際の線と履歴には上流のキャンバスと編集セッションを使う。色や寸法の判断は[画面設計](../specs/drawing/design.md)に残す。
+- [起動処理](../../apps/photocraft/src/main.rs)が子ども画面を有効にする。[入力の選別](../../crates/ui-egui/src/tokapen/input.rs)と[画面遷移](../../crates/ui-egui/src/tokapen/mod.rs)でショートカットや外部ファイル操作を制限する。大人の入口は誤操作防止用で、OS の利用制限は行わない。
+- [道具と紙の配置](../../crates/ui-egui/src/tokapen/screen.rs)は tokapen が担当する。[作品の編集](../../crates/ui-egui/src/tokapen/paper.rs)は上流のキャンバスと編集セッションを使う。色や寸法の判断は[画面設計](../specs/drawing/design.md)に残す。
 - [作品の保存](../../crates/ui-egui/src/tokapen/store.rs)と[印刷](../../crates/ui-egui/src/tokapen/print.rs)は別に検証する。保存は次の編集を再開するための処理で、印刷の送信成功だけでは紙が出たかを判断できない。
+
+## 大人と子どもの切り替え
+
+[ウィンドウの処理](../../crates/ui-egui/src/tokapen/lifecycle.rs)は、無操作時間を調べてから入力を受け取る。子どもの作品は文書と描画レイヤーの ID を組にして記憶する。終了時に別のタブが手前にあっても、そのタブを子どもの保存先に書き込まない。未保存の大人の作品があれば終了を保留する。
+
+## 印刷状態
+
+確認画面は待機、プレビュー作成、確認可能、送信中、結果表示のどれか一つを保持する。待機中は前の処理と連打防止の時間が終わるまで再確認する。取り消したプレビューは再利用しない。1日の送信上限をプレビュー作成前に調べ、確定時にもう一度確認して枠を確保する。
