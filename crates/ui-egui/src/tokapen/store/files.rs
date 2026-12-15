@@ -110,6 +110,18 @@ pub(super) fn publish(dir: &Path, bytes: &[u8]) -> io::Result<()> {
     write(&dir.join("meta.json"), &serde_json::to_vec(&meta)?)
 }
 
+// Native files can omit the embedded PNG. A valid recovery must still open
+// on the first attempt and must not retain the damaged revision's preview.
+fn recovered_thumbnail(bytes: &[u8], doc: &photocraft_doc::Document) -> io::Result<Vec<u8>> {
+    if let Ok(Some(png)) = photocraft_format::read_thumbnail(bytes) {
+        return Ok(png);
+    }
+    let preview = photocraft_compose::thumbnail(doc, 256);
+    let image = photocraft_codecs::Image::from_u8(preview.width, preview.height, photocraft_codecs::ChannelLayout::Rgba, preview.pixels)
+        .map_err(|_| ErrorKind::InvalidData)?;
+    photocraft_codecs::encode(&image, photocraft_codecs::Format::Png, &Default::default()).map_err(|_| ErrorKind::InvalidData.into())
+}
+
 pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
     let path = dir.join(MAIN);
     for candidate in std::iter::once(path.clone()).chain((1..=3).map(|n| previous(dir, n))) {
@@ -131,8 +143,9 @@ pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
                 }
                 write(&backup, &read_file(&path)?)?;
             }
+            let preview = recovered_thumbnail(&bytes, &doc)?;
             write(&path, &bytes)?;
-            thumbnail(dir, &bytes)?;
+            write(&dir.join("thumb.png"), &preview)?;
         }
         return Ok(doc);
     }

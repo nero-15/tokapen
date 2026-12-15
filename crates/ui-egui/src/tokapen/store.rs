@@ -26,7 +26,6 @@ pub(super) struct Store {
     root: PathBuf,
     pub entries: Vec<Entry>,
     pub page: usize,
-    pub adult_press: Option<f64>,
     clock: Clock,
     owner: Option<DocId>,
     // Keep the folder when a live preview has been checkpointed but not committed yet.
@@ -42,7 +41,7 @@ impl Default for Store {
 
 impl Store {
     pub(super) fn at(root: PathBuf) -> Self {
-        Self { root, entries: Vec::new(), page: 0, adult_press: None, clock: Clock::default(), owner: None, pending: None, live_saved: false }
+        Self { root, entries: Vec::new(), page: 0, clock: Clock::default(), owner: None, pending: None, live_saved: false }
     }
 
     pub fn has_art(&self) -> bool {
@@ -54,7 +53,6 @@ impl Store {
             return Err(SAVE_ERROR.into());
         }
         self.page = 0;
-        self.adult_press = None;
         self.entries = files::list(&self.root).map_err(|_| OPEN_ERROR)?;
         Ok(())
     }
@@ -167,6 +165,11 @@ impl Store {
         let name = path.to_str().ok_or(OPEN_ERROR)?;
         if app.session.active().is_some_and(|st| st.path.as_deref() == Some(name)) {
             return Ok(());
+        }
+        // An adult may be editing this drawing in a different tab. Loading its
+        // on-disk version here would give two writers the same autosave path.
+        if app.session.documents().iter().any(|st| st.path.as_deref().is_some_and(|p| photocraft_engine::file_cmds::same_file(p, name))) {
+            return Err(OPEN_ERROR.into());
         }
         // Decode before replacing the active tab. Failed recovery leaves the drawing intact.
         let doc = files::restore(dir).map_err(|_| OPEN_ERROR)?;

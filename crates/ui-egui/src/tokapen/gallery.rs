@@ -6,9 +6,7 @@ use egui::{Align2, Button, Color32, FontId, Mesh, Pos2, Rect, RichText, Sense, S
 mod tests;
 use std::path::{Path, PathBuf};
 
-const INK: Color32 = Color32::from_rgb(24, 59, 75);
-const EDGE: Color32 = Color32::from_rgb(71, 112, 128);
-const PALE: Color32 = Color32::from_rgb(239, 246, 247);
+use super::screen::{EDGE, INK, PANEL as PALE};
 
 pub(super) enum Action {
     Back,
@@ -166,17 +164,18 @@ fn footer(ui: &mut Ui, layout: &Layout, store: &mut Store) -> Option<Action> {
     let gate = ui.put(Rect::from_center_size(pos2(layout.area.right() - 72. * s, y), vec2(106., 60.) * s), button("おとな", 20. * s));
     // egui drops the click target after its short-click threshold. Once a
     // press starts here, track the physical button until release or leaving.
-    if gate.contains_pointer() && ui.input(|i| i.focused && i.pointer.primary_down()) && (gate.is_pointer_button_down_on() || store.adult_press.is_some()) {
+    let press_id = gate.id.with("adult-press");
+    let started = ui.ctx().data_mut(|data| data.remove_temp::<f64>(press_id));
+    if gate.contains_pointer() && ui.input(|i| i.focused && i.pointer.primary_down()) && (gate.is_pointer_button_down_on() || started.is_some()) {
         let now = ui.input(|i| i.time);
-        let elapsed = now - *store.adult_press.get_or_insert(now);
+        let start = if ui.input(|i| i.pointer.primary_pressed()) { now } else { started.unwrap_or(now) };
+        let elapsed = now - start;
         if elapsed >= 2. {
-            store.adult_press = None;
             return Some(Action::Adult);
         }
+        ui.ctx().data_mut(|data| data.insert_temp(press_id, start));
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         ui.painter().hline(gate.rect.left()..=gate.rect.left() + gate.rect.width() * (elapsed as f32 * 0.5), gate.rect.bottom(), Stroke::new(4., EDGE));
-    } else {
-        store.adult_press = None;
     }
     None
 }

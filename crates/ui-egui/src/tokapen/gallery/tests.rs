@@ -78,3 +78,24 @@ fn page_arrow_opens_eighth_drawing_in_second_slot() {
     assert!(click(pos2(802., 720.)).is_none());
     assert_eq!(click(Layout::new(area).paper(1).center()), Some("8".into()));
 }
+
+#[test]
+fn a_release_and_repress_in_one_frame_restarts_the_gate_timer() {
+    use super::{Action, Store, show};
+    use egui::{Event, PointerButton, RawInput, pos2};
+    let ctx = egui::Context::default();
+    let mut store = Store::default();
+    let pos = pos2(1294., 720.);
+    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() };
+    let mut frame = |time, events| {
+        let mut opened = false;
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))), time: Some(time), events, ..Default::default() };
+        ctx.run_ui(input, |ui| opened |= matches!(show(ui, &mut store), Some(Action::Adult))).textures_delta.clear();
+        opened
+    };
+    assert!(!frame(0., vec![Event::PointerMoved(pos)]));
+    assert!(!frame(0.1, vec![button(true)]));
+    assert!(!frame(1.9, vec![button(false), button(true)]));
+    assert!(!frame(2.2, vec![]));
+    assert!(frame(4., vec![]));
+}

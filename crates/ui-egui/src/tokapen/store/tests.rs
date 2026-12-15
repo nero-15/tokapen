@@ -152,3 +152,38 @@ fn gallery_renders_real_thumbnail_and_unreadable_entries_do_not_replace_the_curr
     assert!(store.open(&mut app, &broken).is_err());
     assert_eq!(app.session.active().unwrap().doc.id, id);
 }
+
+#[test]
+fn valid_backup_without_optional_thumbnail_recovers_on_the_first_open() {
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().to_owned());
+    let mut app = paper();
+    let backup = photocraft_format::save_to_bytes(&app.session.active().unwrap().doc, &Default::default()).unwrap();
+    assert!(photocraft_format::read_thumbnail(&backup).unwrap().is_none());
+    app.session.close(0);
+    let folder = root.path().join("123-000");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("art.pcraft"), b"broken").unwrap();
+    fs::write(folder.join("art.prev-1.pcraft"), &backup).unwrap();
+    fs::write(folder.join("thumb.png"), b"obsolete").unwrap();
+    store.open(&mut app, &folder).unwrap();
+    assert_eq!(fs::read(folder.join("art.pcraft")).unwrap(), backup);
+    assert!(fs::read(folder.join("thumb.png")).unwrap().starts_with(b"\x89PNG"));
+}
+
+#[test]
+fn gallery_cannot_open_a_second_writer_for_an_adult_tab() {
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().to_owned());
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    let dir = store.entries[0].dir.clone();
+    app.run("layer.new.layer", json!({})).unwrap();
+    app.run("file.new", json!({"width": 32, "height": 24, "background": "white"})).unwrap();
+    let id = app.session.active().unwrap().doc.id;
+    assert!(store.open(&mut app, &dir).is_err());
+    assert_eq!(app.session.active().unwrap().doc.id, id);
+    assert!(app.session.documents()[0].is_dirty());
+    assert_eq!(app.session.documents().len(), 2);
+}
