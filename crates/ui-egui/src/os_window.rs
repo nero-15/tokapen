@@ -5,6 +5,8 @@
 
 /// tokapen: distinct from the upstream app even when both are running.
 pub const APP_ID: &str = "io.github.nero15.tokapen";
+/// tokapen: the Flatpak ID shared with the launch profile, distinct from the native window ID.
+pub const NIGHTLY_PACKAGE_ID: &str = "io.github.nero15.tokapen.nightly";
 
 /// Immutable startup identity. The desktop selects it before any UI/runtime service is created.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +48,20 @@ pub const fn id_for(identity: LaunchIdentity) -> &'static str {
     }
 }
 
+// Flatpak exports desktop entries under its fixed application ID, and the compositor
+// needs the matching ID for each window. This only changes the display identifier;
+// profile selection and stable service eligibility still use LaunchIdentity.
+fn id_for_container(identity: LaunchIdentity, flatpak_id: Option<&str>) -> &'static str {
+    if identity == LaunchIdentity::NightlyV1 && flatpak_id == Some(NIGHTLY_PACKAGE_ID) { NIGHTLY_PACKAGE_ID } else { id_for(identity) }
+}
+
 pub fn app_id() -> &'static str {
-    id_for(identity())
+    let launch = identity();
+    if cfg!(target_os = "linux") && launch == LaunchIdentity::NightlyV1 {
+        id_for_container(launch, std::env::var("FLATPAK_ID").ok().as_deref())
+    } else {
+        id_for(launch)
+    }
 }
 
 pub const fn name_for(identity: LaunchIdentity) -> &'static str {
@@ -81,6 +95,16 @@ mod tests {
 #[cfg(test)]
 mod profile_tests {
     use super::*;
+    #[test]
+    fn nightly_flatpak_window_matches_exported_desktop_id() {
+        let nightly_flatpak = Some("io.github.nero15.tokapen.nightly");
+        assert_eq!(id_for_container(LaunchIdentity::NightlyV1, nightly_flatpak), "io.github.nero15.tokapen.nightly");
+        for other in [None, Some(APP_ID), Some("ai.storyteller.photocraft.nightly")] {
+            assert_eq!(id_for_container(LaunchIdentity::NightlyV1, other), "io.github.nero15.tokapen.nightly-v1");
+        }
+        assert_eq!(id_for_container(LaunchIdentity::Stable, nightly_flatpak), APP_ID);
+    }
+
     #[test]
     fn nightly_identity_is_distinct_and_never_enables_stable_services() {
         assert_eq!(id_for(LaunchIdentity::Stable), APP_ID);

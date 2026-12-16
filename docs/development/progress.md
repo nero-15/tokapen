@@ -2,21 +2,24 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
-## 2026-12-16　PhotoCraft の191件を統合
+## 2026-12-16　PhotoCraft の195件を統合
 
-[前回の上流版との差分](https://github.com/storytold/photocraft/compare/9d8f436d9a...e7f21abb20) · [取り込み手順](upstream-sync.md) · [実機で確認すること](../verification/README.md)
+[前回の上流版との差分](https://github.com/storytold/photocraft/compare/9d8f436d9a...7ba61ac3b7) · [取り込み手順](upstream-sync.md) · [実機で確認すること](../verification/README.md)
 
-- WIN-01　tokapen `66bb871459` の独自履歴36件を残し、PhotoCraft [`33d0335d61`](https://github.com/storytold/photocraft/commit/33d0335d6197ecd8a977f625f2e4439d92eb4bad) の189件を [tokapen のマージ](https://github.com/nero-15/tokapen/commit/bc579c3d3a3be4b598ea99dbd6324c2f07e3f7a5)に統合。大人のペン操作、定規、写真の階調、PSD のパターン、OpenRaster の保存、印刷設定などの変更を含む。アプリの依存と日本語辞書の固定版は維持した。
+- WIN-01　tokapen `66bb871459` の独自履歴36件を残し、PhotoCraft [`33d0335d61`](https://github.com/storytold/photocraft/commit/33d0335d6197ecd8a977f625f2e4439d92eb4bad) の[189件を統合](https://github.com/nero-15/tokapen/commit/bc579c3d3a3be4b598ea99dbd6324c2f07e3f7a5)。大人のペン操作、定規、写真の階調、PSD のパターン、OpenRaster の保存、印刷設定などの変更を含む。アプリの依存と日本語辞書の固定版は維持した。
 - DOC-01　上流の文書3件は [参考資料](../reference/photocraft/README.md) に反映。上流のリリースと Docker のワークフローは除外した。Web 用のビルド手順では Git で追跡したコミットを入力にする。
 - BASE-01　マージ元の旧版5件で検出した19件を独立に照合。Sonar 課題 ID、合成テスト、公開鍵のファイル名、JPEG 識別子だった。[履歴だけに適用する照合条件](../security/credentials.md)と境界テストを追加。既存のクローンでは変更の確認後に `tools/install-hooks` で検査器を更新する。
 - KID-22　大人が定規を表示した状態で、拡大した紙の左上の1画素にペンの予告が出ない症状を再現した。子どもが描く間だけ大人の定規・ガイド・グリッドを隠す。2倍・4倍で四隅の最端にペン、消しゴム、バケツを使い、予告と確定の画素、大人の設定の復元を検査した。
 - Rust 1.99.1 で描画・配色と上流の定規、ペン、保存などの関連試験208件が合格。上流の筆圧試験もローカルビルドの CLI で40回計測し、低筆圧と高筆圧の線幅の差、保存後の再読込を確認した。配布用 DMG の検査と実機の筆圧確認は別に行う。
-- 作業中に追加された [GPU の更新2件](https://github.com/storytold/photocraft/commit/e7f21abb20427a362f635f0926d74f6927a9983d) も統合。大きなレイヤーの移動で形状が変わった範囲だけ効果を再計算する。Apple Silicon で `WGPU_BACKEND=metal` を指定し、通常と分割描画を CPU の出力と比較する2試験、上記208件の再試験が合格した。
+- 作業中に追加された [GPU の更新2件](https://github.com/storytold/photocraft/commit/e7f21abb20427a362f635f0926d74f6927a9983d) を[統合](https://github.com/nero-15/tokapen/commit/4c250626513b2ece1d6237674ab166f434812642)。大きなレイヤーの移動で形状が変わった範囲だけ効果を再計算する。Apple Silicon で `WGPU_BACKEND=metal` を指定し、通常と分割描画を CPU の出力と比較する2試験、上記208件の再試験が合格した。
+- 最後に [Linux Nightly の4件](https://github.com/storytold/photocraft/commit/7ba61ac3b7d949cfba401d63ead40becf786c3aa) を統合。Linux の Nightly 起動時に、Flatpak ID が `io.github.nero15.tokapen.nightly` と一致したときだけウィンドウの表示 ID を合わせる。通常版と他アプリの識別、保存先、ファイルの起動制限を維持した。PhotoCraft 専用の配布スクリプトとファイル引数付きの起動を前提にする梱包試験は取り込んでいない。Linux 上での配布・起動は未検証。
 
 ### 検証用のビルド
 
+最終版では描画・配色・ウィンドウ識別の211件、起動プロファイルとデスクトップ設定の11件が合格。`python3 -B tools/tokapen_harness.py verify-app` は終了値0。合成画像での通し操作、操作 ID、起動まで確認した。自動検証と [実機の確認](../verification/README.md) は分けている。
+
 - [Mac](../manual/mac.md)　`target/tokapen-studio4.app` は Apple Silicon 用。Info.plist、ローカル署名、一時プロファイルでの起動完了と通常終了を確認した。配布署名・公証は未実施。リンク時の例外処理の最適化と `block 0.1.6` の将来互換性について警告がある。
-- [Windows x64](../manual/windows.md)　`target/tokapen-windows-x64-studio4.zip` は未署名のクロスビルド。29ファイルの内容、展開、同梱 DLL と固定配布元の一致、実行ファイルのパスと秘密情報を検査した。SHA-256 は `ba3b7bc1ebed77f92a35804b6848a089084e0523813339afc48f910f6347372e`。Windows 実機での起動・ペン・印刷は未確認。
+- [Windows x64](../manual/windows.md)　`target/tokapen-windows-x64-studio4.zip` は未署名のクロスビルド。29ファイルの内容、展開、同梱 DLL と固定配布元の一致、実行ファイルのパスと秘密情報を検査した。SHA-256 は `5128736f96235b9e627df4baa846ec2fd669d6239b009e6e08d5c298f97a327f`。Windows 実機での起動・ペン・印刷は未確認。
 
 ## 2026-12-16　描き直し・保存失敗・大人への受け渡し
 
