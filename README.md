@@ -1,4 +1,4 @@
-# <img src="assets/app-icon/photocraft.svg" width="48" alt=""> tokapen（とかぺん）
+# <img src="assets/app-icon/logo.svg" width="265" alt="tokapen" align="middle">（とかぺん）
 
 子どもが自分で絵を描き、写真をぬりえにしたり、できた絵を A4 の紙に印刷したりできるお絵描きアプリです。[PhotoCraft](https://github.com/storytold/photocraft) から分岐しました。現在は検証版です。お子さんに渡す前に、大人がテスト用の絵で保存と再開をお試しください。
 

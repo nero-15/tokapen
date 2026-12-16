@@ -1,12 +1,12 @@
 {
   "title": "tokapen nightly icons",
   "source": "photocraft.svg",
-  "sha256": "1800d81d5fc3584e2bdfd4fba7f1fd1567006df9c7138753a643abaa65b85edd",
-  "method": "Render the supplied tokapen glyph with 26 units of padding on Windows and Linux, 90 on macOS.",
+  "sha256": "e775354e6590647d0f26bf52b5455439b290d51bb747b52ebc99554d41cd870b",
+  "method": "Render the 226-unit tile on a 249-unit canvas, or 306 units on macOS.",
   "outputs": {
-    "photocraft-nightly.png": "814a710a79f882db9b005698110ce071247cace11925b266e714e8c810daf556",
-    "photocraft-nightly-1024.png": "0ddc1fd70141725b65bc2942aabca4603d1993e7665ddf6c0551b7b2c9942008",
-    "photocraft-nightly.ico": "3d63c602e9f57c6a3e0714b12608bd75c50b2fba2121487c57c7536842eada17",
-    "photocraft-nightly.icns": "89d354578c7b91b96de6f7d38634e74a902b605115dd1d36bb1c544385249d73"
+    "photocraft-nightly.png": "d208c3cf3649a5c1afb881b83259eb42c6f162c0a35aa984950ae635dba1a976",
+    "photocraft-nightly-1024.png": "24559d7ffe12e8c4f8858eac9d5a3a9854318640e228bcb7a16aa323b6c95c06",
+    "photocraft-nightly.ico": "9e6af27645a154e003b073d526b3717f34f426252fdd555375a0c5d614593707",
+    "photocraft-nightly.icns": "a4c26846ba0cb0cab7c77c5dbbfa8f19c59cde6199698d03b1d0ce8fa2051f98"
   }
 }

@@ -1,5 +1,7 @@
 # とかぺん で あそぼう
 
+<img src="../../assets/app-icon/mascot.svg" width="112" align="right" alt="ペンギンが つばさで ハートを かいているよ">
+
 ## さいしょの いっぽん
 
 さいしょの がめんで、おおきな「かく」を おそう。

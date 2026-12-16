@@ -19,6 +19,11 @@
 - 合成した PE で機種・DLL・配布対象・ダイジェストを確認する。
 - [x] 実際の ZIP の整合性と DLL 依存を確認する。
 
+## PKG-02
+
+- SVG の翼・背中・文字の色、小型版と原画の一致、Nightly のハッシュを `python3 -B tools/test_app_icons.py` で検査する。
+- アイコンを再生成し、縮小表示、Windows の ICO、Mac の ICNS、Linux の各サイズを確認する。
+
 ## DOC-01
 
 - リンク切れ、孤立、ルート外への参照を合成文書で試す。

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="878" height="202" viewBox="0 0 878 202">
+  <title>tokapen</title>
+  <style>@media (prefers-color-scheme: dark) { #logo-paper { fill: #F5FBFF } }</style>
+  <rect id="logo-paper" width="878" height="202" rx="32" fill="none"/>
+  <g transform="translate(7 -12) scale(.94)">
+  <g id="toka-logo-chick" fill="#1C3D60">
+    <path id="toka-logo-feet" fill="#FFA64E" d="M89 188C103 184 112 196 109 202C121 200 125 214 109 217C83 222 72 211 89 188ZM140 187C154 183 164 194 160 200C173 196 178 210 164 214C139 221 125 210 140 187Z"/>
+    <path id="toka-logo-down" d="M104 42C92 29 96 24 113 29Q125 32 132 39C122 21 127 17 139 23Q152 30 157 44C187 53 202 78 202 113V139C202 179 173 207 122 207C74 207 37 185 17 154C14 149 16 146 23 146C49 145 54 125 61 93C67 65 81 50 104 42Z"/>
+    <path id="toka-logo-bib" fill="#FFFEFB" d="M87 111C114 104 102 62 150 62C176 62 191 83 191 113V138C191 173 162 196 122 196L81 138Q74 115 87 111Z"/>
+    <path id="toka-logo-belly" fill="#82D2F5" d="M61 123C77 159 118 175 157 189Q142 196 122 196C79 196 55 160 61 123Z"/>
+    <path id="toka-logo-beak" fill="#FFA64E" d="M188 97C194 97 220 106 220 113C220 119 196 126 187 125C178 124 179 97 188 97Z"/>
+    <ellipse id="toka-logo-blush" fill="#FFA29B" cx="144" cy="121" rx="13" ry="8"/>
+    <circle id="toka-logo-eye" cx="154" cy="95" r="14"/>
+    <circle id="toka-logo-glint" fill="white" cx="150" cy="91" r="5"/>
+    <path id="toka-logo-wing" fill="#1C3D60" d="M62 108C94 98 127 115 145 143Q161 175 182 199C186 204 184 208 178 206Q144 188 111 182C71 171 47 129 62 108Z"/>
+    <path id="toka-logo-slit" fill="white" d="M117 161L128 147L180 202Z"/>
+    <circle id="toka-logo-vent" fill="white" cx="122.5" cy="154" r="12"/>
+  </g>
+  </g>
+  <g id="toka-logo-tokapen" transform="translate(246 58)" fill="#1C3D60" fill-rule="evenodd">
+    <path id="toka-logo-t" transform="translate(-3) rotate(-4 30 40)" d="M11 5V-7C11 -22 35 -23 35 -8V4L51 4C65 4 65 25 51 25H35V51C35 62 42 63 50 61C64 57 68 76 55 81C33 89 11 81 11 54V26Q0 26 0 15Q0 5 11 5Z"/>
+    <path id="toka-logo-o" transform="translate(70 -2)" d="M43 0C67 0 85 18 85 43C85 66 67 86 41 86C17 86 0 68 0 44C0 19 18 0 43 0ZM42 22C31 22 24 31 24 43C24 57 32 64 42 64C54 64 61 55 61 43C61 30 53 22 42 22Z"/>
+    <path id="toka-logo-k" transform="translate(163 1) rotate(-2 35 40)" d="M0 -17C0 -34 24 -34 24 -17V27L50 4C62 -7 79 9 66 21L48 36Q59 52 71 63C84 75 68 92 55 81Q41 70 30 51L24 56V72C24 88 0 88 0 72Z"/>
+    <path id="toka-logo-a" transform="translate(250 -2) rotate(4 42 42)" d="M61 9C66 -4 85 0 85 13V73C85 87 66 90 61 78Q53 86 38 86C16 86 0 68 0 44C0 17 17 0 39 0Q52 0 61 9ZM43 22C32 22 24 30 24 43C24 56 32 64 42 64C54 64 61 55 61 43C61 31 54 22 43 22Z"/>
+    <path id="toka-logo-p" fill="#4099C8" transform="translate(346 1) rotate(-2 42 42)" d="M24 9Q34 0 47 0C70 0 85 18 85 42C85 68 67 85 46 85Q33 85 24 78V103C24 119 0 119 0 103V13C0 -1 19 -4 24 9ZM43 22C32 22 24 31 24 43S32 64 43 64S61 55 61 42S54 22 43 22Z"/>
+    <path id="toka-logo-e" fill="#4099C8" transform="translate(439 -3)" d="M27 56C32 68 49 68 61 60C74 52 83 69 71 78C43 97 0 83 0 44C0 18 19 0 43 0C65 0 80 16 81 36Q82 46 72 48ZM23 39L58 32C54 12 25 15 23 39Z"/>
+    <path id="toka-logo-n" fill="#4099C8" transform="translate(530 0) rotate(2 38 42)" d="M24 9Q34 0 47 0C67 0 79 15 79 38V72C79 88 55 88 55 72V40C55 28 50 23 41 23C31 23 24 31 24 43V72C24 88 0 88 0 72V13C0 -1 19 -4 24 9Z"/>
+  </g>
+</svg>

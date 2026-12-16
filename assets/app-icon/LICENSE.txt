@@ -1,5 +1,5 @@
-tokapen icon artwork
+tokapen artwork
 
-Source: the tokapen project owner's supplied design document, 512-unit
-SVG icon. The PNG, ICO and ICNS files are renderings of that same mark.
+The penguin, lettering and icons were drawn as vector paths for tokapen
+with AI assistance. The platform icons are renderings of the same artwork.
 No separate permission to reuse this artwork is asserted here.

@@ -1,5 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="tokapen"><title>tokapen</title>
-<rect width="512" height="512" rx="112" fill="#5CC6EE"/>
-<g transform="translate(96 76) scale(1.08)">
-<path d="M78 40V235a65 65 0 0 0 65 65h10M23 123H148" transform="translate(-23 0)" fill="none" stroke="#0B3550" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="236" cy="210" r="92" fill="#FFC83D"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 7 226 226" role="img" aria-label="tokapen">
+  <title>tokapen</title>
+  <rect x="7" y="7" width="226" height="226" rx="55" fill="#D8F2FF"/>
+  <g id="toka-icon-chick" fill="#1C3D60">
+    <path id="toka-icon-feet" fill="#FFA64E" d="M89 188C103 184 112 196 109 202C121 200 125 214 109 217C83 222 72 211 89 188ZM140 187C154 183 164 194 160 200C173 196 178 210 164 214C139 221 125 210 140 187Z"/>
+    <path id="toka-icon-down" d="M104 42C92 29 96 24 113 29Q125 32 132 39C122 21 127 17 139 23Q152 30 157 44C187 53 202 78 202 113V139C202 179 173 207 122 207C74 207 37 185 17 154C14 149 16 146 23 146C49 145 54 125 61 93C67 65 81 50 104 42Z"/>
+    <path id="toka-icon-bib" fill="#FFFEFB" d="M87 111C114 104 102 62 150 62C176 62 191 83 191 113V138C191 173 162 196 122 196L81 138Q74 115 87 111Z"/>
+    <path id="toka-icon-belly" fill="#82D2F5" d="M61 123C77 159 118 175 157 189Q142 196 122 196C79 196 55 160 61 123Z"/>
+    <path id="toka-icon-beak" fill="#FFA64E" d="M188 97C194 97 220 106 220 113C220 119 196 126 187 125C178 124 179 97 188 97Z"/>
+    <ellipse id="toka-icon-blush" fill="#FFA29B" cx="144" cy="121" rx="13" ry="8"/>
+    <circle id="toka-icon-eye" cx="154" cy="95" r="14"/>
+    <circle id="toka-icon-glint" fill="white" cx="150" cy="91" r="5"/>
+    <path id="toka-icon-wing" fill="#1C3D60" d="M62 108C94 98 127 115 145 143Q161 175 182 199C186 204 184 208 178 206Q144 188 111 182C71 171 47 129 62 108Z"/>
+    <path id="toka-icon-slit" fill="white" d="M115 162L129 145L180 202Z"/>
+    <circle id="toka-icon-vent" fill="white" cx="122.5" cy="154" r="13"/>
+  </g>
+</svg>

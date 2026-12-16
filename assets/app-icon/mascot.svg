@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="320" viewBox="0 0 360 320">
+  <title>ハートを描くペンギン</title>
+  <style>@media (prefers-color-scheme: dark) { #mascot-paper { fill: #F5FBFF } }</style>
+  <rect id="mascot-paper" width="360" height="320" rx="32" fill="none"/>
+  <g id="toka-mascot-ink" fill="#69BFEC">
+    <path d="M275 220C347 228 361 273 283 295C183 324 70 302 37 256C26 241 11 218 22 206C32 195 49 202 51 219C80 200 96 233 73 246C47 260 25 265 15 278Q10 283 11 277C14 260 46 246 65 236C79 228 67 217 56 230Q45 243 42 226C39 206 24 211 32 228C61 293 186 304 278 279C333 264 339 242 274 229Z"/>
+    <path d="M296 201C298 183 311 174 318 182C328 193 310 198 301 205Q295 209 296 201ZM315 215C332 201 345 205 343 214C341 224 329 219 317 220Q309 221 315 215Z"/>
+    <circle cx="336" cy="183" r="5"/>
+  </g>
+  <g id="toka-mascot-feet" fill="#FFA64E">
+    <path transform="translate(-6 -12)" d="M93 179C73 175 55 154 47 164C41 171 49 180 49 180C33 184 41 197 61 205Q80 213 115 209Z"/>
+    <path d="M133 222Q151 255 176 263C199 270 219 257 210 245Q206 240 200 241C203 230 190 222 175 236L162 215Z"/>
+  </g>
+  <g id="toka-mascot-chick" fill="#1C3D60">
+    <path id="toka-mascot-down" d="M146 37C133 19 146 16 165 24Q177 29 184 38C174 11 182 8 199 19Q216 31 218 47C260 62 277 98 264 146L257 172C246 211 209 239 165 240C106 242 69 201 53 139C51 132 55 128 62 130C91 138 96 117 103 93C111 65 124 46 146 37Z"/>
+    <path id="toka-mascot-bib" fill="#FFFEFB" d="M151 112C169 95 186 69 220 81C247 90 263 115 249 155C237 190 215 222 164 227L114 161Q106 139 128 130Q144 123 151 112Z"/>
+    <path id="toka-mascot-belly" fill="#82D2F5" d="M98 144C124 158 154 202 196 219Q182 226 164 227C120 231 90 187 98 144Z"/>
+    <path id="toka-mascot-mouth" fill="#9D453B" d="M244 125L288 142Q273 151 268 166C257 168 240 158 244 125Z"/>
+    <path id="toka-mascot-tongue" fill="#FF8B82" d="M251 156C256 148 270 149 272 156L268 165L251 160Z"/>
+    <path id="toka-mascot-beak" fill="#FFA64E" d="M254 120C264 120 293 135 296 142C300 152 263 146 248 140Q255 156 275 162C287 166 278 178 259 173C235 167 231 120 254 120Z"/>
+    <path id="toka-mascot-eye" fill="none" stroke="#1C3D60" stroke-width="11" stroke-linecap="round" d="M187 116C198 101 216 106 220 125"/>
+    <ellipse id="toka-mascot-blush" fill="#FFA29B" cx="186" cy="141" rx="17" ry="9.5" transform="rotate(12 186 141)"/>
+    <path id="toka-mascot-wing" fill="#1C3D60" d="M93 130C133 117 165 141 191 166Q227 201 277 219C286 221 286 230 277 230Q228 223 190 231Q182 233 174 230C124 212 92 166 93 130Z"/>
+    <path id="toka-mascot-slit" fill="white" d="M170 200L176 182L278 225Z"/>
+    <circle id="toka-mascot-vent" fill="white" cx="173" cy="191" r="15"/>
+  </g>
+  <g id="toka-mascot-motion" fill="none" stroke-width="11" stroke-linecap="round">
+    <path stroke="#FFA64E" d="M73 49L88 64"/>
+    <path stroke="#82D2F5" d="M50 87L73 92"/>
+  </g>
+</svg>

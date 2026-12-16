@@ -1,63 +1,78 @@
 #!/usr/bin/env bash
-# Regenerate every app icon from assets/app-icon/photocraft.svg (the canonical master).
-#
-# Needs: resvg (brew install resvg / cargo install resvg). On macOS, iconutil also writes the
-# .icns. The outputs are committed, so packaging never needs these tools.
-#
-#   packaging/icons.sh
+# Regenerate the shipped tokapen icons from a single full-bleed tile.
+# Needs librsvg, Cargo and (for the Mac bundle and final manifest) iconutil.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
 DIR="$ROOT/assets/app-icon"
 SVG="$DIR/photocraft.svg"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-command -v resvg >/dev/null || { echo "error: resvg not found (brew install resvg)" >&2; exit 1; }
+grep -q 'viewBox="7 7 226 226"' "$SVG" || { echo "unexpected tokapen tile bounds" >&2; exit 1; }
+render() { rsvg-convert -w "$2" -h "$2" -o "$3" "$1"; }
+padded() { sed "s/viewBox=\"7 7 226 226\"/viewBox=\"$1\"/" "$SVG" >"$TMP/$2.svg"; }
 
-# The artwork is a full-bleed 512-unit tile (rx=112). macOS icons pad it to Apple's 824/1024 body
-# grid (transparent margin). Windows and Linux use the whole tile, so their corners are as round
-# as the other Craft apps' (#4478).
-grep -q 'viewBox="0 0 512 512"' "$SVG" || { echo "error: expected viewBox=\"0 0 512 512\" in $SVG" >&2; exit 1; }
-MAC="$TMP/mac.svg"
-sed 's/viewBox="0 0 512 512"/viewBox="-62 -62 636 636"/' "$SVG" >"$MAC"
+# Keep the original grid ratios: 824/1024 on macOS and extra breathing room on Nightly.
+padded "-20.5 -20.5 281 281" mac
+padded "-4.5 -4.5 249 249" nightly
+padded "-33 -33 306 306" mac-nightly
 
-render() { resvg -w "$2" -h "$2" "$1" "$3" </dev/null; }
+build_icons() {
+  local name="$1" tile="$2" mac="$3" s
+  local set="$TMP/$name.iconset"
+  local -a images=()
+  for s in 16 20 24 32 40 48 64 128 256; do
+    render "$tile" "$s" "$TMP/$name-$s.png"
+    images+=("$TMP/$name-$s.png")
+  done
+  cargo run -q --locked -p xtask --no-default-features -- ico "$TMP/$name.ico" "${images[@]}"
+  render "$mac" 1024 "$TMP/$name-1024.png"
+  if command -v iconutil >/dev/null; then
+    mkdir "$set"
+    for s in 16 32 128 256 512; do
+      render "$mac" "$s" "$set/icon_${s}x${s}.png"
+      render "$mac" "$((s * 2))" "$set/icon_${s}x${s}@2x.png"
+    done
+    iconutil -c icns -o "$TMP/$name.icns" "$set"
+  fi
+}
 
-render "$MAC" 1024 "$DIR/photocraft-1024.png"
-
-# Linux hicolor theme.
+build_icons photocraft "$SVG" "$TMP/mac.svg"
+build_icons photocraft-nightly "$TMP/nightly.svg" "$TMP/mac-nightly.svg"
+render "$SVG" 512 "$TMP/photocraft-512.png"
 for s in 16 24 32 48 64 128 256 512; do
-  mkdir -p "$DIR/hicolor/${s}x${s}/apps"
-  render "$SVG" "$s" "$DIR/hicolor/${s}x${s}/apps/ai.storyteller.photocraft.png"
+  dest="$DIR/hicolor/${s}x${s}/apps"
+  mkdir -p "$dest"
+  cp "$TMP/photocraft-$s.png" "$dest/ai.storyteller.photocraft.png"
 done
 mkdir -p "$DIR/hicolor/scalable/apps"
-# QtSvg drops a path whose data is over roughly 250 KB. The traced -small.svg is one 319 KB ink
-# path and renders as a flat silhouette in Qt-based launchers, so the scalable icon wraps the
-# 512 px render instead. photocraft-small.svg stays as the source for the macOS DMG background.
-png="$DIR/hicolor/512x512/apps/ai.storyteller.photocraft.png"
-b64="$(base64 <"$png" | tr -d '\n')"
-# Qt 5.15's QtSvg reads xlink:href on <image>; newer renderers read href. Keep both.
-printf '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512"><image width="512" height="512" href="data:image/png;base64,%s" xlink:href="data:image/png;base64,%s"/></svg>\n' "$b64" "$b64" \
-  >"$DIR/hicolor/scalable/apps/ai.storyteller.photocraft.svg"
-
-# Windows .ico.
-ICO_PNGS=()
-for s in 16 20 24 32 40 48 64 128 256; do
-  render "$SVG" "$s" "$TMP/ico-$s.png"
-  ICO_PNGS+=("$TMP/ico-$s.png")
-done
-(cd "$ROOT" && cargo run -q -p xtask -- ico "$DIR/photocraft.ico" "${ICO_PNGS[@]}")
-
-# macOS .icns.
+cp "$SVG" "$DIR/hicolor/scalable/apps/ai.storyteller.photocraft.svg"
+cp "$SVG" "$DIR/photocraft-small.svg"
+cp "$TMP"/*.ico "$TMP"/*-1024.png "$DIR/"
+cp "$TMP/photocraft-nightly-256.png" "$DIR/photocraft-nightly.png"
 if command -v iconutil >/dev/null; then
-  SET="$TMP/photocraft.iconset"
-  mkdir -p "$SET"
-  for s in 16 32 128 256 512; do
-    render "$MAC" "$s" "$SET/icon_${s}x${s}.png"
-    render "$MAC" $((s * 2)) "$SET/icon_${s}x${s}@2x.png"
-  done
-  iconutil -c icns -o "$DIR/photocraft.icns" "$SET"
+  cp "$TMP"/*.icns "$DIR/"
+  cd "$DIR"
+  python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+def sha(name):
+    return hashlib.sha256(Path(name).read_bytes()).hexdigest()
+
+names = ["photocraft-nightly" + ext for ext in (".png", "-1024.png", ".ico", ".icns")]
+manifest = {
+    "title": "tokapen nightly icons",
+    "source": "photocraft.svg",
+    "sha256": sha("photocraft.svg"),
+    "method": "Render the 226-unit tile on a 249-unit canvas, or 306 units on macOS.",
+    "outputs": {name: sha(name) for name in names},
+}
+Path("nightly-provenance.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+PY
 else
-  echo "warning: iconutil not found (macOS only); photocraft.icns not regenerated" >&2
+  echo "iconutil unavailable: regenerate on macOS before committing the icons and manifest" >&2
+  exit 1
 fi
-echo "icons written to $DIR"

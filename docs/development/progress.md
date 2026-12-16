@@ -2,6 +2,14 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-16　ペンギンのロゴとアイコン
+
+[PKG-02](../specs/foundation/requirements.md#pkg-02)　[横組みロゴ・キャラクター・アプリアイコン](../../assets/app-icon/README.md)を採用。翼は背中と同じ紺色、「pen」は水色。README と子ども用手順書、通常版と Nightly のアプリ用素材を更新した。
+
+- 初見レビューを受けて、暗い背景に置いたロゴとキャラクターに明るい下地を付けた。ブラウザで明暗両方の表示を確認した。
+- 保守レビューで空の ICO・ICNS が検査を通る問題を再現し、両方の形式とサイズを検査するよう修正。空ファイルを拒否し、`python3 -B tools/test_app_icons.py` の5件と `cargo test --locked -p xtask --no-default-features --bin xtask ico::tests` の5件が合格した。
+- `python3 -B tools/tokapen_harness.py verify` は秘密情報・グラフ・文書・梱包・アイコンの自動検査を通過し、終了値 0。次回のアプリビルドでは Dock とタスクバーの縮小表示を実機で確認する。以下の既存の検証版には今回の変更は含まれない。
+
 ## 2026-12-16　PhotoCraft の195件を統合
 
 [前回の上流版との差分](https://github.com/storytold/photocraft/compare/9d8f436d9a...7ba61ac3b7) · [取り込み手順](upstream-sync.md) · [実機で確認すること](../verification/README.md)

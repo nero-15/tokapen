@@ -18,6 +18,7 @@ CHECKS = {
     "handbook": [["tools/check_suite.py", "test_handbook"], ["tools/check_handbook.py"]],
     "guard": [["tools/secret-guard", "tracked"], ["tools/check_suite.py", "test-secret-guard"]],
     "package": [["tools/check_suite.py", "test-package-tokapen"]],
+    "icons": [["tools/test_app_icons.py"]],
     "graph": [["tools/check_suite.py", "test_harness"]],
 }
 
@@ -207,6 +208,7 @@ def fingerprint(job):
     digest.update(git("rev-parse", "HEAD"))
     inputs = {"graph": ["docs/specs", "tools/test_harness.py"],
               "handbook": ["docs", "README.md", "tools/test_handbook.py", "tools/check_handbook.py"],
+              "icons": ["assets/app-icon", "packaging/icons.sh", "tools/test_app_icons.py"],
               "package": ["tools/package-tokapen.py", "tools/test-package-tokapen.py",
                           "docs/manual/windows.md", "LICENSE", "assets/app-icon"],
               "guard": ["tools/secret-guard", "tools/test-secret-guard.py", ".gitignore", ".gitleaks.toml"]}
