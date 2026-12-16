@@ -387,6 +387,58 @@ mod tests {
     }
 
     #[test]
+    fn caption_pixels_survive_restart_png_and_a4_without_saving_input_text() {
+        use crate::tokapen::export::{Kind, image};
+        let ctx = Context::default();
+        crate::theme::install_fonts(&ctx);
+        // Let the desktop's on-demand fonts settle before checking kana coverage.
+        for _ in 0..12 {
+            ctx.run_ui(Default::default(), |ui| {
+                ui.label("がっこう きゃく");
+            })
+            .textures_delta
+            .clear();
+        }
+        let kana = ctx.fonts_mut(|fonts| fonts.has_glyphs(&FontId::proportional(46.), "がっこうきゃく"));
+        #[cfg(target_os = "macos")]
+        assert!(kana, "Japanese UI fonts missing");
+        // Headless systems without a Japanese font must still exercise raster output.
+        let text = if kana { "か\u{3099}っこう\nきゃく" } else { "InkStory\nRedRuby" };
+        let mut original = art::white(842, 595);
+        let cap = caption(&ctx, text, COLORS[1], true, true, &original).unwrap();
+        cap.stamp(&mut original, Vec2::splat(0.5));
+        let root = tempfile::tempdir().unwrap();
+        let paths = Paths { root: root.path().join("tokapenData/book"), art: root.path().join("art"), out: root.path().join("exports") };
+        let mut page = Page::new("1-000");
+        page.copy = Some(files::store_image(&paths.root, &original).unwrap());
+        files::save(&paths.root, &Project { pages: vec![page], ..Default::default() }).unwrap();
+        let saved = std::fs::read_to_string(paths.root.join("shelf.json")).unwrap();
+        for line in text.nfc().collect::<String>().split('\n') {
+            assert!(!saved.contains(line));
+        }
+        let reopened = files::load(&paths.root).unwrap();
+        let restored = paths.render(&reopened.pages[0]).unwrap();
+        assert!(original.data == restored.data);
+        let red = |rgb: &[u8]| rgb[0] > 150 && rgb[1] < 120 && rgb[2] < 140;
+        let expected = original.data.chunks_exact(3).filter(|p| red(p)).count();
+        assert!(expected > 100);
+        let png = image::encode(restored, Kind::Png).unwrap();
+        let name = files::publish(&paths, &reopened.pages, &AtomicBool::new(false)).unwrap();
+        let pdf = std::fs::read(paths.out.join(name)).unwrap();
+        for (name, bytes) in [("page.png", png), ("page.pdf", pdf)] {
+            let options = photocraft_io::ImportOptions { pdf_dpi: 72., ..Default::default() };
+            let doc = photocraft_io::import_with_options(name, &bytes, &options).unwrap().document;
+            let rendered = image::render(&doc).unwrap();
+            assert!(rendered.width.abs_diff(842) <= 1 && rendered.height.abs_diff(595) <= 1);
+            let count = rendered.data.chunks_exact(3).filter(|p| red(p)).count();
+            assert!(count.abs_diff(expected) < expected / 4, "{name} lost caption ink: {count}/{expected}");
+            for line in text.nfc().collect::<String>().split('\n') {
+                assert!(!bytes.windows(line.len()).any(|w| w == line.as_bytes()));
+            }
+        }
+    }
+
+    #[test]
     fn palette_supports_dakuten_small_kana_and_nfc() {
         let labels = KANA.concat();
         for c in "がぴっゃゅょぁぃぅぇぉ".chars() {

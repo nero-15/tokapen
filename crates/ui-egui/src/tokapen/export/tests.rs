@@ -1,4 +1,5 @@
 use super::*;
+use files::publish;
 use photocraft_doc::{ColorMode, Layer, SampleType, Size};
 
 fn drawing() -> Document {
@@ -108,7 +109,7 @@ fn cancel_retry_and_double_click_do_not_touch_the_active_tab_or_undo_history() {
     std::fs::write(&bad, b"existing").unwrap();
     exporter.confirm(&bad);
     wait(&mut exporter);
-    assert!(matches!(&exporter.phase,Phase::Ready(p) if p.retry));
+    assert!(matches!(&exporter.phase, Phase::Ready(p) if p.retry == Some(FAILED)));
     assert_eq!(std::fs::read(&bad).unwrap(), b"existing");
     exporter.confirm(&dir);
     exporter.confirm(&dir);
@@ -168,4 +169,110 @@ fn pdf_round_trip_keeps_four_edges_and_thin_ink_on_a_transparent_portrait() {
     let blue = sample(32., 48.5);
     assert!(blue[2] > 0.8 && blue[0] < 0.5, "{blue:?}");
     assert!(sample(32., 24.).iter().all(|&v| v > 0.9));
+}
+
+#[test]
+fn delayed_full_disk_keeps_snapshot_for_a_single_retry_without_private_metadata() {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+    let timeout = Duration::from_secs(15);
+    for kind in [Kind::Png, Kind::Jpeg, Kind::Pdf] {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("exports");
+        let first = publish(&dir, kind, "20000101-000000", b"previous").unwrap();
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+        let mut doc = drawing();
+        doc.metadata.exif = Some(Arc::new(b"Exif\0\0GPS-private-marker".to_vec()));
+        doc.metadata.xmp = Some("<xmp>private-location</xmp>".into());
+        doc.metadata.text.push(("Author".into(), "synthetic-author".into()));
+        doc.layers[0].xmp = Some("synthetic-layer".into());
+        app.session.add_document(doc, Some("synthetic-path/photo.png".into()));
+        app.run("layer.new.layer", serde_json::json!({})).unwrap();
+        let source = app.session.active().unwrap();
+        let original = source.doc.clone();
+        let history = (source.revision, source.history.past_len(), source.history.can_redo());
+        let mut exporter = Exporter::default();
+        exporter.open(&app, app.ctx()).unwrap();
+        wait(&mut exporter);
+        let Phase::Ready(p) = &mut exporter.phase else { panic!("missing preview") };
+        p.kind = kind;
+        let preview = p.image.clone();
+        let (started, blocked) = channel();
+        let (resume, waiting) = channel();
+        exporter.confirm_with(&dir, move |path, bytes| {
+            started.send((path.to_owned(), bytes.to_vec())).unwrap();
+            waiting.recv_timeout(timeout).unwrap();
+            Err(photocraft_format::PublishNewError { published: false, error: std::io::ErrorKind::StorageFull.into() })
+        });
+        let (path, attempt) = blocked.recv_timeout(timeout).unwrap();
+        assert_eq!(path.parent(), Some(dir.as_path()));
+        assert!(!path.exists());
+        for _ in 0..3 {
+            exporter.confirm(&dir);
+            exporter.back();
+            exporter.poll();
+            assert!(exporter.busy());
+        }
+        resume.send(()).unwrap();
+        wait(&mut exporter);
+        assert!(matches!(&exporter.phase, Phase::Ready(p) if p.retry == Some(files::FULL) && p.kind == kind && Arc::ptr_eq(&preview, &p.image)));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        exporter.confirm(&dir);
+        exporter.confirm(&dir);
+        wait(&mut exporter);
+        let Phase::Result(Ok(name)) = &exporter.phase else { panic!("missing result") };
+        let bytes = std::fs::read(dir.join(name)).unwrap();
+        assert_eq!(bytes.len(), attempt.len());
+        assert!(bytes == attempt);
+        assert_eq!(std::fs::read(dir.join(first)).unwrap(), b"previous");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        for marker in ["private-name", "hidden-name", "GPS-private-marker", "private-location", "synthetic-path", "synthetic-author", "synthetic-layer"] {
+            assert!(!bytes.windows(marker.len()).any(|s| s == marker.as_bytes()));
+        }
+        let decoded = photocraft_io::import_with_options(name, &bytes, &photocraft_io::ImportOptions { pdf_dpi: 36., ..Default::default() }).unwrap().document;
+        assert!(decoded.metadata.exif.is_none());
+        assert!(decoded.metadata.xmp.is_none());
+        exporter.back();
+        let now = app.session.active().unwrap();
+        assert!(Arc::ptr_eq(&original, &now.doc));
+        assert_eq!(now.path.as_deref(), Some("synthetic-path/photo.png"));
+        assert_eq!(history, (now.revision, now.history.past_len(), now.history.can_redo()));
+    }
+}
+
+#[test]
+fn failure_after_publication_never_offers_retry_or_creates_a_second_file() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("exports");
+    let mut exporter = Exporter::default();
+    exporter.open_doc(Arc::new(drawing()), &Context::default()).unwrap();
+    wait(&mut exporter);
+    exporter.confirm_with(&dir, |path, bytes| {
+        photocraft_format::write_export_noreplace(path, bytes)?;
+        Err(photocraft_format::PublishNewError { published: true, error: std::io::ErrorKind::StorageFull.into() })
+    });
+    wait(&mut exporter);
+    assert!(matches!(exporter.phase, Phase::Result(Err(files::CHECK))));
+    exporter.confirm(&dir);
+    assert!(!exporter.busy());
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[test]
+fn concurrent_destination_winner_is_preserved_and_quota_failure_does_not_publish() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("exports");
+    let mut tries = 0;
+    let result = files::publish_with(&dir, Kind::Png, "20000101-000000", b"synthetic", |path, bytes| {
+        tries += 1;
+        if tries == 1 {
+            photocraft_format::write_export_noreplace(path, b"winner")?;
+            return photocraft_format::write_export_noreplace(path, bytes);
+        }
+        Err(photocraft_format::PublishNewError { published: false, error: std::io::ErrorKind::QuotaExceeded.into() })
+    });
+    assert_eq!(tries, 2);
+    assert_eq!(result, Err(files::FULL));
+    assert_eq!(std::fs::read(dir.join("tokapen-20000101-000000-001.png")).unwrap(), b"winner");
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1);
 }

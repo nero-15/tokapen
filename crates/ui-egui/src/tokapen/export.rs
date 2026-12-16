@@ -6,7 +6,7 @@ mod tests;
 
 use crate::PhotocraftApp;
 use egui::{Color32, Context, Rect, RichText, Ui, vec2};
-use files::{FAILED, publish};
+use files::FAILED;
 use image::{encode, render};
 use photocraft_doc::Document;
 use photocraft_io::pdf::PrintImage;
@@ -53,7 +53,7 @@ struct Preview {
     image: Arc<PrintImage>,
     texture: egui::TextureHandle,
     kind: Kind,
-    retry: bool,
+    retry: Option<&'static str>,
 }
 
 impl Preview {
@@ -62,7 +62,7 @@ impl Preview {
         let thumb = photocraft_compose::thumbnail(doc, 900);
         let color = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.pixels);
         let texture = ctx.load_texture("tokapen-export", color, egui::TextureOptions::LINEAR);
-        Ok(Self { image: Arc::new(image), texture, kind: Kind::Png, retry: false })
+        Ok(Self { image: Arc::new(image), texture, kind: Kind::Png, retry: None })
     }
 
     fn paint(&self, ui: &mut Ui) {
@@ -139,8 +139,8 @@ impl Exporter {
             },
             Phase::Writing(worker, mut preview) if worker.is_finished() => match worker.join().unwrap_or(Err("かきだせたか おとなと たしかめてね"))
             {
-                Err(FAILED) => {
-                    preview.retry = true;
+                Err(reason @ (FAILED | files::FULL)) => {
+                    preview.retry = Some(reason);
                     Phase::Ready(preview)
                 }
                 result => {
@@ -153,7 +153,7 @@ impl Exporter {
     }
     pub(super) fn open_image(&mut self, image: PrintImage, texture: egui::TextureHandle, pdf: bool) {
         if !self.is_open() {
-            self.phase = Phase::Ready(Box::new(Preview { image: Arc::new(image), texture, kind: if pdf { Kind::Pdf } else { Kind::Png }, retry: false }));
+            self.phase = Phase::Ready(Box::new(Preview { image: Arc::new(image), texture, kind: if pdf { Kind::Pdf } else { Kind::Png }, retry: None }));
         }
     }
     pub(super) fn back(&mut self) {
@@ -165,6 +165,9 @@ impl Exporter {
         self.phase = Phase::Closed;
     }
     fn confirm(&mut self, dir: &Path) {
+        self.confirm_with(dir, photocraft_format::write_export_noreplace)
+    }
+    fn confirm_with(&mut self, dir: &Path, write: impl FnMut(&Path, &[u8]) -> Result<(), photocraft_format::PublishNewError> + Send + 'static) {
         if !matches!(self.phase, Phase::Ready(_)) {
             return;
         }
@@ -175,7 +178,7 @@ impl Exporter {
         self.phase = match Builder::new().name("tokapen-export".into()).spawn(move || {
             let bytes = encode((*image).clone(), kind)?;
             let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-            publish(&dir, kind, &stamp, &bytes)
+            files::publish_with(&dir, kind, &stamp, &bytes, write)
         }) {
             Ok(worker) => Phase::Writing(worker, preview),
             Err(_) => Phase::Result(Err(FAILED)),
@@ -187,8 +190,7 @@ impl Exporter {
         let title = match &self.phase {
             Phase::Closed => return,
             Phase::Preparing(_) => "えを じゅんび しているよ",
-            Phase::Ready(p) if p.retry => FAILED,
-            Phase::Ready(_) => "この えを かきだす？",
+            Phase::Ready(p) => p.retry.unwrap_or("この えを かきだす？"),
             Phase::Writing(..) => "かきだして いるよ",
             Phase::Result(Ok(_)) => "できたよ",
             Phase::Result(Err(msg)) => msg,
@@ -199,7 +201,7 @@ impl Exporter {
             ui.add_space(12.);
             match &self.phase {
                 Phase::Result(result) => super::screen::result_mark(ui, result.is_ok()),
-                Phase::Ready(preview) if preview.retry => super::screen::result_mark(ui, false),
+                Phase::Ready(preview) if preview.retry.is_some() => super::screen::result_mark(ui, false),
                 _ => (),
             }
             ui.label(RichText::new(title).size(24.).strong().color(INK));
@@ -239,7 +241,7 @@ impl Exporter {
                     ui.add_space(((ui.available_width() - total) * 0.5).max(0.));
                     back = action(ui, "もどる", false, width);
                     if let Phase::Ready(preview) = &self.phase {
-                        confirm = action(ui, if preview.retry { "もういちど" } else { "かきだす" }, true, width);
+                        confirm = action(ui, if preview.retry.is_some() { "もういちど" } else { "かきだす" }, true, width);
                     }
                 });
             }

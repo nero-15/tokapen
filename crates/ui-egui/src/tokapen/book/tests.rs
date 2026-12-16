@@ -209,3 +209,115 @@ fn a_decorated_page_keeps_art_inside_the_border_in_png_and_a4_pdf() {
         assert!(original.data.iter().all(|&v| v == 0));
     }
 }
+
+#[test]
+fn tent_card_keeps_all_eight_corners_in_the_folded_preview_and_reopened_a4_pdf() {
+    use photocraft_doc::{Color, ColorMode, Document, SampleType, Size};
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let paths = project_paths(root.path());
+    let source = paths.art.join("123-456");
+    fs::create_dir_all(&source).unwrap();
+    // Nine output pixels per source pixel. Four different marks on each
+    // face distinguish rotation from a reflection or a swapped panel.
+    let mut front = white(374, 122);
+    let mut back = white(374, 122);
+    let marks = [
+        (0, 0, [255, 0, 0], [0, 255, 255]),
+        (373, 0, [0, 255, 0], [255, 0, 255]),
+        (0, 121, [0, 0, 255], [255, 255, 0]),
+        (373, 121, [0, 0, 0], [128, 128, 128]),
+    ];
+    for (x, y, a, b) in marks {
+        dot(&mut front, x, y, 10, a);
+        dot(&mut back, x, y, 10, b);
+    }
+    let mut doc = Document::with_background("synthetic", Size::new(374, 122), ColorMode::Rgb, SampleType::U8, Color::WHITE);
+    let rgba: Vec<u8> = front.data.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
+    let bounds = doc.bounds();
+    doc.layers[0].surface_mut().unwrap().try_write_interleaved(bounds, &rgba).unwrap();
+    let original = photocraft_format::save_to_bytes(&doc, &Default::default()).unwrap();
+    fs::write(source.join("art.pcraft"), &original).unwrap();
+    let mut page = Page::new("123-456");
+    page.card = true;
+    page.back = Some(files::store_image(&paths.root, &back).unwrap());
+    let at = |sheet: &Raster, x: usize, y: usize| -> [u8; 3] {
+        let p = 3 * (y * sheet.width as usize + x);
+        sheet.data[p..p + 3].try_into().unwrap()
+    };
+    let plain = paths.render(&page).unwrap();
+    assert_eq!((plain.width, plain.height), (3508, 2480));
+    assert!((0..3508).all(|x| at(&plain, x, 1240) == [255; 3]));
+    drop(plain);
+    page.fold = true;
+    files::save(&paths.root, &Project { pages: vec![page.clone()], ..Default::default() }).unwrap();
+    let mut book = Book { project: files::load(&paths.root).unwrap(), folded: true, ..Default::default() };
+    let sheet = paths.render(&book.current().unwrap()).unwrap();
+    assert_eq!(at(&sheet, 80, 1240), [107, 122, 139]);
+    for (x, y, a, b) in marks {
+        let x = if x == 0 { 71 } else { 3436 };
+        let y = if y == 0 { 1311 } else { 2408 };
+        assert_eq!(at(&sheet, x, y), a);
+        assert_eq!(at(&sheet, 3507 - x, 2479 - y), b);
+    }
+    for y in [70, 1169, 1310, 2409] {
+        assert!((0..3508).all(|x| at(&sheet, x, y) == [255; 3]));
+    }
+    assert!((0..2480).all(|y| at(&sheet, 69, y) == [255; 3] && at(&sheet, 3438, y) == [255; 3]));
+
+    // Inspect the actual folded preview's texture coordinates, including
+    // the left/right reversal required for the back face of the tent.
+    let ctx = Context::default();
+    let preview = texture(&ctx, &sheet);
+    drop(sheet);
+    let tag = preview.id();
+    book.preview = Some(preview);
+    let mut store = Store::at(paths.art.clone());
+    let mut exporter = Exporter::default();
+    let mut output = ctx.run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(1024., 700.))), ..Default::default() }, |ui| {
+        assert!(!book.ui(ui, &paths, &mut store, &mut exporter, None, true).unwrap());
+    });
+    output.textures_delta.clear();
+    let faces: Vec<_> = output
+        .shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) if mesh.texture_id == tag => Some(&mesh.vertices),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(faces.len(), 2);
+    for (face, uv) in faces.iter().zip([[(0., 0.5), (1., 0.5), (0., 1.), (1., 1.)], [(1., 0.5), (0., 0.5), (1., 0.), (0., 0.)]]) {
+        assert_eq!(face.len(), 4);
+        for (v, (x, y)) in face.iter().zip(uv) {
+            assert_eq!(v.uv, egui::pos2(x, y));
+        }
+    }
+    assert!(!book.cancel() && !book.folded);
+    book.confirm = true;
+    assert!(!book.cancel() && !book.confirm);
+    assert!(files::publish(&paths, &book.project.pages, &AtomicBool::new(true)).is_err());
+    assert!(!paths.out.exists());
+    assert_eq!(fs::read(source.join("art.pcraft")).unwrap(), original);
+    assert_eq!(files::load(&paths.root).unwrap(), book.project);
+    assert_eq!(paths.back(&page).unwrap().data, back.data);
+
+    let filename = files::publish(&paths, &book.project.pages, &AtomicBool::new(false)).unwrap();
+    let bytes = fs::read(paths.out.join(filename)).unwrap();
+    let opts = photocraft_io::ImportOptions { pdf_dpi: 72., ..Default::default() };
+    let pdf = photocraft_io::import_with_options("card.pdf", &bytes, &opts).unwrap().document;
+    let (w, h) = (pdf.size.width as usize, pdf.size.height as usize);
+    assert!(w.abs_diff(842) <= 1 && h.abs_diff(595) <= 1);
+    let image = photocraft_compose::flatten(&pdf);
+    for (x, y, a, b) in marks {
+        let x = if x == 0 { 25 } else { w - 26 };
+        let y = if y == 0 { h / 2 + 25 } else { h - 26 };
+        for (u, v, color) in [(x, y, a), (w - 1 - x, h - 1 - y, b)] {
+            let sample = image.px[v * w + u];
+            assert!(
+                sample[..3].iter().zip(color).all(|(&actual, expected)| (actual - expected as f32 / 255.).abs() < 0.1),
+                "{u},{v} {sample:?}, expected {color:?}"
+            );
+        }
+    }
+}
