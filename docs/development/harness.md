@@ -9,6 +9,7 @@ python3 tools/tokapen_harness.py show KID-04
 python3 tools/tokapen_harness.py impact KID-04
 python3 tools/tokapen_harness.py ready
 python3 tools/tokapen_harness.py loop --limit 1
+python3 tools/tokapen_harness.py loop --resume --limit 1
 python3 tools/tokapen_harness.py verify
 ```
 
@@ -30,6 +31,10 @@ git -C "$catalog" fetch --depth=1 https://github.com/storytold/craft-i18n.git "$
 git -C "$catalog" checkout --detach FETCH_HEAD
 ```
 
+## 中断した検査を再開する
+
+初回から `loop --resume --limit 1` を使うと、次の実行は未検証の先頭から始まる。ローカルの `target/tokapen-loop.json` は通過した ID とハッシュのみを保持する。対象ファイル、検査スクリプト、依存、実行環境、ブランチと HEAD を照合し、不一致時は後続を再検査する。ステージ内容が変わると公開前検査の対象が変わるため先頭からやり直す。通常の `loop`、`verify`、`verify-app`、Git フックには再開記録を使わない。
+
 ## アプリ本体の検証
 
 日本語カタログを準備したら、次のコマンドで通常の `verify` とアプリの試験を順に実行する。上流が指定するツールチェーンを使う場合は `RUSTUP_TOOLCHAIN=1.99.1` を省く。
@@ -44,14 +49,16 @@ RUSTUP_TOOLCHAIN=1.99.1 python3 -B tools/tokapen_harness.py verify-app
 | `catalog` | `CRAFT_I18N_DIR` の HEAD と `craft-i18n.rev` の一致。既定の場所は `target/tokapen-build/i18n` |
 | `drawing` | `photocraft-ui-egui` の tokapen 単体試験と配色のコントラスト |
 | `workflow` | 合成画像と仮想操作によるデスクトップの通し試験 |
+| `controls` | 960幅と1366幅で操作ID・選択状態・履歴・再読込を確認 |
 | `launch` | `photocraft` の tokapen 起動引数の試験 |
 
 各 Rust 試験で別の一時ディレクトリを `TOKAPEN_CONFIG_DIR` に設定し、`PHOTOCRAFT_NO_PRINT=1` と `CRAFT_I18N_REQUIRED=1` を指定する。各段階の制限時間は既定で1,800秒。初回ビルドなどに時間がかかる場合は `verify-app --timeout 3600` のように秒単位で指定する。
 
-標準出力は1行1件の JSON。各段階の `running` の後に結果を出す。末尾の `check` が `verify-app` の行で `exit_code` とプロセス終了値を照合する。たとえば通し試験で時間を超えた場合、最後の3行は次のようになる。
+標準出力は1行1件の JSON。各段階の `running` の後に結果を出す。末尾の `check` が `verify-app` の行で `exit_code` とプロセス終了値を照合する。たとえば通し試験で時間を超えた場合、最後の4行は次のようになる。
 
 ```jsonl
 {"check": "workflow", "status": "timeout"}
+{"check": "controls", "status": "not_run"}
 {"check": "launch", "status": "not_run"}
 {"check": "verify-app", "status": "timeout", "exit_code": 124}
 ```
@@ -72,7 +79,7 @@ test "$(git -C "$CRAFT_I18N_DIR" rev-parse HEAD)" = "$(cat craft-i18n.rev)" || e
 export CRAFT_I18N_REQUIRED=1 PHOTOCRAFT_NO_PRINT=1
 export TOKAPEN_CONFIG_DIR="$PWD/target/tokapen-test-profile"
 cargo test --locked -p photocraft-ui-egui --lib -- tokapen theme::tests::every_palette_holds_text_contrast --test-threads=1
-cargo test --locked -p photocraft-ui-egui --test tokapen_workflow
+cargo test --locked -p photocraft-ui-egui --test tokapen_workflow --test tokapen_ids
 cargo test --locked -p photocraft --bin photocraft tokapen
 cargo build --locked -p photocraft
 ```

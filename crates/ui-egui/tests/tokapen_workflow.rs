@@ -43,12 +43,12 @@ fn wait_for(h: &mut App, label: &str) {
 fn check_exports(h: &mut App) {
     let revision = h.state().session.active().unwrap().revision;
     let dir = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("exports");
-    for (kind, ext, prefix) in [("PNG", "png", b"\x89PNG".as_slice()), ("JPEG", "jpg", b"\xff\xd8"), ("PDF", "pdf", b"%PDF-")] {
+    for (kind, ext, prefix) in [("がぞう", "png", b"\x89PNG".as_slice()), ("ちいさく", "jpg", b"\xff\xd8"), ("かみ（PDF）", "pdf", b"%PDF-")] {
         click(h, "かきだす");
-        wait_for(h, "PDF");
+        wait_for(h, "かみ（PDF）");
         click(h, kind);
         click(h, "かきだす");
-        wait_for(h, "かきだせたよ");
+        wait_for(h, "できたよ");
         let file = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == ext)).unwrap();
         assert!(std::fs::read(file).unwrap().starts_with(prefix));
         click(h, "もどる");
@@ -288,15 +288,16 @@ fn gallery_to_photo_and_back() {
     }
     let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
     click_at(&mut reopened, thumbnail);
-    wait_for(&mut reopened, "PDF");
+    wait_for(&mut reopened, "かみ（PDF）");
     click(&mut reopened, "もどる");
     click(&mut reopened, "コピー");
     click_at(&mut reopened, thumbnail);
+    click(&mut reopened, "コピーして かく");
     let copy = reopened.state().session.active().unwrap();
     assert_ne!(copy.doc.id, id);
     assert_ne!(copy.path, original);
     assert_eq!(copy.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
-    for label in ["トップ", "しゃしん", "しゃしん 1"] {
+    for label in ["トップ", "しゃしん", "しゃしん 1", "このうえにかく"] {
         click(&mut reopened, label);
     }
     let sheet = reopened.state().session.active().unwrap();
@@ -305,4 +306,21 @@ fn gallery_to_photo_and_back() {
     let rev = sheet.revision;
     click_at(&mut reopened, point);
     assert_ne!(reopened.state().session.active().unwrap().revision, rev);
+
+    let after = reopened.state().session.active().unwrap().revision;
+    for label in ["もっと", "むしめがね", "4ばい", "ぜんたい", "もっと", "しゃしん・シール", "なぞってみよう", "← かく", "いろをひろう", "もどる"]
+    {
+        click(&mut reopened, label);
+    }
+    assert_eq!(reopened.state().session.active().unwrap().revision, after);
+    for label in ["もっと", "いろを ぬる", "いろ → せん", "もっと", "えほん・かざる"] {
+        click(&mut reopened, label);
+    }
+    if reopened.query_all_by_label("いまの え").next().is_none() {
+        click(&mut reopened, "さくひんを えらぶ");
+    }
+    for label in ["いまの え", "おはな", "もどる"] {
+        click(&mut reopened, label);
+    }
+    assert_eq!(reopened.state().session.active().unwrap().doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
 }

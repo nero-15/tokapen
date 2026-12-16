@@ -55,6 +55,7 @@ class HarnessTests(unittest.TestCase):
         summaries = (
             "test tokapen::tests::paints ... ok\ntest theme::tests::every_palette_holds_text_contrast ... ok\n",
             "test gallery_to_photo_and_back ... ok\n",
+            "test stable_controls ... ok\n",
             "test tests::tokapen_launch ... ok\n",
         )
 
@@ -106,11 +107,12 @@ class HarnessTests(unittest.TestCase):
             ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--lib", "--", "tokapen",
              "theme::tests::every_palette_holds_text_contrast", "--test-threads=1"],
             ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--test", "tokapen_workflow"],
+            ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--test", "tokapen_ids"],
             ["cargo", "test", "--locked", "-p", "photocraft", "--bin", "photocraft", "tokapen"],
         ])
         self.assertEqual(output["WIN-01"], "manual_pending")
         self.assertEqual(output["KID-01"], "not_run")
-        for check in ("verify", "catalog", "drawing", "workflow", "launch", "verify-app"):
+        for check in ("verify", "catalog", "drawing", "workflow", "controls", "launch", "verify-app"):
             self.assertEqual(output[check], "review_pending")
 
     def test_drawing_requires_both_filters_to_match_passing_tests(self):
@@ -129,7 +131,8 @@ class HarnessTests(unittest.TestCase):
             ({"catalog_ok": False}, 0, "catalog", "environment_missing", 2),
             ({"fail": 0}, 1, "drawing", "failed", 1),
             ({"empty": 1}, 2, "workflow", "not_run", 1),
-            ({"fail": 2}, 3, "launch", "failed", 1),
+            ({"fail": 2}, 3, "controls", "failed", 1),
+            ({"fail": 3}, 4, "launch", "failed", 1),
             ({"timeout": 1}, 2, "workflow", "timeout", 124),
             ({"unavailable": True}, 1, "drawing", "environment_missing", 2),
         ]
@@ -172,6 +175,44 @@ class HarnessTests(unittest.TestCase):
 
     def test_empty_suite_is_failure(self):
         self.assertFalse(check_suite.run(unittest.TestSuite()))
+
+
+class ResumeTests(unittest.TestCase):
+    def test_limit_and_invalidation(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'state'
+            jobs = h.order([dict(id='BASE-01',requires=[],check='guard',feature='foundation'),
+                            dict(id='BASE-02',requires=['BASE-01'],check='graph',feature='foundation'),
+                            dict(id='DOC-01',requires=['BASE-02'],check='handbook',feature='foundation')])
+            stamps = {'guard':'a','graph':'b','handbook':'c'}
+            calls = []
+            def step(fail=False):
+                calls.clear()
+                with redirect_stdout(io.StringIO()):
+                    return h.resume_loop(jobs,1,path,lambda check: calls.append(check) or int(fail),lambda j: stamps[j['check']])
+            self.assertTrue(step())
+            self.assertEqual(calls,['guard'])
+            self.assertFalse(step(True))
+            self.assertEqual(calls,['graph'])
+            self.assertTrue(step())
+            self.assertEqual(calls,['graph'])
+            self.assertTrue(step())
+            self.assertEqual(calls,['handbook'])
+            stamps['graph']='d'
+            step()
+            self.assertEqual(calls,['graph'])
+            step()
+            self.assertEqual(calls,['handbook'])
+            jobs['DOC-01']['requires']=['BASE-01']
+            step()
+            self.assertEqual(calls,['handbook'])
+            path.write_text('{')
+            step()
+            self.assertEqual(calls,['guard'])
+            stamps['guard']='branch'
+            step()
+            self.assertEqual(calls,['guard'])
 
 
 if __name__ == "__main__":

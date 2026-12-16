@@ -1,5 +1,6 @@
 """Inspect the local acceptance graph and execute only reviewed checks."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -105,6 +106,7 @@ CONTRAST = "theme::tests::every_palette_holds_text_contrast"
 APP_TESTS = (
     ("drawing", ["-p", "photocraft-ui-egui", "--lib", "--", "tokapen", CONTRAST, "--test-threads=1"]),
     ("workflow", ["-p", "photocraft-ui-egui", "--test", "tokapen_workflow"]),
+    ("controls", ["-p", "photocraft-ui-egui", "--test", "tokapen_ids"]),
     ("launch", ["-p", "photocraft", "--bin", "photocraft", "tokapen"]),
 )
 
@@ -158,6 +160,7 @@ def app_step(name, args, catalog, timeout):
                        PHOTOCRAFT_NO_PRINT="1", CARGO_TERM_COLOR="never",
                        TOKAPEN_CONFIG_DIR=str(Path(profile).resolve()))
             env.pop("TOKAPEN_WORKFLOW_CHILD", None)
+            env.pop("TOKAPEN_IDS_CHILD", None)
             result = bounded(["cargo", "test", "--locked", *args], timeout, env)
         if not result.returncode and not app_result(name, result.stdout):
             return "not_run"
@@ -190,6 +193,75 @@ def verify_app(jobs, timeout):
     return code
 
 
+def fingerprint(job):
+    """Only digests leave this function. Do not read ignored working files."""
+    import platform
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, stderr=subprocess.DEVNULL)
+    check = job["check"]
+    digest = hashlib.sha256()
+    for part in (sys.version, platform.platform(), sys.executable, os.environ.get("LANG"),
+                 os.environ.get("RUSTUP_TOOLCHAIN"), CHECKS[check]):
+        digest.update(repr(part).encode())
+    digest.update(git("rev-parse", "--abbrev-ref", "HEAD"))
+    digest.update(git("rev-parse", "HEAD"))
+    inputs = {"graph": ["docs/specs", "tools/test_harness.py"],
+              "handbook": ["docs", "README.md", "tools/test_handbook.py", "tools/check_handbook.py"],
+              "package": ["tools/package-tokapen.py", "tools/test-package-tokapen.py",
+                          "docs/manual/windows.md", "LICENSE", "assets/app-icon"],
+              "guard": ["tools/secret-guard", "tools/test-secret-guard.py", ".gitignore", ".gitleaks.toml"]}
+    if check == "guard":
+        digest.update(git("ls-files", "--stage", "-z"))
+        for tool in ("git", "gitleaks"):
+            digest.update(subprocess.check_output([tool, "version"], cwd=ROOT))
+    for pattern in ["tools/tokapen_harness.py", "tools/check_suite.py", *inputs[check]]:
+        entry = ROOT / pattern
+        for path in sorted(entry.rglob("*")) if entry.is_dir() else [entry]:
+            if path.is_symlink():
+                raise ValueError("linked input")
+            if path.is_file():
+                digest.update(str(path.relative_to(ROOT)).encode())
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+def resume_loop(jobs, limit, path, execute=run, stamp=fingerprint):
+    try:
+        previous = json.loads(path.read_text(encoding="utf8"))
+        if not isinstance(previous, dict):
+            previous = {}
+    except (OSError, ValueError):
+        previous = {}
+    done = {}
+    ok = True
+    for key in ready(jobs):
+        job = jobs[key]
+        if not all(dep in done for dep in job["requires"]):
+            report(key, "not_run")
+            continue
+        data = [job, stamp(job), [done[dep] for dep in job["requires"]]]
+        token = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        if previous.get(key) == token:
+            done[key] = token
+            report(key, "review_pending", reused=True)
+        elif limit and ok:
+            limit -= 1
+            result = execute(job["check"])
+            ok = not result
+            if ok:
+                done[key] = token
+            report(key, "review_pending" if ok else "failed", exit_code=result)
+        else:
+            report(key, "not_run")
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, delete=False) as out:
+        json.dump(done, out)
+    os.replace(out.name, path)
+    for key in jobs.keys() - set(ready(jobs)):
+        report(key, "manual_pending" if jobs[key]["check"] == "manual" else "not_run")
+    return ok
+
+
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -198,7 +270,9 @@ def main():
     commands.add_parser("verify-app").add_argument("--timeout", type=int, default=1800, help="seconds per step")
     for name in ["show", "impact"]:
         commands.add_parser(name).add_argument("id")
-    commands.add_parser("loop").add_argument("--limit", type=int, required=True)
+    step = commands.add_parser("loop")
+    step.add_argument("--resume", action="store_true")
+    step.add_argument("--limit", type=int, required=True)
     args = parser.parse_args()
     if args.command == "verify-app":
         if args.timeout < 1:
@@ -233,6 +307,8 @@ def main():
         limit = getattr(args, "limit", len(jobs))
         if limit < 1:
             parser.error("positive limit required")
+        if getattr(args, "resume", False):
+            return 0 if resume_loop(jobs, limit, ROOT / "target/tokapen-loop.json") else 1
         if not loop(jobs, limit):
             return 1
     return 0
