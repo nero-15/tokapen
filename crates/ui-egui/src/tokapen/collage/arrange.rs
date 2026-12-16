@@ -4,8 +4,35 @@ use super::{
 };
 use egui::{Mesh, Shape, StrokeKind};
 
+/// Focus can leave and return within a single frame. Do not let an old
+/// release finish a tap, move a piece or commit an edit after that boundary.
+#[derive(Default)]
+struct Gesture {
+    interrupted: bool,
+    pane: Option<Rect>,
+}
+impl Gesture {
+    fn allow(&mut self, ui: &Ui, pane: Rect) -> bool {
+        let changed = self.pane.replace(pane).is_some_and(|last| last != pane);
+        ui.input(|i| {
+            if !i.focused
+                || (changed && (i.pointer.primary_down() || i.pointer.primary_released()))
+                || i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false)))
+                || (i.pointer.primary_down() && !i.pointer.has_pointer())
+            {
+                self.interrupted = true;
+            } else if i.pointer.primary_pressed() || (!i.pointer.primary_down() && !i.pointer.primary_released()) {
+                self.interrupted = false;
+            }
+            !self.interrupted
+        })
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Cutting {
+    gesture: Gesture,
+    tracing: bool,
     rect: bool,
     photo: bool,
     points: Vec<Pos2>,
@@ -33,6 +60,17 @@ impl Cutting {
         let size = dims(doc);
         let r = fit(l.pane, size);
         let scale = r.width() / size.x;
+        if !self.gesture.allow(ui, r) {
+            if self.tracing {
+                self.points.clear();
+                self.tracing = false;
+            }
+            if let Some((_, base)) = &self.preview {
+                image(ui, base, r);
+            }
+            l.title(ui, "もういちど おしてね");
+            return Ok(None);
+        }
         if l.btn(ui, 2, "じゆう", !self.rect) {
             *self = Self::default();
         }
@@ -51,7 +89,8 @@ impl Cutting {
                 image(ui, base, r);
             }
             let response = ui.interact(r, ui.make_persistent_id("collage-cut"), Sense::click_and_drag());
-            if response.is_pointer_button_down_on() || response.drag_stopped() {
+            self.tracing = response.is_pointer_button_down_on();
+            if self.tracing || response.drag_stopped() {
                 if let Some(pos) = response.interact_pointer_pos() {
                     if ui.input(|i| i.pointer.primary_pressed()) {
                         self.points.clear();
@@ -116,6 +155,7 @@ struct Layers {
 }
 
 pub(super) struct Placement {
+    gesture: Gesture,
     piece: Document,
     picture: TextureHandle,
     stack: Stack,
@@ -129,6 +169,7 @@ pub(super) struct Placement {
 impl Placement {
     pub fn new(ctx: &Context, piece: Document, photo: bool) -> Self {
         Self {
+            gesture: Gesture::default(),
             picture: texture(ctx, &piece, 930),
             piece,
             stack: if photo { Stack::Behind } else { Stack::Ink },
@@ -148,10 +189,12 @@ impl Placement {
         let mut p = self.pose.unwrap_or(initial);
         let quad = p.quad(small).map(|q| r.min + q.to_vec2() * zoom);
         let response = ui.interact(l.pane, ui.make_persistent_id("collage-place"), Sense::click_and_drag());
-        if !ui.input(|i| i.focused) {
+        if !self.gesture.allow(ui, r) {
             if let Some((before, _, _)) = self.drag.take() {
                 p = before;
             }
+            self.pose = Some(p);
+            return p;
         } else if let Some(pos) = response.interact_pointer_pos() {
             let pointer = ((pos - r.min) / zoom).to_pos2();
             if response.clicked() {
@@ -208,15 +251,11 @@ impl Placement {
     pub fn show(&mut self, app: &mut PhotocraftApp, ui: &Ui, l: &Layout) -> Result<bool, String> {
         let st = app.session.active().ok_or(FAIL)?;
         let id = st.active_layer.ok_or(FAIL)?;
-        let base = match &self.hole {
-            Some((rev, d)) if *rev == st.revision => d,
-            Some(_) => return Ok(true),
-            None => &st.doc,
-        };
-        let size = dims(base);
+        let size = dims(&st.doc);
         let r = fit(l.pane, size);
         let zoom = r.width() / size.x;
-        if self.stack != Stack::Ink {
+        let pose = self.update_pose(ui, l, r, size);
+        if !self.gesture.interrupted && self.stack != Stack::Ink {
             for (i, (name, stack)) in [("うしろに", Stack::Behind), ("はりつけ", Stack::Front)].into_iter().enumerate() {
                 if l.half(ui, 2, i, 2, name, self.stack == stack) && stack != self.stack {
                     self.stack = stack;
@@ -224,6 +263,11 @@ impl Placement {
                 }
             }
         }
+        let base = match &self.hole {
+            Some((rev, d)) if *rev == st.revision => d,
+            Some(_) => return Ok(true),
+            None => &st.doc,
+        };
         if self.layers.as_ref().is_none_or(|v| v.revision != st.revision) {
             let mut bg = base.clone();
             let ink = if self.stack == Stack::Behind {
@@ -237,7 +281,6 @@ impl Placement {
             };
             self.layers = Some(Layers { revision: st.revision, base: texture(ui.ctx(), &bg, 1050), ink });
         }
-        let pose = self.update_pose(ui, l, r, size);
         let quad = pose.quad(dims(&self.piece)).map(|q| r.min + q.to_vec2() * zoom);
         if quad.iter().any(|p| !r.contains(*p)) {
             l.title(ui, "かみの そとは きれるよ");
@@ -267,7 +310,7 @@ impl Placement {
             painter.circle(c, 9. * l.s, SUN, Stroke::new(2., INK));
         }
         painter.rect_stroke(r, 0., Stroke::new(1., EDGE), StrokeKind::Inside);
-        if l.btn(ui, 10, "きめる", true) {
+        if l.btn(ui, 10, "きめる", true) && !self.gesture.interrupted {
             let base = self.hole.as_ref().map_or(st.doc.as_ref(), |(_, hole)| hole);
             let updated = pieces::apply(base.clone(), id, &self.piece, pose, self.stack)?;
             app.session
@@ -282,3 +325,7 @@ impl Placement {
         Ok(false)
     }
 }
+
+#[cfg(test)]
+#[path = "arrange/tests.rs"]
+mod tests;

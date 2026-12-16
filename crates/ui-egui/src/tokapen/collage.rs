@@ -40,6 +40,7 @@ fn book(with_photo: bool) -> PathBuf {
 pub(super) struct Collage {
     page: Page,
     owner: Option<DocId>,
+    saved_path: Option<String>,
     right: bool,
     message: Option<String>,
 }
@@ -120,6 +121,22 @@ struct Picker {
 }
 
 impl Item {
+    // Never keep showing a cached preview once its source has been removed.
+    // Check only visible items, without loading, decoding or following links.
+    fn available(&self, state: &State) -> bool {
+        let file = match self {
+            Self::Photo(id) => {
+                let root = &state.album.root;
+                if !root.is_absolute() || !root.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+                    return false;
+                }
+                root.join(id.to_string()).join("photo.png")
+            }
+            Self::Drawing(dir) => dir.join("art.pcraft"),
+            _ => return true,
+        };
+        file.parent().is_some_and(|dir| dir.symlink_metadata().is_ok_and(|m| m.is_dir())) && file.symlink_metadata().is_ok_and(|m| m.is_file())
+    }
     fn load(&self, state: &State) -> Result<Document, String> {
         Ok(match self {
             Self::Sample => album::sample(),
@@ -174,6 +191,11 @@ impl Picker {
         let offset = self.page * 6;
         if self.thumbs.is_empty() {
             self.thumbs = self.items.iter().skip(offset).take(6).map(|item| item.preview(state, ctx)).collect();
+        }
+        for (item, thumb) in self.items.iter().skip(offset).zip(&mut self.thumbs) {
+            if thumb.is_some() && !item.available(state) {
+                *thumb = None;
+            }
         }
         l.title(
             ui,
@@ -242,7 +264,7 @@ impl Picker {
             }
             let doc = self.items[idx].load(state)?;
             return Ok(Some(match self.purpose {
-                Purpose::Reference => Page::Guide(guides::Guide::reference(ctx, &doc)),
+                Purpose::Reference => Page::Guide(guides::Guide::reference(ctx, &doc, self.items[idx].clone())),
                 Purpose::Swim => {
                     let mut sea = self.sea.take().unwrap_or_default();
                     sea.add(texture(ctx, &doc, 340));
@@ -275,13 +297,18 @@ impl State {
 impl Collage {
     fn show(&mut self, state: &mut State, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<bool, String> {
         let Some(st) = app.session.active() else { return Ok(true) };
-        if self.owner.is_some_and(|id| id != st.doc.id) {
+        // Different saved copies can carry the same native document ID.
+        // A first autosave may give the current sheet a path mid-gesture.
+        if self.owner.is_some_and(|id| id != st.doc.id) || (self.saved_path.is_some() && self.saved_path != st.path) {
             return Ok(true);
         }
         if self.owner.is_none() {
             self.right = state.studio.settings.left;
         }
         self.owner = Some(st.doc.id);
+        if self.saved_path.is_none() {
+            self.saved_path = st.path.clone();
+        }
         let l = Layout::new(ui.max_rect(), self.right);
         if let Some(err) = &self.message {
             l.title(ui, err);

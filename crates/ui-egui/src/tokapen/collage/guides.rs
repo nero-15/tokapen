@@ -48,7 +48,7 @@ fn paths(subject: usize) -> Vec<Vec<Pos2>> {
 }
 #[derive(Default)]
 pub(super) struct Guide {
-    reference: Option<TextureHandle>,
+    reference: Option<(Item, TextureHandle)>,
     zoom: bool,
     left: bool,
     hidden: bool,
@@ -57,8 +57,8 @@ pub(super) struct Guide {
     template: bool,
 }
 impl Guide {
-    pub fn reference(ctx: &Context, doc: &Document) -> Self {
-        Self { reference: Some(texture(ctx, doc, 1100)), ..Default::default() }
+    pub fn reference(ctx: &Context, doc: &Document, source: Item) -> Self {
+        Self { reference: Some((source, texture(ctx, doc, 1100))), ..Default::default() }
     }
     pub fn fish() -> Self {
         Self { template: true, ..Default::default() }
@@ -69,7 +69,15 @@ impl Guide {
         let idle = app.live_stroke.is_none();
         let r = fit(pane.shrink(8. * l.s), size);
         let design = fit(r, vec2(160., 96.));
-        if let Some(reference) = &self.reference {
+        if let Some((source, reference)) = &self.reference {
+            let available = source.available(state);
+            if !available {
+                // Keep routing a live pen to its original canvas until release.
+                // The revoked image is suppressed immediately.
+                if idle {
+                    return Ok(Some(Page::Menu));
+                }
+            }
             l.title(ui, "おてほん");
             if l.btn(ui, 2, if self.hidden { "みせる" } else { "かくす" }, !self.hidden) && idle {
                 self.hidden = !self.hidden;
@@ -99,7 +107,9 @@ impl Guide {
                 if self.zoom {
                     area = Rect::from_center_size(area.center(), area.size() * 1.8);
                 }
-                ui.painter().with_clip_rect(preview).image(reference.id(), area, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)), WHITE);
+                if available {
+                    ui.painter().with_clip_rect(preview).image(reference.id(), area, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)), WHITE);
+                }
                 if narrow {
                     return Ok(None);
                 }

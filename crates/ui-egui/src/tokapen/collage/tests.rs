@@ -131,3 +131,103 @@ fn fish_keeps_tail_and_eye_and_only_uses_the_ink_layer() {
     assert!(surface.pixel(420, 180)[1] < 0.7);
     assert_eq!(d.layers[0].surface().unwrap().pixel(2, 2), [1.; 4]);
 }
+
+#[test]
+fn revoked_reference_is_dropped_without_changing_pixels_replay_or_export() {
+    use crate::tokapen::export::{Kind, image};
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    state.album.root = dir.path().to_owned();
+    let (doc, _) = paper();
+    app.session.add_document(doc, None);
+    let snapshot = |app: &PhotocraftApp| {
+        let st = app.session.active().unwrap();
+        (st.revision, photocraft_compose::thumbnail(&st.doc, 96), image::encode(image::render(&st.doc).unwrap(), Kind::Png).unwrap())
+    };
+    let before = snapshot(&app);
+    let reference = pieces::raster(20, 20, &[0, 255, 0, 255].repeat(400)).unwrap();
+    let key = files::register(dir.path(), &reference).unwrap();
+    let ctx = Context::default();
+    state.replay.record(&app);
+    state.store = crate::tokapen::store::Store::at(dir.path().join("art"));
+    state.collage.page = Page::Pick(Picker::new(&mut state, Purpose::Reference).unwrap());
+    // Narrow layouts show the reference alone and keep the real canvas untouched.
+    let bounds = Rect::from_min_size(Pos2::ZERO, vec2(500., 800.));
+    let mut frame = |state: &mut State, events| {
+        ctx.run_ui(egui::RawInput { screen_rect: Some(bounds), events, ..Default::default() }, |ui| {
+            assert!(!state.show_collage(&mut app, ui).unwrap());
+        })
+        .textures_delta
+        .clear();
+    };
+    let l = Layout::new(bounds, state.studio.settings.left);
+    let pos = l.pane.min + l.pane.size() / vec2(6., 4.);
+    frame(&mut state, vec![egui::Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(&mut state, vec![egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() }]);
+    }
+    frame(&mut state, vec![]);
+    assert!(matches!(state.collage.page, Page::Guide(_)));
+    files::remove(dir.path(), key).unwrap();
+    frame(&mut state, vec![]);
+    assert!(matches!(state.collage.page, Page::Menu));
+    state.replay.record(&app);
+    assert!(state.replay.start(&ctx).is_err());
+    assert!(before == snapshot(&app));
+    assert!(!app.session.active().unwrap().history.can_undo());
+}
+
+#[test]
+fn enlarged_edge_move_roundtrips_without_a_selection_or_extra_undo() {
+    let (mut doc, id) = paper();
+    doc.layer_mut(id).unwrap().surface_mut().unwrap().write_pixel(0, 0, &[1., 0., 0., 0.5]);
+    let mut session = photocraft_engine::Session::new();
+    session.add_document(doc, None);
+    let doc = &session.active().unwrap().doc;
+    let original = photocraft_compose::thumbnail(doc, 96);
+    let cut = pieces::cut(doc, id, &[pos2(0., 0.), pos2(5., 0.), pos2(5., 5.), pos2(0., 5.)], false).unwrap();
+    let new = pieces::apply(cut.hole, id, &cut.piece, pieces::Pose { scale: 4., ..place(10., 10.) }, pieces::Stack::Ink).unwrap();
+    assert!(new.layer(id).unwrap().surface().unwrap().pixel(2, 2)[3] > 0.);
+    assert_eq!(new.layer(id).unwrap().surface().unwrap().pixel(50, 20), [0., 0., 1., 1.]);
+    session
+        .edit("move", move |doc, _| {
+            *doc = new;
+            Ok(())
+        })
+        .unwrap();
+    let bytes = photocraft_format::save_to_bytes(&session.active().unwrap().doc, &Default::default()).unwrap();
+    assert!(session.undo());
+    assert_eq!(photocraft_compose::thumbnail(&session.active().unwrap().doc, 96), original);
+    assert!(!session.undo());
+    let reopened = photocraft_format::load_from_bytes(&bytes).unwrap();
+    assert!(reopened.selection.is_none());
+}
+
+#[test]
+fn autosave_keeps_a_pending_placement_but_a_different_saved_copy_drops_it() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    let (doc, _) = paper();
+    app.session.add_document(doc, None);
+    let ctx = Context::default();
+    let piece = pieces::raster(12, 8, &[0, 255, 0, 255].repeat(96)).unwrap();
+    state.collage.page = Page::Place(Box::new(arrange::Placement::new(&ctx, piece, false)));
+    let mut frame = |path: Option<&str>| {
+        app.session.active_mut().unwrap().path = path.map(str::to_owned);
+        let mut closed = false;
+        ctx.run_ui(egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(900., 600.))), ..Default::default() }, |ui| {
+            closed |= state.show_collage(&mut app, ui).unwrap();
+        })
+        .textures_delta
+        .clear();
+        closed
+    };
+    assert!(!frame(None));
+    assert!(!frame(Some("one/art.pcraft")));
+    assert!(frame(Some("two/art.pcraft")));
+    assert!(matches!(state.collage.page, Page::Menu));
+    assert!(!app.session.active().unwrap().history.can_undo());
+}
