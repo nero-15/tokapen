@@ -138,9 +138,9 @@ impl State {
             self.store.refresh()?;
         }
         // A late file-open completion in the adult editor may have changed the active tab.
-        if app.session.active().is_some_and(|st| Some(st.doc.id) != self.paper.map(|paper| paper.doc)) {
+        if self.adult_tab_active(app) {
             self.back_to_child(app, &ctx);
-            if app.session.active().is_some_and(|st| Some(st.doc.id) != self.paper.map(|paper| paper.doc)) {
+            if self.adult_tab_active(app) {
                 return Err("おとなを よんでね".into());
             }
         }
@@ -200,10 +200,9 @@ impl State {
                             self.error = None;
                             self.adult_menu = Default::default();
                             if self.studio.unsaved {
-                                if let Some(index) = app.session.documents().iter().position(|d| d.is_dirty() && Some(d.doc.id) != self.paper.map(|p| p.doc)) {
+                                if let Some(index) = self.pending_adult(app) {
                                     app.session.set_active(index);
                                     app.sync_views();
-                                    self.adult_menu.status = Some("未保存の編集を表示中です。別名で保存するか、閉じて編集を続けてください。");
                                 }
                                 self.studio.unsaved = false;
                             }
@@ -218,7 +217,14 @@ impl State {
                 }
             }
             Scene::Erase => {
-                if let Some(yes) = screen::erase(ui) {
+                let question = if self.color_layer(app) {
+                    "いろだけ けす？"
+                } else if app.session.active().is_some_and(|st| st.doc.layers.iter().any(|l| l.name == paper::COLOR)) {
+                    "せんだけ けす？"
+                } else {
+                    "ぜんぶ けす？"
+                };
+                if let Some(yes) = screen::erase(ui, question) {
                     self.scene = Scene::Drawing;
                     if yes {
                         self.clear_paper(app)?;

@@ -4,6 +4,18 @@ use crate::PhotocraftApp;
 use egui::{Context, Ui};
 
 impl State {
+    pub(super) fn go_gallery(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        // Keep the current tab even on failure so the adult gate and "back"
+        // stay reachable. Opening, replacing or copying still requires a save.
+        self.gallery_mode = gallery::Mode::Browse;
+        self.scene = Scene::Gallery;
+        self.fill = None;
+        self.keys.clear();
+        self.store.flush(app)?;
+        self.persist_colors(app);
+        self.store.refresh()
+    }
+
     pub(super) fn go_home(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
         self.store.flush(app)?;
         self.persist_colors(app);
@@ -49,10 +61,7 @@ impl State {
                     self.open_sheet(app, &entry.dir.clone())?;
                 }
             }
-            home::Action::Gallery => {
-                self.store.refresh()?;
-                self.scene = Scene::Gallery;
-            }
+            home::Action::Gallery => self.go_gallery(app)?,
             home::Action::Album => self.scene = Scene::Album,
         }
         Ok(())

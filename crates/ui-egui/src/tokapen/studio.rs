@@ -32,21 +32,49 @@ pub(super) struct Settings {
     pub steady: bool,
 }
 impl Settings {
-    fn path() -> Option<PathBuf> {
-        super::data_dir().map(|d| d.join("tokapenData").join("drawing.json"))
+    const ERROR: &'static str = "せっていを ほぞんできなかったよ";
+
+    // Check the application-owned root before creating any children. A linked
+    // profile, settings directory or final file is never a settings target.
+    fn checked_path(root: &std::path::Path, create: bool) -> std::io::Result<PathBuf> {
+        use std::io::ErrorKind;
+        if !root.is_absolute() {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        let dir = root.join("tokapenData");
+        for folder in [root, dir.as_path()] {
+            if create && folder.symlink_metadata().is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+                std::fs::create_dir_all(folder)?;
+            }
+            if !folder.symlink_metadata()?.is_dir() {
+                return Err(ErrorKind::InvalidInput.into());
+            }
+        }
+        let path = dir.join("drawing.json");
+        match path.symlink_metadata() {
+            Ok(m) if m.is_file() => Ok(path),
+            Err(e) if create && e.kind() == ErrorKind::NotFound => Ok(path),
+            Err(e) => Err(e),
+            _ => Err(ErrorKind::InvalidInput.into()),
+        }
+    }
+    fn load_at(root: &std::path::Path) -> Self {
+        Self::checked_path(root, false)
+            .ok()
+            .and_then(|p| photocraft_format::read_file_limited(&p, 1024).ok())
+            .and_then(|s| serde_json::from_slice(&s).ok())
+            .unwrap_or_default()
     }
     fn load() -> Self {
-        Self::path().and_then(|p| photocraft_format::read_file_limited(&p, 1024).ok()).and_then(|s| serde_json::from_slice(&s).ok()).unwrap_or_default()
+        super::data_dir().as_deref().map(Self::load_at).unwrap_or_default()
+    }
+    fn save_at(&self, root: &std::path::Path) -> Result<(), String> {
+        let path = Self::checked_path(root, true).map_err(|_| Self::ERROR)?;
+        let bytes = serde_json::to_vec(self).map_err(|_| Self::ERROR)?;
+        photocraft_format::atomic_write_no_follow(&path, &bytes).map_err(|_| Self::ERROR.into())
     }
     pub(super) fn save(&self) -> Result<(), String> {
-        let error = "せっていを ほぞんできなかったよ";
-        let p = Self::path().ok_or(error)?;
-        let dir = p.parent().ok_or(error)?;
-        std::fs::create_dir_all(dir).map_err(|_| error)?;
-        if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
-            return Err(error.into());
-        }
-        photocraft_format::atomic_write_no_follow(&p, &serde_json::to_vec(self).map_err(|_| error)?).map_err(|_| error.into())
+        self.save_at(&super::data_dir().ok_or(Self::ERROR)?)
     }
 }
 #[derive(Default)]
@@ -161,6 +189,23 @@ impl State {
         self.studio.page = Page::Copy;
         Ok(())
     }
+    pub(super) fn confirm_copy(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        if self.studio.page != Page::Copy {
+            return Ok(());
+        }
+        // A late adult file-open must never make a private tab the target of the child autosave.
+        if self.adult_tab_active(app) {
+            return Err("もういちど えらんでね".into());
+        }
+        let path = self.studio.copy.as_ref().ok_or("もういちど えらんでね")?;
+        self.store.duplicate(app, path)?;
+        // Keep the preview available for retry on failure. Consume it as soon as the copy is saved.
+        self.studio.reset();
+        self.error = None;
+        self.replay = Default::default();
+        self.fill = None;
+        self.resume(app)
+    }
     pub(super) fn show_studio(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
         let area = ui.max_rect();
         let button = |i: usize, total: usize, name: &str, on: bool| {
@@ -198,12 +243,7 @@ impl State {
                     }
                 }
                 if button(0, 1, "コピーして かく", true) {
-                    let path = self.studio.copy.as_ref().ok_or("もういちど えらんでね")?;
-                    self.store.duplicate(app, path)?;
-                    self.replay = Default::default();
-                    self.fill = None;
-                    self.studio.reset();
-                    self.resume(app)?;
+                    self.confirm_copy(app)?;
                 }
             }
             Page::Zoom => {
@@ -379,5 +419,66 @@ impl State {
         let half = (pane.size() / zoom * 0.5).min(vec2(w, h) * 0.5);
         let c = (vec2(w, h) * anchor).clamp(half, vec2(w, h) - half);
         (Rect::from_min_size(pane.center() - c * zoom, vec2(w, h) * zoom), [c.x, c.y], zoom)
+    }
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn refuse_linked_profiles_directories_and_files_on_both_read_and_write() {
+        use std::{fs, os::unix::fs::symlink};
+        for component in ["profile", "tokapenData", "drawing.json"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().join("profile");
+            let external = tmp.path().join("external");
+            let nested = external.join("tokapenData");
+            fs::create_dir_all(&nested).unwrap();
+            let file = nested.join("drawing.json");
+            fs::write(&file, br#"{"left":true}"#).unwrap();
+            match component {
+                "profile" => symlink(&external, &root).unwrap(),
+                "tokapenData" => {
+                    fs::create_dir(&root).unwrap();
+                    symlink(&nested, root.join(component)).unwrap();
+                }
+                _ => {
+                    fs::create_dir_all(root.join("tokapenData")).unwrap();
+                    symlink(&file, root.join("tokapenData").join(component)).unwrap();
+                }
+            }
+            assert!(!Settings::load_at(&root).left, "followed {component} during load");
+            assert!(Settings::default().save_at(&root).is_err(), "followed {component} during save");
+            assert_eq!(fs::read(&file).unwrap(), br#"{"left":true}"#);
+        }
+    }
+
+    #[test]
+    fn settings_survive_restart_and_can_be_reset_without_touching_brush_widths() {
+        use crate::tokapen::model::Pen;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("profile");
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+        app.enable_tokapen();
+        let mut state = app.tokapen.take().unwrap();
+        state.kit.select(Pen::Ink);
+        for (left, pressure, steady) in [(true, true, false), (true, false, true), (true, true, true), (false, false, false)] {
+            Settings { left, pressure, steady, still: left }.save_at(&root).unwrap();
+            state.studio.settings = Settings::load_at(&root);
+            state.prepare_studio(&app);
+            assert_eq!((state.studio.settings.left, state.studio.settings.still, state.kit.pressure, state.kit.steady), (left, left, pressure, steady));
+            for (width, size) in [10., 25., 56.].into_iter().enumerate() {
+                state.kit.set_width(width);
+                let brush = state.kit.adjusted(Pen::Ink);
+                assert_eq!(brush.size, size);
+                assert_eq!(brush.shape_dynamics.enabled, pressure);
+                assert_eq!(brush.smoothing.amount > 0., steady);
+            }
+        }
+        std::fs::write(root.join("tokapenData/drawing.json"), b"broken").unwrap();
+        let prefs = Settings::load_at(&root);
+        assert!(!prefs.left && !prefs.still && !prefs.steady && !prefs.pressure);
     }
 }

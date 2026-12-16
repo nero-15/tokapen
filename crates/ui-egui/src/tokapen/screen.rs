@@ -189,7 +189,8 @@ impl State {
         }
         let layout = Layout::new(bounds).handed(self.studio.settings.left);
         if self.kit.magic_open {
-            if let Some(accept) = magic::show(ui, &mut self.kit, app.stylus.pressure()) {
+            let pressure = magic::record_pressure(app, ui, self.kit.pressure);
+            if let Some(accept) = magic::show(ui, &mut self.kit, pressure) {
                 self.kit.magic_open = false;
                 self.finish_magic(app, accept)?;
                 ui.ctx().request_repaint();
@@ -236,12 +237,7 @@ impl State {
                 self.replay.start(ctx)?;
                 self.error = None;
             }
-            Action::Gallery => {
-                self.store.flush(app)?;
-                self.persist_colors(app);
-                self.store.refresh()?;
-                self.scene = Scene::Gallery;
-            }
+            Action::Gallery => self.go_gallery(app)?,
             Action::Undo => self.step_history(app, false)?,
             Action::Redo => self.step_history(app, true)?,
             Action::Print => {
@@ -318,6 +314,7 @@ impl State {
             super::studio::sheets::grid(&surface, rect, (zoom * 96.).max(6.));
         }
         if self.kit.custom_stroke() {
+            magic::record_pressure(app, ui, self.kit.pressure);
             if self.error.is_none()
                 && let Err(error) = self.magic_canvas(app, &surface, rect)
             {
@@ -349,13 +346,15 @@ fn child_symmetry(pen: Pen, size: photocraft_doc::Size) -> Option<photocraft_eng
     Some(PaintingSymmetry::Preset(guide, None))
 }
 
-pub(super) fn erase(ui: &Ui) -> Option<bool> {
+pub(super) fn erase(ui: &Ui, question: &str) -> Option<bool> {
     let c = ui.max_rect().center();
     let s = (ui.max_rect().width() / 560.).min(ui.max_rect().height() / 220.).min(1.);
-    ui.painter().text(c - vec2(0., 72.) * s, Align2::CENTER_CENTER, "ぜんぶ けす？", FontId::proportional(36. * s), INK);
+    ui.painter().text(c - vec2(0., 72.) * s, Align2::CENTER_CENTER, question, FontId::proportional(36. * s), INK);
     for (i, label) in ["やめる", "けす"].into_iter().enumerate() {
         let rect = Rect::from_center_size(c + vec2(-120. + 240. * i as f32, 44.) * s, vec2(200., 86.) * s);
-        if named_button(ui, rect, label, WHITE, i == 0, ["erase.cancel", "erase.accept"][i]).clicked() {
+        let choice = named_button(ui, rect, label, WHITE, i == 0, ["erase.cancel", "erase.accept"][i]);
+        ui.ctx().accesskit_node_builder(choice.id, |node| node.set_description(question));
+        if choice.clicked() {
             return Some(i == 1);
         }
     }

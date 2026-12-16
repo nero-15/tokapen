@@ -123,3 +123,5 @@ fn printed_stocks_retain_the_same_pixels_in_saved_sheets_and_exports() {
         }
     }
 }
+
+mod zoom_and_layers;

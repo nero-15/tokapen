@@ -8,7 +8,10 @@ type Source = (DocId, LayerId, u64);
 pub(super) struct Preview {
     source: Source,
     region: Region,
-    texture: TextureHandle,
+    tiles: Vec<(TextureHandle, Rect)>,
+    paper: Rect,
+    clip: Rect,
+    rgb: [u8; 3],
 }
 
 fn source(app: &PhotocraftApp) -> Option<Source> {
@@ -51,6 +54,20 @@ fn region(mut pixels: Vec<[u8; 4]>, area: photocraft_doc::Rect, seed: (i32, i32)
     wand_region(&pixels, area, seed, 0., true, false)
 }
 
+// Map the last visible paper edge to its last pixel, even when rounding at
+// a non-integral screen scale yields exactly 1.0.
+fn seed_at(rect: Rect, p: egui::Pos2, w: u32, h: u32) -> (i32, i32) {
+    let uv = (p - rect.min) / rect.size();
+    (((uv.x * w as f32) as u32).min(w - 1) as i32, ((uv.y * h as f32) as u32).min(h - 1) as i32)
+}
+
+#[cfg(test)]
+impl Preview {
+    pub(super) fn covers(&self, x: i32, y: i32, at: egui::Pos2) -> bool {
+        self.region.at(x, y) > 0. && self.tiles.iter().any(|(_, target)| target.contains(at))
+    }
+}
+
 pub(super) fn update(slot: &mut Option<Preview>, app: &mut PhotocraftApp, ui: &Ui, rect: Rect, rgb: [u8; 3]) -> Result<(), String> {
     let (pressed, down, released, pos, focused) =
         ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.interact_pos(), i.focused));
@@ -67,24 +84,44 @@ pub(super) fn update(slot: &mut Option<Preview>, app: &mut PhotocraftApp, ui: &U
         if u64::from(w) * u64::from(h) > 16_000_000 || w == 0 || h == 0 {
             return Err(FAILED.into());
         }
-        let uv = (origin - rect.min) / rect.size();
-        let seed = ((uv.x * w as f32) as i32, (uv.y * h as f32) as i32);
+        let seed = seed_at(rect, origin, w, h);
         let (area, pixels) = photocraft_engine::selection_cmds::sample_rgba8(&app.session, true).map_err(|_| FAILED)?;
         let Some(region) = region(pixels, area, seed) else { return Ok(()) };
-        let step = w.max(h).div_ceil(768);
-        let dims = [w.div_ceil(step) as usize, h.div_ceil(step) as usize];
-        let mut data = Vec::with_capacity(dims[0] * dims[1] * 4);
-        for y in (0..h).step_by(step as usize) {
-            for x in (0..w).step_by(step as usize) {
-                data.extend_from_slice(&rgb);
-                data.push((region.at(x as i32, y as i32) * 165.) as u8);
+        // A downsampled whole-sheet thumbnail can omit a narrow region and
+        // shift the boundary by several pixels. Tile only the visible region
+        // and retain a one-to-one correspondence with the commit mask.
+        let clip = ui.clip_rect();
+        let visible = clip.intersect(rect);
+        let (x0, y0) = seed_at(rect, visible.min, w, h);
+        let (x1, y1) = seed_at(rect, visible.max, w, h);
+        let area = region.bbox.intersect(&photocraft_doc::Rect::new(x0, y0, x1 + 1, y1 + 1));
+        let project = |x, y| rect.min + egui::vec2(x as f32 / w as f32, y as f32 / h as f32) * rect.size();
+        let mut tiles = Vec::new();
+        let step = ui.input(|i| i.max_texture_side).clamp(1, 1024);
+        for y in (area.y0..area.y1).step_by(step) {
+            for x in (area.x0..area.x1).step_by(step) {
+                let end_x = (x + step as i32).min(area.x1);
+                let end_y = (y + step as i32).min(area.y1);
+                let dims = [(end_x - x) as usize, (end_y - y) as usize];
+                let mut data = Vec::with_capacity(dims[0] * dims[1] * 4);
+                for v in y..end_y {
+                    for u in x..end_x {
+                        data.extend_from_slice(&rgb);
+                        data.push((region.at(u, v) * 165.) as u8);
+                    }
+                }
+                let image = egui::ColorImage::from_rgba_unmultiplied(dims, &data);
+                let texture = ui.ctx().load_texture("fill", image, egui::TextureOptions::NEAREST);
+                tiles.push((texture, Rect::from_min_max(project(x, y), project(end_x, end_y))));
             }
         }
-        let texture = ui.ctx().load_texture("fill", egui::ColorImage::from_rgba_unmultiplied(dims, &data), Default::default());
-        *slot = Some(Preview { source, region, texture });
+        *slot = Some(Preview { source, region, tiles, paper: rect, clip, rgb });
+    }
+    if slot.as_ref().is_some_and(|p| p.paper != rect || p.clip != ui.clip_rect() || p.rgb != rgb || Some(p.source) != source(app)) {
+        *slot = None;
     }
     if released {
-        if let Some(p) = slot.take().filter(|p| Some(p.source) == source(app)) {
+        if let Some(p) = slot.take() {
             let color = app.session.tools.foreground;
             app.session
                 .edit("Paint Bucket", |doc, layer| {
@@ -96,7 +133,9 @@ pub(super) fn update(slot: &mut Option<Preview>, app: &mut PhotocraftApp, ui: &U
                 .map_err(|_| FAILED)?;
         }
     } else if let Some(p) = slot {
-        ui.painter().image(p.texture.id(), rect, Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)), egui::Color32::WHITE);
+        for (texture, dst) in &p.tiles {
+            ui.painter().image(texture.id(), *dst, Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)), egui::Color32::WHITE);
+        }
     }
     Ok(())
 }
@@ -104,6 +143,11 @@ pub(super) fn update(slot: &mut Option<Preview>, app: &mut PhotocraftApp, ui: &U
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn inclusive_bottom_right_hits_last_pixel() {
+        let rect = Rect::from_min_size(egui::pos2(-1200.5, -30.2), egui::vec2(2100., 894.));
+        assert_eq!(seed_at(rect, rect.max, 3508, 2480), (3507, 2479));
+    }
     #[test]
     fn closes_small_breaks_on_both_axes_only() {
         for vertical in [true, false] {

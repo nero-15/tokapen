@@ -91,6 +91,10 @@ impl Store {
     }
 
     pub fn flush(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        self.flush_with(app, files::publish)
+    }
+
+    fn flush_with(&mut self, app: &mut PhotocraftApp, publish: impl FnOnce(&Path, &[u8]) -> std::io::Result<()>) -> Result<(), String> {
         if !self.root.is_absolute() {
             return Err(SAVE_ERROR.into());
         }
@@ -125,7 +129,7 @@ impl Store {
             active.doc.clone()
         };
         let exported = photocraft_io::export(&doc, MAIN, &options).map_err(|_| SAVE_ERROR)?;
-        files::publish(&dir, &exported.bytes).map_err(|_| SAVE_ERROR)?;
+        publish(&dir, &exported.bytes).map_err(|_| SAVE_ERROR)?;
         self.live_saved = live;
         if !live {
             app.session.saved_to(name.to_owned());
@@ -226,17 +230,20 @@ impl Store {
             return Err(WRITE.into());
         }
         if publish(&dest, &bytes).is_err() {
-            // A new entry is published main-file last. Only clean up known
-            // staging files in this freshly allocated directory.
-            if files::inside(&self.root, &dest) && dest.join(MAIN).symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
-                for name in ["thumb.png", "meta.json"] {
-                    let _ = std::fs::remove_file(dest.join(name));
-                }
-                let _ = std::fs::remove_dir(&dest);
-            }
+            self.cleanup_unpublished(&dest);
             return Err(WRITE.into());
         }
         self.refresh().map_err(|_| "救出しました。一覧を開き直してください。".into())
+    }
+
+    // Called only for a newly allocated destination. Never remove published or unknown files.
+    fn cleanup_unpublished(&self, dest: &Path) {
+        if files::inside(&self.root, dest) && dest.join(MAIN).symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            for name in ["thumb.png", "meta.json"] {
+                let _ = std::fs::remove_file(dest.join(name));
+            }
+            let _ = std::fs::remove_dir(dest);
+        }
     }
 
     // Export and duplication read a saved snapshot without opening the source tab,
@@ -251,6 +258,10 @@ impl Store {
     }
 
     pub(super) fn duplicate(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<(), String> {
+        self.duplicate_with(app, dir, files::publish)
+    }
+
+    fn duplicate_with(&mut self, app: &mut PhotocraftApp, dir: &Path, publish: impl FnOnce(&Path, &[u8]) -> std::io::Result<()>) -> Result<(), String> {
         self.flush(app)?;
         let mut doc = self.snapshot(dir)?;
         let source = doc.id;
@@ -263,7 +274,10 @@ impl Store {
         if let Some(st) = app.session.active_mut() {
             st.saved_revision = u64::MAX;
         }
-        if let Err(error) = self.flush(app) {
+        if let Err(error) = self.flush_with(app, publish) {
+            if let Some(dest) = self.pending.as_deref() {
+                self.cleanup_unpublished(dest);
+            }
             app.session.close_and_release(index);
             if let Some(i) = previous {
                 app.session.set_active(i);

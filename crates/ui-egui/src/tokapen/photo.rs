@@ -242,7 +242,7 @@ impl State {
         // A saved gallery original can be reopened even when it was the source.
         // Keep external files, dirty tabs and any untitled source.
         if let Some(index) = app.session.documents().iter().position(|tab| {
-            Some(tab.doc.id) == paper.map(|p| p.doc)
+            paper.is_some_and(|p| p.matches(tab.source()))
                 && !tab.is_dirty()
                 && tab.path.as_deref().map_or(Some(tab.doc.id) != source, |path| self.store.contains_art(path))
         }) {

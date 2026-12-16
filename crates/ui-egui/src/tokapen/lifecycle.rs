@@ -33,6 +33,8 @@ impl State {
         if self.book.busy() || self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
             return CloseDecision::Hold;
         }
+        // Keep the handoff available even if saving the child's work fails first.
+        self.studio.unsaved = self.pending_adult(app).is_some();
         // An asynchronous adult open may have changed tabs before the next render.
         if let Some(index) = self.paper_index(app) {
             app.session.set_active(index);
@@ -43,16 +45,23 @@ impl State {
             self.persist_colors(app);
         }
         if app.session.documents().iter().any(|d| d.is_dirty()) {
-            self.studio.unsaved = true;
             self.error = Some("さくひん → おとな で ほぞんしてね".into());
             return CloseDecision::Hold;
         }
         CloseDecision::Close
     }
 
+    pub(super) fn pending_adult(&self, app: &PhotocraftApp) -> Option<usize> {
+        app.session.documents().iter().position(|d| d.is_dirty() && self.paper.is_none_or(|p| !p.matches(d.source())))
+    }
+
+    pub(super) fn adult_tab_active(&self, app: &PhotocraftApp) -> bool {
+        app.session.active().is_some() && !self.has_active_paper(app)
+    }
+
     fn paper_index(&self, app: &PhotocraftApp) -> Option<usize> {
-        let id = self.paper?.doc;
-        app.session.documents().iter().position(|st| st.doc.id == id)
+        let paper = self.paper?;
+        app.session.documents().iter().position(|st| paper.matches(st.source()))
     }
 
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {

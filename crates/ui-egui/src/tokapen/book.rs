@@ -118,7 +118,7 @@ impl State {
         };
         let paths = Paths { art: base.join("art"), root: base.join("tokapenData/book"), out: base.join("exports") };
         if !self.book.loaded {
-            if app.session.active().is_some_and(|d| Some(d.doc.id) == self.paper.map(|p| p.doc)) {
+            if self.has_active_paper(app) {
                 self.store.flush(app)?;
             }
             self.store.refresh()?;
@@ -137,7 +137,7 @@ impl State {
         let current = app
             .session
             .active()
-            .filter(|d| Some(d.doc.id) == self.paper.map(|p| p.doc))
+            .filter(|_| self.has_active_paper(app))
             .and_then(|d| d.path.as_deref())
             .filter(|name| self.store.contains_art(name))
             .and_then(|name| std::path::Path::new(name).parent()?.file_name()?.to_str());

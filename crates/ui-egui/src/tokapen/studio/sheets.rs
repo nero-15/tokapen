@@ -1,27 +1,28 @@
 use super::*;
+use crate::tokapen::paper::{COLOR as PAINT, child_layers, writable};
 use photocraft_doc::{Layer, Rect as Area};
-const LINE: &str = "おえかき";
-const PAINT: &str = "とかぺん・いろ";
 const CHECK: &str = "おとなに かみを みてもらってね";
 impl State {
-    pub(super) fn color_layer(&self, app: &PhotocraftApp) -> bool {
+    pub(in crate::tokapen) fn color_layer(&self, app: &PhotocraftApp) -> bool {
         app.session.active().is_some_and(|st| st.active_layer.and_then(|id| st.doc.layer(id)).is_some_and(|l| l.name == PAINT))
     }
     pub(super) fn switch_layer(&mut self, app: &mut PhotocraftApp, color: bool) -> Result<(), String> {
         let st = app.session.active().ok_or(CHECK)?;
         let doc = &st.doc;
-        let mut lines = doc.layers.iter().enumerate().filter(|(_, l)| l.name == LINE);
-        let (index, line) = lines.next().ok_or(CHECK)?;
-        let mut paints = doc.layers.iter().enumerate().filter(|(_, l)| l.name == PAINT);
-        let paint = paints.next();
-        if index == 0 || lines.next().is_some() || paints.next().is_some() || paint.is_some_and(|(i, _)| i >= index || i == 0) {
+        if !self.has_active_paper(app) {
             return Err(CHECK.into());
         }
-        let line = line.id;
+        let (line, paint) = child_layers(doc)?;
+        let line = line.ok_or(CHECK)?;
+        if doc.layers.first().is_none_or(|l| l.id == line) {
+            return Err(CHECK.into());
+        }
+        writable(doc, line)?;
         let target = if !color {
             line
-        } else if let Some((_, p)) = paint {
-            p.id
+        } else if let Some(id) = paint {
+            writable(doc, id)?;
+            id
         } else {
             app.session
                 .edit("いろ", |doc, active| {
