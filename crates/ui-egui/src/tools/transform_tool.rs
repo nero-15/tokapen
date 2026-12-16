@@ -77,6 +77,12 @@ pub(crate) struct Preparing {
     warp: bool,
 }
 
+// tokapen: the provisional layer stays in the document until the job event is processed.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn preparing_job_for(app: &PhotocraftApp, document: DocId) -> Option<JobId> {
+    app.transform_preparing.as_ref().filter(|p| p.layer.0 == document).map(|p| p.job)
+}
+
 /// The canvas key of an open box's preview document (`display_doc`).
 pub(crate) fn preview_key(session: u64) -> u64 {
     (1 << 40) + session

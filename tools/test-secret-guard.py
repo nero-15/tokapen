@@ -72,6 +72,21 @@ class SecretGuardTests(unittest.TestCase):
                        dict(RuleID="private-key"), dict(File="other.txt")]:
             self.assertFalse(reviewed({**finding, **fields}, history=True))
 
+    def test_updated_signing_references(self):
+        reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
+        policy = "a06c8aa5a18f6b52259f2520ae0a5b95f7926c2f.txt"
+        for line in range(174, 282):
+            finding = dict(File=policy, RuleID="generic-api-key", StartLine=line, EndLine=line)
+            self.assertFalse(reviewed(finding))
+            self.assertEqual(reviewed(finding, history=True), line in range(175, 280, 8))
+            self.assertFalse(reviewed(dict(finding, EndLine=line+1), history=True))
+        current = dict(File="b40594243c99f967b43b25f37040e1f09c25aba7.txt",
+                       RuleID="generic-api-key", StartLine=117, EndLine=118)
+        for history in (False, True):
+            self.assertTrue(reviewed(current, history=history))
+            for change in (dict(File="other.txt"), dict(RuleID="private-key"), dict(StartLine=118), dict(EndLine=119)):
+                self.assertFalse(reviewed(dict(current, **change), history=history))
+
     def test_previously_published_merge_parents_only_in_history(self):
         reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
         cases = [
@@ -80,6 +95,7 @@ class SecretGuardTests(unittest.TestCase):
             ("481ff3d1c0125a073211b51b18d5e5cd6309ec7a", 684, 684),
             ("8f2136af45d88c0d5207c33f93d4ba2e562236ab", 716, 716),
             ("76e0a4de690d5f7e74723010fde5391beece758f", 117, 118),
+            ("2088900c8ab2a556d996ece5d3e30f49fdda235d", 117, 118),
             ("9e05fbdfed65122d6f26b6a5f3b3f84284518124", 80, 80),
         ]
         for blob, start, end in cases:

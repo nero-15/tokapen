@@ -152,6 +152,111 @@ fn first_event_after_idle_deadline_returns_to_child() {
 }
 
 #[test]
+fn returning_to_the_child_does_not_publish_a_provisional_placement() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    app.run("file.new", json!({"width":32,"height":32})).unwrap();
+    let other = app.session.active().unwrap().doc.id;
+    app.run("file.new", json!({"width":64,"height":48,"background":"white"})).unwrap();
+    app.run("layer.new.layer", json!({"name":"おえかき"})).unwrap();
+    state.resume(&mut app).unwrap();
+    app.run("paint.stroke", json!({"points":[[8,8,1],[24,24,1]],"size":6,"color":"#ff0000"})).unwrap();
+    let original = app.session.active().unwrap().doc.clone();
+    app.child_canvas = false;
+    state.scene = Scene::Adult { last_input: 1. };
+    let ctx = app.ctx().clone();
+    let bytes = photocraft_io::export(&app.session.documents()[0].doc, "p.png", &Default::default()).unwrap().bytes;
+    for id in [original.id, original.id, other] {
+        app.drop_places.push_back((id, crate::file_open::DropPlace::Bytes("p.png".into(), bytes.clone())));
+    }
+    app.place_next_dropped(&ctx);
+    assert!(app.ui.transform.is_some());
+    assert_eq!(state.close_requested(&mut app), craft::ui::shell::embed::CloseDecision::Hold);
+    state.back_to_child(&mut app, &ctx);
+    assert!(!app.child_canvas && app.ui.transform.is_some());
+    state.store.refresh().unwrap();
+    assert!(!state.store.has_art());
+    app.tokapen = Some(state);
+    ctx.run_ui(egui::RawInput { time: Some(301.), ..Default::default() }, |_| {
+        logic(&mut app, &ctx);
+    })
+    .textures_delta
+    .clear();
+    let state = app.tokapen.as_ref().unwrap();
+    assert!(app.child_canvas && matches!(state.scene, Scene::Gallery));
+    assert_eq!(state.store.entries.len(), 1);
+    let saved = state.store.snapshot(&state.store.entries[0].dir).unwrap();
+    let pixels = |doc: &photocraft_doc::Document| photocraft_io::pcraft_full_composite(doc).unwrap().pixels;
+    assert_eq!(pixels(&saved), pixels(&original));
+    assert!(app.ui.transform.is_none());
+    assert_eq!(app.drop_places.len(), 1);
+    assert_eq!(app.drop_places[0].0, other);
+    assert_eq!(app.session.active().unwrap().doc.layers.len(), original.layers.len());
+}
+
+#[test]
+fn returning_to_the_child_waits_for_the_cancelled_place_event() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    app.run("file.new", json!({"width":32,"height":32,"background":"white"})).unwrap();
+    app.run("layer.new.layer", json!({"name":"おえかき"})).unwrap();
+    state.resume(&mut app).unwrap();
+    app.child_canvas = false;
+    app.background_jobs = true;
+    state.scene = Scene::Adult { last_input: 1. };
+    let doc = app.session.active().unwrap().doc.clone();
+    let bytes = photocraft_io::export(&doc, "p.png", &Default::default()).unwrap().bytes;
+    app.drop_places.push_back((doc.id, crate::file_open::DropPlace::Bytes("p.png".into(), bytes)));
+    let ctx = app.ctx().clone();
+    app.place_next_dropped(&ctx);
+    assert!(app.jobs.place.is_some());
+    app.tokapen = Some(state);
+    for time in [301., 302.] {
+        ctx.run_ui(egui::RawInput { time: Some(time), ..Default::default() }, |_| {
+            logic(&mut app, &ctx);
+            assert!(app.child_canvas);
+            crate::jobs_ui::tick(&mut app, &ctx);
+        })
+        .textures_delta
+        .clear();
+    }
+    let state = app.tokapen.as_ref().unwrap();
+    assert!(app.jobs.place.is_none() && app.ui.transform.is_none());
+    assert!(matches!(state.scene, Scene::Gallery));
+    assert_eq!(app.session.active().unwrap().doc.layers.len(), doc.layers.len());
+}
+
+#[test]
+fn returning_to_the_child_keeps_an_unsaved_adult_transform_recoverable() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    app.run("file.new", json!({"width":64,"height":48,"background":"white"})).unwrap();
+    app.run("layer.new.layer", json!({"name":"おえかき"})).unwrap();
+    state.resume(&mut app).unwrap();
+    state.store.flush(&mut app).unwrap();
+    app.child_canvas = false;
+    state.scene = Scene::Adult { last_input: 1. };
+    app.run("file.new", json!({"width":64,"height":48})).unwrap();
+    app.run("layer.new.layer", json!({})).unwrap();
+    app.run("paint.stroke", json!({"points":[[8,8,1],[24,24,1]],"size":6})).unwrap();
+    let adult = app.session.active_mut().unwrap();
+    adult.saved_revision = adult.revision;
+    let ctx = app.ctx().clone();
+    crate::transform_tool::begin(&mut app, &ctx).unwrap();
+    assert_eq!(state.pending_adult(&app), None, "an untouched box has no edits");
+    app.run("edit.transform.flipHorizontal", json!({})).unwrap();
+    assert!(!app.session.active().unwrap().is_dirty());
+    state.back_to_child(&mut app, &ctx);
+    assert!(app.child_canvas && state.has_active_paper(&app));
+    assert_eq!(state.close_requested(&mut app), craft::ui::shell::embed::CloseDecision::Hold);
+    assert!(state.studio.unsaved);
+    assert_eq!(state.pending_adult(&app), Some(1));
+    app.session.set_active(1);
+    crate::transform_tool::cancel(&mut app);
+    assert_eq!(state.pending_adult(&app), None);
+}
+
+#[test]
 fn close_cannot_publish_a_late_adult_tab_as_child_art() {
     let (mut app, _dir) = start();
     let mut state = app.tokapen.take().unwrap();

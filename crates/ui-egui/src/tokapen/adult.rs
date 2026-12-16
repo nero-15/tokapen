@@ -138,7 +138,7 @@ impl MenuState {
                 };
                 ui.add(egui::Label::new(RichText::new(message).size(13.).color(INK)).sense(egui::Sense::focusable_noninteractive()));
             });
-            for (index, _) in app.session.documents().iter().enumerate().filter(|(_, st)| st.is_dirty() && child.is_none_or(|p| !p.matches(st.source()))) {
+            for index in super::lifecycle::pending_tabs(app, child) {
                 ui.push_id(("pending", index), |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(format!("未保存のタブ {}", index + 1)).strong());
@@ -346,9 +346,7 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
                 });
             }
             Some(Action::Switch(index)) => {
-                if waiting(app, busy).is_none()
-                    && app.session.documents().get(index).is_some_and(|d| d.is_dirty() && state.paper.is_none_or(|p| !p.matches(d.source())))
-                {
+                if waiting(app, busy).is_none() && super::lifecycle::pending_tabs(app, state.paper).any(|tab| tab == index) {
                     app.session.set_active(index);
                     app.sync_views();
                     ctx.request_repaint();

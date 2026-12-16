@@ -7,6 +7,15 @@ use std::time::Duration;
 
 const ADULT_IDLE_SECONDS: f64 = 300.;
 
+// Like the desktop save prompt, include a changed transform that has not landed in history yet.
+pub(super) fn pending_tabs(app: &PhotocraftApp, child: Option<super::paper::Paper>) -> impl Iterator<Item = usize> + '_ {
+    let transform = crate::transform_tool::unsaved_transform(app);
+    app.session.documents().iter().enumerate().filter_map(move |(index, tab)| {
+        let edited = tab.is_dirty() || Some(tab.doc.id) == transform;
+        (edited && child.is_none_or(|paper| !paper.matches(tab.source()))).then_some(index)
+    })
+}
+
 impl State {
     pub(super) fn adult_expired(&self, now: f64) -> bool {
         matches!(self.scene, Scene::Adult { last_input } if now - last_input >= ADULT_IDLE_SECONDS)
@@ -14,7 +23,8 @@ impl State {
 
     fn check_timeout(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
         let now = ctx.input(|i| i.time);
-        if self.adult_expired(now) {
+        if self.adult_expired(now) || matches!(self.scene, Scene::Returning) {
+            self.scene = Scene::Returning;
             self.back_to_child(app, ctx);
             return;
         }
@@ -30,6 +40,9 @@ impl State {
     }
 
     pub(super) fn close_requested(&mut self, app: &mut PhotocraftApp) -> CloseDecision {
+        if self.pending_placement(app).is_some() {
+            return CloseDecision::Hold;
+        }
         if self.book.busy() || self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
             return CloseDecision::Hold;
         }
@@ -44,7 +57,7 @@ impl State {
             }
             self.persist_colors(app);
         }
-        if app.session.documents().iter().any(|d| d.is_dirty()) {
+        if self.studio.unsaved || app.session.documents().iter().any(|d| d.is_dirty()) {
             self.error = Some("さくひん → おとな で ほぞんしてね".into());
             return CloseDecision::Hold;
         }
@@ -52,7 +65,7 @@ impl State {
     }
 
     pub(super) fn pending_adult(&self, app: &PhotocraftApp) -> Option<usize> {
-        app.session.documents().iter().position(|d| d.is_dirty() && self.paper.is_none_or(|p| !p.matches(d.source())))
+        pending_tabs(app, self.paper).next()
     }
 
     pub(super) fn adult_tab_active(&self, app: &PhotocraftApp) -> bool {
@@ -64,8 +77,34 @@ impl State {
         app.session.documents().iter().position(|st| paper.matches(st.source()))
     }
 
+    fn pending_placement(&self, app: &PhotocraftApp) -> Option<(photocraft_doc::DocId, &'static str)> {
+        let id = app.session.documents()[self.paper_index(app)?].doc.id;
+        super::photo::placement_reason(app, id).map(|reason| (id, reason))
+    }
+
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
         self.photo_job = None;
+        if let Some((id, reason)) = self.pending_placement(app) {
+            if matches!(self.scene, Scene::Adult { .. }) {
+                self.adult_menu.status = Some(reason);
+                return;
+            }
+            // Idle lock hides the editor immediately. Cancel only provisional work on
+            // this paper. Let explicit commits and cancellation events finish before saving.
+            app.child_canvas = true;
+            self.scene = Scene::Returning;
+            app.drop_places.retain(|(doc, _)| *doc != id);
+            if let Some(job) = app.jobs.place.as_ref().filter(|p| p.doc == id).map(|p| p.job).or_else(|| crate::transform_tool::preparing_job_for(app, id)) {
+                crate::jobs_ui::cancel(app, job);
+            }
+            if app.transform_preview.as_ref().is_some_and(|preview| preview.doc.id == id) && crate::transform_tool::committing(app).is_none() {
+                crate::transform_tool::cancel(app);
+            }
+            if self.pending_placement(app).is_some() {
+                ctx.request_repaint();
+                return;
+            }
+        }
 
         self.studio.page = Default::default();
         self.collage = Default::default();

@@ -57,6 +57,7 @@ enum Scene {
     Gallery,
     Erase,
     Gate(Gate),
+    Returning,
     Adult { last_input: f64 },
 }
 
@@ -133,6 +134,10 @@ pub(super) fn render(app: &mut PhotocraftApp, ui: &mut Ui) -> bool {
 impl State {
     fn ui(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
         let ctx = ui.ctx().clone();
+        if matches!(self.scene, Scene::Returning) {
+            ui.centered_and_justified(|ui| ui.spinner());
+            return Ok(());
+        }
         if matches!(self.scene, Scene::Start) {
             self.scene = Scene::Home;
             self.store.refresh()?;
@@ -232,7 +237,7 @@ impl State {
                     ctx.request_repaint();
                 }
             }
-            Scene::Adult { .. } | Scene::Start => {}
+            Scene::Adult { .. } | Scene::Returning | Scene::Start => {}
         }
         Ok(())
     }

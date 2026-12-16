@@ -70,6 +70,21 @@ pub(super) fn disabled_reason(app: &PhotocraftApp) -> Option<&'static str> {
     } else if app.live_stroke.is_some() {
         Some("ペンを離してから選んでください。")
     } else {
+        placement_reason(app, app.session.active()?.doc.id)
+    }
+}
+
+// The current layer exists even before the first drag. A drop can also have later pages.
+pub(super) fn placement_reason(app: &PhotocraftApp, id: photocraft_doc::DocId) -> Option<&'static str> {
+    if app.ui.transform.is_some() && app.transform_preview.as_ref().is_some_and(|preview| preview.doc.id == id) {
+        Some("変形を確定するか、取り消してください。")
+    } else if app.drop_places.iter().any(|(doc, _)| *doc == id)
+        || app.jobs.place.as_ref().is_some_and(|place| place.doc == id)
+        || crate::transform_tool::preparing_job_for(app, id).is_some()
+        || app.session.job_on(id).is_some_and(|job| job.command == "edit.freeTransform")
+    {
+        Some("画像を配置・変形中です。完了までお待ちください。")
+    } else {
         None
     }
 }

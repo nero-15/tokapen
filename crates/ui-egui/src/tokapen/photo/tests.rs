@@ -238,3 +238,76 @@ fn a_disabled_photo_action_tells_the_adult_what_to_do() {
     crate::menus::invoke(&mut app, &ctx, "image.imageSize", serde_json::json!({})).unwrap();
     assert!(disabled_reason(&app).unwrap().contains("閉じて"));
 }
+
+#[test]
+fn handoff_waits_for_the_current_documents_last_placement_and_transform() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    let ctx = app.ctx().clone();
+    for _ in 0..2 {
+        app.run("file.new", serde_json::json!({"width":32,"height":32})).unwrap();
+    }
+    let id = app.session.active().unwrap().doc.id;
+    let image = Document::with_background("test", Size::new(6, 4), ColorMode::Rgb, SampleType::U8, Color::WHITE);
+    let bytes = photocraft_io::export(&image, "p.png", &Default::default()).unwrap().bytes;
+    for _ in 0..2 {
+        app.drop_places.push_back((id, crate::file_open::DropPlace::Bytes("p.png".into(), bytes.clone())));
+    }
+    assert!(!ready(&app));
+    app.session.set_active(0);
+    assert!(ready(&app));
+    app.session.set_active(1);
+    app.place_next_dropped(&ctx);
+    assert!(app.ui.transform.is_some());
+    crate::transform_tool::commit(&mut app);
+    assert!(app.ui.transform.is_none());
+    assert!(!ready(&app), "one more file queued");
+    app.place_next_dropped(&ctx);
+    assert!(app.drop_places.is_empty());
+    assert!(app.ui.transform.is_some());
+    assert!(disabled_reason(&app).unwrap().contains("確定"));
+    app.session.set_active(0);
+    assert!(ready(&app));
+    app.session.set_active(1);
+    crate::transform_tool::cancel(&mut app);
+    assert!(ready(&app));
+    app.drop_places.push_back((id, crate::file_open::DropPlace::Bytes("p.png".into(), bytes)));
+    app.place_next_dropped(&ctx);
+    assert!(!ready(&app));
+    crate::transform_tool::commit(&mut app);
+    assert!(ready(&app));
+    assert!(crate::jobs_ui::track_place(&mut app, "p.png", &serde_json::json!({"pending":true,"job":42})));
+    assert!(!ready(&app));
+    app.session.set_active(0);
+    assert!(ready(&app));
+}
+
+#[test]
+fn queued_pdf_page_invalidates_preview_before_registration_or_handoff() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    state.store = crate::tokapen::store::Store::at(root.path().join("art"));
+    state.album.root = root.path().join("album");
+    app.run("file.new", serde_json::json!({"width":16,"height":16})).unwrap();
+    app.child_canvas = false;
+    state.scene = Scene::Adult { last_input: 0. };
+    let ctx = app.ctx().clone();
+    for register in [true, false] {
+        let st = app.session.active().unwrap();
+        let id = st.doc.id;
+        state.photo_job = Job::spawn(state.photo_worker.clone(), st.doc.clone(), st.revision, Mode::Photo, Size::new(64, 48)).ok();
+        wait_preview(&mut state, &mut app, &ctx);
+        let source = Box::new(crate::file_open::DropPlace::Bytes("test.pdf".into(), vec![]));
+        app.drop_places.push_back((id, crate::file_open::DropPlace::Pages { source, pages: vec![2] }));
+        if register {
+            state.register_photo(&app, &ctx);
+        } else {
+            state.confirm_photo(&mut app, &ctx);
+        }
+        assert!(!app.child_canvas && state.photo_job.is_none());
+        assert_eq!(app.session.active().unwrap().doc.id, id);
+        assert!(!state.album.root.exists() && !root.path().join("art").exists());
+        app.drop_places.clear();
+    }
+}
