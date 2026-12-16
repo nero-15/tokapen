@@ -34,12 +34,52 @@ fn button(label: &'static str, primary: bool) -> Button<'static> {
     Button::new(RichText::new(label).size(15.).color(text)).stroke(Stroke::new(1., EDGE)).fill(fill).corner_radius(8).min_size(vec2(0., 36.))
 }
 
-fn enabled(app: &PhotocraftApp, id: &str) -> bool {
-    !app.dialog_open() && menus::is_enabled(app, id) && menus::allows(app, &CommandRef::new(id))
+fn waiting(app: &PhotocraftApp, busy: bool) -> Option<&'static str> {
+    if app.dialog_open() || app.discard.is_some() || app.file_dialog_open() {
+        Some("開いている画面を閉じてください。")
+    } else if busy {
+        Some("先ほどの画像を処理中です。少しお待ちください。")
+    } else if app.saving() {
+        Some("保存中です。完了をお待ちください。")
+    } else if !crate::jobs_ui::open_tabs(app).is_empty() {
+        Some("画像を読み込んでいます。完了をお待ちください。")
+    } else {
+        None
+    }
 }
 
-fn run(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str) -> bool {
-    enabled(app, id) && menus::invoke(app, ctx, id, serde_json::json!({})).is_ok()
+fn blocked(app: &PhotocraftApp, id: &str, wait: Option<&'static str>) -> Option<&'static str> {
+    if wait.is_some() {
+        return wait;
+    }
+    if menus::is_enabled(app, id) && menus::allows(app, &CommandRef::new(id)) {
+        return None;
+    }
+    let Some(st) = app.session.active() else {
+        return Some("画像がありません。「写真を開く」で画像を選んでください。");
+    };
+    Some(match id {
+        "image.crop" => "画像上の範囲を選択してください。",
+        "edit.undo" | "edit.redo" => "対象の履歴がありません。",
+        _ if st.active_layer.is_some_and(|layer| {
+            let locks = st.doc.effective_locks(layer);
+            locks.all || locks.pixels
+        }) =>
+        {
+            "ロックされていないレイヤーを選択してください。"
+        }
+        _ => "編集できる画像レイヤーを選択してください。",
+    })
+}
+
+fn run(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, busy: bool) -> bool {
+    blocked(app, id, waiting(app, busy)).is_none() && menus::invoke(app, ctx, id, serde_json::json!({})).is_ok()
+}
+
+fn describe(ui: &Ui, response: &egui::Response, reason: Option<&str>) {
+    if let Some(why) = reason {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(why));
+    }
 }
 
 impl MenuState {
@@ -49,7 +89,7 @@ impl MenuState {
         ui: &mut Ui,
         album: &mut super::album::Album,
         store: &super::store::Store,
-        child: Option<photocraft_doc::DocId>,
+        child: Option<super::paper::Paper>,
         prefs: &mut super::studio::Settings,
         busy: bool,
     ) -> Option<Action> {
@@ -79,16 +119,49 @@ impl MenuState {
             scroll = scroll.vertical_scroll_offset(0.);
         }
         scroll.show(ui, |ui| {
-            let disabled = super::photo::disabled_reason(app).or_else(|| busy.then_some("先ほどの画像を処理中です。少しお待ちください。"));
+            let wait = waiting(app, busy);
+            let empty = app.session.active().is_none();
+            let disabled = wait.or_else(|| super::photo::disabled_reason(app));
             if busy {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
             }
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(disabled.is_none(), button("この画像におえかき", true)).clicked() {
+                let handoff = ui.add_enabled(disabled.is_none(), button("この画像におえかき", true));
+                describe(ui, &handoff, disabled);
+                if handoff.clicked() {
                     action = Some(Action::Photo);
                 }
-                ui.label(RichText::new(disabled.unwrap_or("写真・ぬりえを選び、A4の余白を確認できます")).size(13.).color(INK));
+                let message = if empty && wait.is_none() {
+                    "画像がありません。「写真を開く」で画像を選んでください。"
+                } else {
+                    disabled.unwrap_or("写真・ぬりえを選び、A4の余白を確認できます")
+                };
+                ui.add(egui::Label::new(RichText::new(message).size(13.).color(INK)).sense(egui::Sense::focusable_noninteractive()));
             });
+            for (index, _) in app.session.documents().iter().enumerate().filter(|(_, st)| st.is_dirty() && child.is_none_or(|p| !p.matches(st.source()))) {
+                ui.push_id(("pending", index), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("未保存のタブ {}", index + 1)).strong());
+                        if app.session.active_index() != Some(index) {
+                            if ui.add_enabled(wait.is_none(), button("このタブを選ぶ", false)).clicked() {
+                                action = Some(Action::Switch(index));
+                            }
+                        } else {
+                            if ui.add(button("編集を続ける", false)).clicked() {
+                                action = Some(Action::Close);
+                            }
+                            for (label, id) in [("別名で保存する", "file.saveAs"), ("閉じる前に確認", "file.close")] {
+                                let why = blocked(app, id, wait);
+                                let option = ui.add_enabled(why.is_none(), button(label, false));
+                                describe(ui, &option, why);
+                                if option.clicked() {
+                                    action = Some(Action::Run(id));
+                                }
+                            }
+                        }
+                    })
+                });
+            }
             ui.collapsing("写真アルバムの管理", |ui| album.manage(ui, &mut self.pending_remove));
             ui.collapsing("書き出し先（画像・PDF）", |ui| {
                 if let Some(root) = super::data_dir() {
@@ -101,16 +174,16 @@ impl MenuState {
             if let Some((_, hint)) = catalog::intent(&self.query) {
                 ui.label(RichText::new(hint).color(INK));
             }
-            if !self.query.trim().is_empty() && app.session.active().is_none() {
-                ui.label("先に「写真を開く」で画像を選んでください。");
-            }
             let mut any = false;
             for group in catalog::GROUPS {
-                let items: Vec<_> = catalog::ITEMS.iter().filter(|item| item.group == *group && item.matches(&self.query)).collect();
+                let items: Vec<_> = catalog::ITEMS
+                    .iter()
+                    .filter(|item| item.group == *group && (item.matches(&self.query) || (empty && item.command == "file.open")))
+                    .collect();
                 if items.is_empty() {
                     continue;
                 }
-                any = true;
+                any |= items.iter().any(|item| item.matches(&self.query));
                 ui.add_space(5.);
                 ui.label(RichText::new(*group).color(TEAL).size(14.).strong());
                 let columns = ((ui.available_width() / 173.) as usize).clamp(1, 4);
@@ -118,30 +191,14 @@ impl MenuState {
                     ui.columns(columns, |uis| {
                         for (col, item) in uis.iter_mut().zip(row) {
                             let option = button(item.label, item.command == "file.open").min_size(vec2(col.available_width(), 38.));
-                            let allowed = enabled(app, item.command);
-                            let response = col.push_id(item.command, |ui| ui.add_enabled(allowed, option)).inner;
-                            if !allowed && !self.query.trim().is_empty() {
-                                let why = if app.saving() || busy {
-                                    "処理中です。完了をお待ちください。"
-                                } else if app.session.active().is_none() {
-                                    "画像を開いてください。"
-                                } else if item.command == "image.crop" {
-                                    "画像上の範囲を選択してください。"
-                                } else if item.command == "edit.undo" || item.command == "edit.redo" {
-                                    "対象の履歴がありません。"
-                                } else if app.session.active().is_some_and(|st| {
-                                    st.active_layer.is_some_and(|id| {
-                                        let locks = st.doc.effective_locks(id);
-                                        locks.all || locks.pixels
-                                    })
-                                }) {
-                                    "ロックされていないレイヤーを選択してください。"
-                                } else {
-                                    "編集できる画像レイヤーを選択してください。"
-                                };
-                                col.label(RichText::new(why).color(INK));
+                            let why = blocked(app, item.command, wait);
+                            let response = col.push_id(item.command, |ui| ui.add_enabled(why.is_none(), option)).inner;
+                            describe(col, &response, why);
+                            // Shared reasons are explained once above the grid.
+                            if let Some(message) = why.filter(|_| wait.is_none() && !empty) {
+                                col.add(egui::Label::new(RichText::new(message).color(INK)).sense(egui::Sense::focusable_noninteractive()));
                             }
-                            if response.on_disabled_hover_text("画像を開き、編集できるレイヤーを選んでください").clicked() {
+                            if response.clicked() {
                                 action = Some(Action::Run(item.command));
                             }
                         }
@@ -152,29 +209,13 @@ impl MenuState {
                 ui.label("該当する機能がありません。別の言葉で検索してください。");
             }
             ui.add_space(6.);
-            for (index, _) in app.session.documents().iter().enumerate().filter(|(_, st)| st.is_dirty() && Some(st.doc.id) != child) {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("未保存のタブ {}", index + 1));
-                    if app.session.active_index() != Some(index) {
-                        if ui.add_enabled(!app.saving(), button("編集に戻る", false)).clicked() {
-                            action = Some(Action::Switch(index));
-                        }
-                    } else {
-                        for (label, id) in [("別名で保存する", "file.saveAs"), ("閉じる前に確認", "file.close")] {
-                            if ui.add_enabled(!app.saving() && enabled(app, id), button(label, false)).clicked() {
-                                action = Some(Action::Run(id));
-                            }
-                        }
-                    }
-                });
-            }
             ui.collapsing("こどもの筆と表示", |ui| {
                 let changed = ui.checkbox(&mut prefs.pressure, "筆圧を使う").changed()
                     | ui.checkbox(&mut prefs.steady, "手ぶれを減らす").changed()
                     | ui.checkbox(&mut prefs.still, "動きを減らす").changed()
                     | ui.checkbox(&mut prefs.left, "色を左側に置く").changed();
                 if changed && prefs.save().is_err() {
-                    self.status = Some("表示設定を保存できませんでした。");
+                    self.status = Some("設定は今回のみ有効です。空き容量と保存先を確認してください。");
                 }
             });
             ui.collapsing("作品を別の絵として救出", |ui| {
@@ -292,17 +333,10 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
         });
     } else {
         let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
-        let modal = egui::Modal::new(Id::unique("tokapen-features")).frame(frame).show(ctx, |ui| {
-            state.adult_menu.panel(
-                app,
-                ui,
-                &mut state.album,
-                &state.store,
-                state.paper.map(|p| p.doc),
-                &mut state.studio.settings,
-                std::sync::Arc::strong_count(&state.photo_worker) > 1,
-            )
-        });
+        let busy = std::sync::Arc::strong_count(&state.photo_worker) > 1;
+        let modal = egui::Modal::new(Id::unique("tokapen-features"))
+            .frame(frame)
+            .show(ctx, |ui| state.adult_menu.panel(app, ui, &mut state.album, &state.store, state.paper, &mut state.studio.settings, busy));
         let close = modal.should_close();
         match modal.inner {
             Some(Action::Rescue(dir)) => {
@@ -312,12 +346,16 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
                 });
             }
             Some(Action::Switch(index)) => {
-                app.session.set_active(index);
-                app.sync_views();
-                state.adult_menu.collapsed = true;
+                if waiting(app, busy).is_none()
+                    && app.session.documents().get(index).is_some_and(|d| d.is_dirty() && state.paper.is_none_or(|p| !p.matches(d.source())))
+                {
+                    app.session.set_active(index);
+                    app.sync_views();
+                    ctx.request_repaint();
+                }
             }
             Some(Action::Run(id)) => {
-                if run(app, ctx, id) {
+                if run(app, ctx, id, busy) {
                     state.adult_menu.collapsed = true;
                 } else {
                     state.adult_menu.status = Some("この操作を実行できません。画像とレイヤーを確認してください。");
@@ -356,9 +394,67 @@ mod tests {
         session.execute("file.new", serde_json::json!({"width": 64, "height": 48})).unwrap();
         let mut app = PhotocraftApp::new(session, Default::default());
         let ctx = app.ctx().clone();
-        assert!(run(&mut app, &ctx, "image.imageSize"));
+        assert!(run(&mut app, &ctx, "image.imageSize", false));
         assert!(app.dialog_open());
-        assert!(!run(&mut app, &ctx, "image.imageRotation.90cw"));
+        assert!(!run(&mut app, &ctx, "image.imageRotation.90cw", false));
         assert_eq!(app.session.active().unwrap().doc.size.width, 64);
+    }
+}
+
+#[cfg(test)]
+mod task_tests {
+    use super::*;
+    use crate::tokapen::store::Store;
+
+    fn panel_text(app: &PhotocraftApp, busy: bool) -> String {
+        let ctx = app.ctx().clone();
+        let mut state = MenuState::default();
+        let store = Store::at(Default::default());
+        let mut album = Default::default();
+        let mut prefs = Default::default();
+        let raw = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1024., 768.))), ..Default::default() };
+        let mut frame = ctx.run_ui(raw, |ui| {
+            state.panel(app, ui, &mut album, &store, None, &mut prefs, busy);
+        });
+        frame.textures_delta.clear();
+        frame
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn catalogue_explains_unavailable_actions_even_before_typing_a_query() {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+        let empty = panel_text(&app, false);
+        assert!(empty.contains("写真を開く") && empty.contains("画像がありません"), "{empty}");
+        app.run("file.new", serde_json::json!({"width":46,"height":64})).unwrap();
+        let ready = panel_text(&app, false);
+        assert!(!ready.contains("画像がありません"));
+        assert!(panel_text(&app, true).contains("処理中"));
+    }
+
+    #[test]
+    fn wait_and_discard_confirmation_protect_the_selected_edit() {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+        app.run("file.new", serde_json::json!({"width":46,"height":64})).unwrap();
+        app.run("layer.new.layer", serde_json::json!({})).unwrap();
+        let ctx = app.ctx().clone();
+        assert!(!run(&mut app, &ctx, "image.imageRotation.90cw", true));
+        assert_eq!(app.session.active().unwrap().doc.size.width, 46);
+        assert!(run(&mut app, &ctx, "file.close", false));
+        assert_eq!(crate::discard_ui::pending_command(&app).unwrap().0, "file.close");
+        assert!(!run(&mut app, &ctx, "file.close", false));
+        crate::discard_ui::take(&mut app, &ctx);
+        let id = app.top_dialog().unwrap();
+        crate::dialogs::cancel(&mut app, &ctx, id).unwrap();
+        crate::discard_ui::take(&mut app, &ctx);
+        assert!(app.session.active().unwrap().is_dirty());
+        assert!(crate::discard_ui::pending_command(&app).is_none());
     }
 }

@@ -143,41 +143,11 @@ fn desktop(services: Services) -> App {
     h
 }
 
-#[test]
-fn gallery_to_photo_and_back() {
-    // Isolate both the host's preferences and the child's autosaves without
-    // changing the environment of other tests in this process.
-    if std::env::var_os("TOKAPEN_WORKFLOW_CHILD").is_none() {
-        let profile = tempfile::tempdir().unwrap();
-        assert!(
-            std::process::Command::new(std::env::current_exe().unwrap())
-                .env("TOKAPEN_CONFIG_DIR", profile.path())
-                .env("TOKAPEN_WORKFLOW_CHILD", "1")
-                .args(["--exact", "gallery_to_photo_and_back", "--nocapture"])
-                .status()
-                .unwrap()
-                .success()
-        );
-        return;
-    }
-    let files = Arc::new(ScriptedFiles::held());
-    let services = Services {
-        files: Some(files.clone()),
-        import: Some(Box::new(|name, bytes, opts| {
-            photocraft_io::import_with_options(name, bytes, opts).map(|r| (r.document, r.warnings)).map_err(|e| e.to_string())
-        })),
-        ..Default::default()
-    };
-    let mut h = desktop(services);
-    assert!(h.state().session.active().is_none());
-    click(&mut h, "かく");
-    assert!(h.state().session.active().is_some());
-    click(&mut h, "トップ");
-    click(&mut h, "さくひん");
+fn enter_adult(h: &mut App) {
     let gate = h.query_all_by_label_contains("おとな・写真").next().unwrap().rect().center();
     h.event(Event::PointerMoved(gate));
     h.run_steps(1);
-    pointer(&mut h, gate, true);
+    pointer(h, gate, true);
     for _ in 0..50 {
         if h.query_all_by_label("OK").next().is_some() {
             break;
@@ -195,22 +165,16 @@ fn gallery_to_photo_and_back() {
             Some(left.parse::<u8>().ok()? * right.parse::<u8>().ok()?)
         })
         .expect("visible multiplication prompt");
-    pointer(&mut h, gate, false);
+    pointer(h, gate, false);
     for digit in answer.to_string().chars() {
-        click(&mut h, &digit.to_string());
+        click(h, &digit.to_string());
     }
-    click(&mut h, "OK");
+    click(h, "OK");
     // Allow the newly opened desktop and modal to settle before measuring a button.
     h.run_steps(8);
-    click(&mut h, "写真を開く");
-    assert_eq!(files.open(), 1);
-    let mut src = Session::new();
-    src.execute("file.new", serde_json::json!({"width":80,"height":40,"background":"#ff0000"})).unwrap();
-    let png = photocraft_io::export(&src.active().unwrap().doc, "p.png", &Default::default()).unwrap().bytes;
-    files.answer(Picked::Contents(vec![("sample.png".into(), png)])).unwrap();
-    h.run_steps(6);
-    assert_eq!(h.state().session.active().unwrap().doc.size.width, 80);
-    click(&mut h, "機能一覧");
+}
+
+fn search_rotation(h: &mut App) {
     let search = h
         .output()
         .shapes
@@ -220,13 +184,95 @@ fn gallery_to_photo_and_back() {
             text.galley.text().starts_with("機能を検索").then_some(text.pos + vec2(20., 8.))
         })
         .expect("search prompt");
-    click_at(&mut h, search);
+    click_at(h, search);
     h.event(Event::Text("90".into()));
     h.run_steps(4);
+}
+
+fn no_image_explains_how_to_start() {
+    let mut h = desktop(Default::default());
+    // The adult entrance must remain available if the gallery becomes unreadable after startup.
+    let blocked = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("art");
+    std::fs::File::create_new(&blocked).unwrap();
+    h.get_by_label("さくひん").click_accesskit();
+    h.run_steps(4);
+    h.query_all_by_label_contains("おとな・写真").next().unwrap().click_accesskit();
+    h.run_steps(45);
+    assert!(h.query_all_by_label("OK").next().is_none(), "a click is not a hold");
+    enter_adult(&mut h);
+    std::fs::remove_file(blocked).unwrap();
+    for filtered in [false, true] {
+        if filtered {
+            search_rotation(&mut h);
+        }
+        let rotation = h.query_all_by_label("右に90度回転").next().expect("rotation");
+        let node = rotation.accesskit_node();
+        assert!(node.is_disabled());
+        assert!(node.description().is_some_and(|text| text.contains("写真を開く")));
+        assert!(h.query_all_by_label("写真を開く").any(|n| !n.accesskit_node().is_disabled()));
+        assert!(h.state().session.active().is_none());
+    }
+}
+
+#[test]
+fn gallery_to_photo_and_back() {
+    // Isolate both the host's preferences and the child's autosaves without
+    // changing the environment of other tests in this process.
+    if std::env::var_os("TOKAPEN_WORKFLOW_CHILD").is_none() {
+        let profile = tempfile::tempdir().unwrap();
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .env("TOKAPEN_CONFIG_DIR", profile.path())
+                .env("TOKAPEN_WORKFLOW_CHILD", "1")
+                .args(["--exact", "gallery_to_photo_and_back", "--nocapture"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        return;
+    }
+    no_image_explains_how_to_start();
+    let files = Arc::new(ScriptedFiles::held());
+    let attempted = std::rc::Rc::new(std::cell::Cell::new(false));
+    let write_attempted = attempted.clone();
+    let services = Services {
+        files: Some(files.clone()),
+        export: Some(Box::new(|doc, name, opts| {
+            photocraft_io::export(doc, name, &opts.io_options()).map(|r| (r.bytes, r.warnings)).map_err(|e| e.to_string())
+        })),
+        write: Some(Box::new(move |_, _| {
+            write_attempted.set(true);
+            Err("synthetic write failure".into())
+        })),
+        import: Some(Box::new(|name, bytes, opts| {
+            photocraft_io::import_with_options(name, bytes, opts).map(|r| (r.document, r.warnings)).map_err(|e| e.to_string())
+        })),
+        ..Default::default()
+    };
+    let mut h = desktop(services);
+    assert!(h.state().session.active().is_none());
+    click(&mut h, "かく");
+    assert!(h.state().session.active().is_some());
+    click(&mut h, "トップ");
+    click(&mut h, "さくひん");
+    enter_adult(&mut h);
+    click(&mut h, "写真を開く");
+    assert_eq!(files.open(), 1);
+    let mut src = Session::new();
+    src.execute("file.new", serde_json::json!({"width":80,"height":40,"background":"#ff0000"})).unwrap();
+    let png = photocraft_io::export(&src.active().unwrap().doc, "p.png", &Default::default()).unwrap().bytes;
+    files.answer(Picked::Contents(vec![("sample.png".into(), png)])).unwrap();
+    h.run_steps(6);
+    assert_eq!(h.state().session.active().unwrap().doc.size.width, 80);
+    click(&mut h, "機能一覧");
+    search_rotation(&mut h);
     assert!(h.query_all_by_label("写真を開く").next().is_none());
     click(&mut h, "右に90度回転");
     assert_eq!(h.state().session.active().unwrap().doc.size.width, 40);
     click(&mut h, "機能一覧");
+    assert!(h.query_all_by_label("別名で保存する").any(|n| !n.accesskit_node().is_disabled()));
+    assert!(h.query_all_by_label("編集を続ける").next().is_some());
+    assert!(h.query_all_by_label("閉じる前に確認").next().is_some());
     let source = h.state().session.active().unwrap().doc.id;
     let count = h.state().session.documents().len();
     click(&mut h, "この画像におえかき");
@@ -267,6 +313,35 @@ fn gallery_to_photo_and_back() {
     assert_eq!(h.state().session.active().unwrap().revision, rev);
     check_exports(&mut h);
     click(&mut h, "さくひん");
+    assert!(h.query_all_by_label_contains("sample.png").next().is_none());
+    assert!(h.state().session.documents().iter().any(|st| st.doc.id == source && st.is_dirty()));
+    enter_adult(&mut h);
+    click(&mut h, "このタブを選ぶ");
+    assert_eq!(h.state().session.active().unwrap().doc.id, source);
+    // A failed Save As leaves the same tab and identity available for another attempt.
+    let original_path = h.state().session.active().unwrap().path.clone();
+    click(&mut h, "別名で保存する");
+    assert_eq!(files.open(), 1);
+    files.answer(Picked::Paths(vec!["synthetic-copy.pcraft".into()])).unwrap();
+    h.run_steps(8);
+    assert!(attempted.get());
+    let active = h.state().session.active().unwrap();
+    assert!(active.is_dirty());
+    assert_eq!(active.doc.id, source);
+    assert_eq!(active.path, original_path);
+    click(&mut h, "機能一覧");
+    click(&mut h, "閉じる前に確認");
+    assert!(h.state().dialog_open());
+    for pressed in [true, false] {
+        h.event(Event::Key { key: egui::Key::Escape, physical_key: None, pressed, repeat: false, modifiers: Default::default() });
+        h.run_steps(2);
+    }
+    assert!(!h.state().dialog_open());
+    assert!(h.state().session.active().is_some_and(|s| s.doc.id == source && s.is_dirty()));
+    click(&mut h, "機能一覧");
+    click(&mut h, "こどもがめんへ");
+    assert!(h.query_all_by_label_contains("sample.png").next().is_none());
+    assert_ne!(h.state().session.active().unwrap().doc.id, source);
     drop(h);
     let mut reopened = desktop(Default::default());
     click(&mut reopened, "さくひん");

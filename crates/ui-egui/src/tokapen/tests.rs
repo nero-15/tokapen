@@ -252,30 +252,35 @@ fn mirrored_and_radial_dabs_share_one_undo_and_do_not_change_the_adult_guide() {
 }
 
 #[test]
-fn dismissing_a_message_with_bucket_selected_does_not_fill_the_paper() {
-    let (mut app, _dir) = start();
-    let mut state = app.tokapen.take().unwrap();
-    state.new_paper(&mut app).unwrap();
-    state.kit.select(model::Pen::Bucket);
-    state.kit.apply(&mut app).unwrap();
-    state.error = Some("すこし かいてから おしてね".into());
-    app.tokapen = Some(state);
-    let before = app.session.active().unwrap().revision;
-    let ctx = app.ctx().clone();
-    let pos = pos2(683., 116.);
-    let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
-    for event in [Event::PointerMoved(pos), button(true), button(false)] {
-        let input =
-            egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(pos2(0., 0.), egui::vec2(1366., 768.))), events: vec![event], ..Default::default() };
-        ctx.run_ui(input, |ui| {
-            assert!(render(&mut app, ui));
-        })
-        .textures_delta
-        .clear();
-        assert!(app.tokapen.as_ref().unwrap().fill.is_none());
+fn dismissing_a_message_does_not_paint_or_fill_the_paper() {
+    for pen in [model::Pen::Ink, model::Pen::Bucket, model::Pen::Confetti] {
+        let (mut app, _dir) = start();
+        let mut state = app.tokapen.take().unwrap();
+        state.new_paper(&mut app).unwrap();
+        state.kit.select(pen);
+        state.kit.apply(&mut app).unwrap();
+        state.error = Some("すこし かいてから おしてね".into());
+        app.tokapen = Some(state);
+        let before = app.session.active().unwrap().revision;
+        let ctx = app.ctx().clone();
+        let pos = pos2(683., 116.);
+        let button = |pressed| Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for event in [Event::PointerMoved(pos), button(true), button(false)] {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(pos2(0., 0.), egui::vec2(1366., 768.))),
+                events: vec![event],
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                assert!(render(&mut app, ui));
+            })
+            .textures_delta
+            .clear();
+            assert!(app.tokapen.as_ref().unwrap().fill.is_none());
+        }
+        assert!(app.tokapen.as_ref().unwrap().error.is_none());
+        assert_eq!(app.session.active().unwrap().revision, before);
     }
-    assert!(app.tokapen.as_ref().unwrap().error.is_none());
-    assert_eq!(app.session.active().unwrap().revision, before);
 }
 
 #[test]
@@ -291,4 +296,47 @@ fn home_cannot_discard_unsaved_work_when_the_profile_is_unavailable() {
     let st = app.session.active().unwrap();
     assert!(st.history.can_undo() && st.is_dirty());
     assert_eq!(id, st.doc.id);
+}
+
+#[test]
+fn close_with_multiple_adult_edits_keeps_them_private_even_after_failed_child_save() {
+    use craft::ui::shell::embed::CloseDecision;
+    let (mut app, dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    app.run("paint.stroke", json!({"points":[[40,40,1],[60,40,1]],"size":16})).unwrap();
+    let child = app.session.active().unwrap().doc.id;
+    for name in ["synthetic-a", "synthetic-b"] {
+        app.run("file.new", json!({"name":name,"width":32,"height":24})).unwrap();
+        app.run("layer.new.layer", json!({})).unwrap();
+    }
+    let root = dir.path().join("art");
+    std::fs::write(&root, b"blocked").unwrap();
+    assert_eq!(state.close_requested(&mut app), CloseDecision::Hold);
+    assert_eq!(app.session.active().unwrap().doc.id, child);
+    assert!(app.session.documents().iter().all(|s| s.is_dirty()));
+    assert!(state.studio.unsaved, "adult handoff was lost on child save failure");
+    assert!(!state.error.as_ref().unwrap().contains("synthetic-"));
+    assert_eq!(state.pending_adult(&app), Some(1));
+    // Help remains reachable while the disk is still unavailable.
+    assert!(state.go_gallery(&mut app).is_err());
+    assert!(matches!(state.scene, Scene::Gallery));
+    assert!(state.new_paper(&mut app).is_err());
+    assert_eq!(app.session.active().unwrap().doc.id, child);
+    assert!(app.session.documents().iter().all(|s| s.is_dirty()));
+    std::fs::remove_file(&root).unwrap();
+    assert_eq!(state.close_requested(&mut app), CloseDecision::Hold);
+    state.store.refresh().unwrap();
+    assert_eq!(state.store.entries.len(), 1);
+    assert!(!app.session.documents()[0].is_dirty());
+    assert!(app.session.documents()[1..].iter().all(|st| st.is_dirty() && st.path.is_none()));
+    let ctx = app.ctx().clone();
+    state.back_to_child(&mut app, &ctx);
+    assert_eq!(app.session.active().unwrap().doc.id, child);
+    assert_eq!(state.close_requested(&mut app), CloseDecision::Hold);
+    let mut restored = store::Store::at(root);
+    restored.refresh().unwrap();
+    assert_eq!(restored.entries.len(), 1);
+    let saved = restored.snapshot(&restored.entries[0].dir).unwrap();
+    assert!(saved.layers[1].surface().unwrap().pixel(50, 40)[3] > 0.9);
 }
