@@ -1067,6 +1067,8 @@ mod edit_paste_no_document_tests;
 #[cfg(test)]
 mod paste_shortcut_copied_files_tests;
 #[cfg(test)]
+mod transform_blend_tests;
+#[cfg(test)]
 mod transform_clip_tests;
 #[cfg(test)]
 mod transform_controls_pointer_tests;
