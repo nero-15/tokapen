@@ -115,7 +115,9 @@ class SecretGuardTests(unittest.TestCase):
                      "local/art/1850000000000-012/meta.json", "exports/tokapen-20260801-100000-001.png",
                      "test/exports/tokapen-demo.jpg", "exports/tokapen-demo.pdf",
                      "exports/PC123ABC.TM1", "exports/PCFF0001.TM2",
-                     "album/1850000000000000000/photo.png", "draft/album/42/thumb.png"):
+                     "album/1850000000000000000/photo.png", "draft/album/42/thumb.png",
+                     "art/1850000000000-012/colors.json", "local/art/colors.json",
+                     "stickers/42/photo.png", "local/photo-stickers/42/thumb.png"):
             with self.subTest(path=path):
                 self.write(path, b"synthetic")
                 self.assertEqual(self.execute(["git", "add", path]).returncode, 1)
@@ -134,6 +136,19 @@ class SecretGuardTests(unittest.TestCase):
         self.guard("tracked", ok=True)
         self.push_guard(False)
         self.push_guard(False, remote_old=self.first)
+
+    def test_private_stickers_and_colors_in_history_block_push(self):
+        for path in ("local/STICKERS/42/photo.png", "Photo-Stickers/42/thumb.png",
+                     "draft/ART/colors.json"):
+            with self.subTest(path=path):
+                base = self.git("rev-parse", "HEAD").strip()
+                self.write(path, b"synthetic")
+                self.git("add", "-f", path)
+                self.git("commit", "-qm", "Add synthetic data")
+                self.git("rm", "-q", path)
+                self.git("commit", "-qm", "Remove synthetic data")
+                self.guard("tracked", ok=True)
+                self.push_guard(False, remote_old=base)
 
     def test_source_and_examples_are_not_private_profiles(self):
         shutil.copy2(ROOT/".gitignore", self.repo/".gitignore")

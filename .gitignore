@@ -64,6 +64,9 @@ application_default_credentials.json
 # Local profiles, drawing previews, registered photos and exported copies
 tokapenData/
 **/art/[0-9]*-[0-9]*/
+**/art/colors.json
 **/album/[0-9]*/
+**/stickers/[0-9]*/
+**/photo-stickers/[0-9]*/
 **/exports/tokapen-*
 **/exports/PC??????.TM[12]
