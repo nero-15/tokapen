@@ -11,8 +11,8 @@
 | まほう・模様・ヒント | [KID-19](../specs/drawing/tasks.md#kid-19) | `magic/tests.rs`、`brushes/tests.rs` |
 | 写真・シール・なぞり絵・水族館 | [KID-20](../specs/drawing/tasks.md#kid-20) | `album/tests.rs`、`collage/tests.rs` |
 | 書き出し・絵本・額・展示 | [KID-21](../specs/drawing/tasks.md#kid-21) | `export/tests.rs`、`book/tests.rs` |
-| 拡大・線と色・紙・複製 | [KID-22](../specs/drawing/tasks.md#kid-22) | `studio/tests.rs`、`store/tests.rs` |
-| 操作しやすさ・大人画面・復旧 | [UX-06](../specs/drawing/tasks.md#ux-06)・[UX-07](../specs/drawing/tasks.md#ux-07) | `screen/usability.rs`、`adult/catalog.rs`、`store/tests.rs` |
+| 拡大・線と色・紙・複製 | [KID-22](../specs/drawing/tasks.md#kid-22) | `studio/tests/zoom_and_layers.rs`、`store/tests/copy.rs` |
+| 操作しやすさ・大人画面・復旧 | [UX-06](../specs/drawing/tasks.md#ux-06)・[UX-07](../specs/drawing/tasks.md#ux-07) | `screen/usability.rs`、`adult.rs`、`tokapen_workflow.rs`、`store/tests.rs` |
 | 入力遅延・検証の再開・画面操作 | [BASE-03](../specs/foundation/tasks.md#base-03) | `latency.rs`、`tools/test_harness.py`、`tokapen_ids.rs` |
 
 ## 通しで確かめる順番
