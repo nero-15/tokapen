@@ -16,7 +16,11 @@
 
 | 調べたいこと | 読む順番 |
 | --- | --- |
-| 起動して白い紙が出るまで（KID-01） | [画面の分岐](../../crates/ui-egui/src/app/frame.rs) → [初回の作品確認と `make_paper`](../../crates/ui-egui/src/tokapen/paper.rs)。`file.new` で白紙を作り、`layer.new.layer` で描画用レイヤーを重ねる。 |
+| 起動して白い紙が出るまで（KID-01・14） | [画面の分岐](../../crates/ui-egui/src/app/frame.rs) → [トップ](../../crates/ui-egui/src/tokapen/home.rs) → [画面遷移](../../crates/ui-egui/src/tokapen/navigation.rs) → [`make_paper`](../../crates/ui-egui/src/tokapen/paper.rs)。`file.new` で白紙を作り、`layer.new.layer` で描画用レイヤーを重ねる。 |
+| 見本を確認して書き出す（KID-15） | [確認と再試行](../../crates/ui-egui/src/tokapen/export.rs) → [画像合成とPDF配置](../../crates/ui-egui/src/tokapen/export/image.rs) → [保存先と連番](../../crates/ui-egui/src/tokapen/export/files.rs) |
+| 登録した写真を使う（KID-16） | [写真の加工](../../crates/ui-egui/src/tokapen/photo.rs) → [アルバム](../../crates/ui-egui/src/tokapen/album.rs) |
+| 効果を試す（KID-17） | [試し描き](../../crates/ui-egui/src/tokapen/magic.rs)と[実際の筆](../../crates/ui-egui/src/tokapen/brushes.rs) |
+| 原画を残す（KID-18） | [一覧のコピー操作](../../crates/ui-egui/src/tokapen/gallery.rs) → [別IDで保存](../../crates/ui-egui/src/tokapen/store.rs) |
 | 道具、色、太さ、取り消し（KID-02・03） | [画面](../../crates/ui-egui/src/tokapen/screen.rs) → [配置](../../crates/ui-egui/src/tokapen/screen/layout.rs)・[操作](../../crates/ui-egui/src/tokapen/screen/controls.rs)・[アイコン](../../crates/ui-egui/src/tokapen/screen/icons.rs) → [道具の状態](../../crates/ui-egui/src/tokapen/model.rs) → [命令への変換と履歴](../../crates/ui-egui/src/tokapen/paper.rs)。入力制限は [アプリの入力処理](../../crates/ui-egui/src/app.rs)から [入力フィルター](../../crates/ui-egui/src/tokapen/input.rs)を呼ぶ。 |
 | 「さくひん」と自動保存（KID-04） | [一覧](../../crates/ui-egui/src/tokapen/gallery.rs) → [保存・再読込](../../crates/ui-egui/src/tokapen/store.rs) → [保存のタイミング](../../crates/ui-egui/src/tokapen/store/clock.rs)と[作品フォルダー・世代管理](../../crates/ui-egui/src/tokapen/store/files.rs)。 |
 | 印刷する前の確認と送信（KID-05） | [プレビューと送信](../../crates/ui-egui/src/tokapen/print.rs) → [枚数制限](../../crates/ui-egui/src/tokapen/print/limit.rs) → [印刷命令](../../crates/engine-core/src/cmd/print_cmds.rs)。送信成功と紙への印刷完了は別に確認する。 |

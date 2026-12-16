@@ -2,6 +2,10 @@
 
 [体験設計](../product/README.md) · [検証シナリオ](../verification/experience.md) · [作業台](progress.md) · [GitHubの未完了一覧](https://github.com/nero-15/tokapen/issues?q=is%3Aissue%20is%3Aopen)
 
+## 実装を確認する入口
+
+[トップと描画](../manual/README.md)から、登録写真への追描、まほう、一覧でのコピー、画像と PDF の書き出しを試せる。関連する #18〜21、#23、#24、#44 は個別に受入状況を確認する。検査手順は [verify-app](harness.md) を参照。表は課題を探すための索引で、完了状態は GitHub で管理する。
+
 ## 次の目標
 
 **白紙を開く → 魚を描く → 目を拡大して直す → 線を残して塗る → 保存して再開 → 画像かPDFで贈る。** 同じ操作を写真台紙でも試す。この一連の操作を優先し、遊びの試作は並行する。
