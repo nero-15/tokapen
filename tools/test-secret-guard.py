@@ -72,6 +72,28 @@ class SecretGuardTests(unittest.TestCase):
                        dict(RuleID="private-key"), dict(File="other.txt")]:
             self.assertFalse(reviewed({**finding, **fields}, history=True))
 
+    def test_previously_published_merge_parents_only_in_history(self):
+        reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
+        cases = [
+            ("1c4e9a434c5dd05d145615ce0ff73440c9e4e403", line, line) for line in range(174, 287, 8)
+        ] + [
+            ("481ff3d1c0125a073211b51b18d5e5cd6309ec7a", 684, 684),
+            ("8f2136af45d88c0d5207c33f93d4ba2e562236ab", 716, 716),
+            ("76e0a4de690d5f7e74723010fde5391beece758f", 117, 118),
+            ("9e05fbdfed65122d6f26b6a5f3b3f84284518124", 80, 80),
+        ]
+        for blob, start, end in cases:
+            with self.subTest(blob=blob, line=start):
+                finding = dict(File=blob+".txt", RuleID="generic-api-key", StartLine=start, EndLine=end)
+                self.assertTrue(reviewed(finding, history=True))
+                self.assertFalse(reviewed(finding))
+                for change in (dict(StartLine=start+1), dict(EndLine=end+1),
+                               dict(File="0"+blob[1:]+".txt"), dict(RuleID="private-key")):
+                    self.assertFalse(reviewed({**finding, **change}, history=True))
+        for line in [166, 175, 294]:
+            self.assertFalse(reviewed(dict(File=cases[0][0]+".txt", RuleID="generic-api-key",
+                                           StartLine=line, EndLine=line), history=True))
+
     def test_exact_index_and_binary(self):
         self.write("sample.txt","clean")
         self.git("add","sample.txt")

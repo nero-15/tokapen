@@ -40,14 +40,31 @@ fn at(app: &PhotocraftApp, x: i32, y: i32) -> [f32; 4] {
 }
 #[test]
 fn zoomed_pen_eraser_and_fill_preview_share_the_same_corner_pixels() {
+    check_zoomed_corners(false, 4);
+}
+
+#[test]
+fn adult_rulers_do_not_shift_child_strokes_or_lose_their_settings() {
+    // The very first pixel can fall inside an adult ruler strip.
+    check_zoomed_corners(false, 0);
+    check_zoomed_corners(true, 0);
+}
+
+fn check_zoomed_corners(adult_overlays: bool, inset: i32) {
     for (factor, ppp, dims) in [(2., 1., vec2(720., 440.)), (4., 2., vec2(430., 620.))] {
         let pane = Rect::from_min_size(egui::pos2(32., 44.), dims);
         for corner in [vec2(0., 0.), vec2(1., 0.), vec2(0., 1.), vec2(1., 1.)] {
             let (mut app, mut state, _dir) = sheet();
+            if adult_overlays {
+                app.ui.extras.rulers = true;
+                app.ui.extras.grid = true;
+                app.ui.extras.guides = true;
+            }
+            let adult_settings = app.ui.extras;
             state.studio.zoom = Some((factor, corner));
             let (r, _, _) = state.paper_transform(pane, 1., 160., 100.);
-            let x = if corner.x == 0. { 4 } else { 155 };
-            let y = if corner.y == 0. { 4 } else { 95 };
+            let x = if corner.x == 0. { inset } else { 159 - inset };
+            let y = if corner.y == 0. { inset } else { 99 - inset };
             let pos = r.min + vec2((x as f32 + 0.5) / 160., (y as f32 + 0.5) / 100.) * r.size();
             assert!(pane.contains(pos));
             for pen in [Pen::Ink, Pen::Eraser, Pen::Bucket] {
@@ -66,16 +83,17 @@ fn zoomed_pen_eraser_and_fill_preview_share_the_same_corner_pixels() {
                     assert!(state.fill.as_ref().unwrap().covers(x, y, pos));
                     assert_eq!(at(&app, x, y)[3], 0.);
                 } else {
-                    let q = pos + vec2(if x == 4 { 6. } else { -6. }, 0.);
+                    let q = pos + vec2(if corner.x == 0. { 6. } else { -6. }, 0.);
                     frame(&mut state, &mut app, pane, ppp, vec![Event::PointerMoved(q)]);
                     let displayed = crate::canvas::display_doc(&mut app, 0).0;
                     let paint = displayed.layers.last().unwrap().surface().unwrap().rgba(x, y);
-                    assert_eq!(paint[3] > 0.5, pen == Pen::Ink, "preview {pen:?} {corner:?}");
+                    assert_eq!(paint[3] > 0.5, pen == Pen::Ink, "preview {pen:?} {corner:?} rulers={adult_overlays}");
                 }
                 frame(&mut state, &mut app, pane, ppp, vec![press(pos, false)]);
                 assert_eq!(at(&app, x, y)[3] > 0.5, pen != Pen::Eraser, "commit {pen:?} {corner:?}");
                 assert_eq!(at(&app, 159 - x, y)[3], 0.);
                 assert!(state.fill.is_none());
+                assert_eq!(app.ui.extras, adult_settings);
             }
             state.step_history(&mut app, false).unwrap();
             assert_eq!(at(&app, x, y)[3], 0.);

@@ -304,7 +304,12 @@ impl State {
         let Some(st) = app.session.active_mut() else { return };
         let id = st.doc.id;
         let previous = std::mem::replace(&mut st.symmetry, symmetry);
+        // Adult ruler strips would consume presses at the edges of the paper.
+        // Keep the engine canvas aligned with the child grid, magic brushes and fill preview.
+        let adult_extras = app.ui.extras;
+        app.ui.extras = crate::state::Extras { rulers: false, grid: false, guides: false, ..adult_extras };
         canvas::canvas_view(app, &mut child, host, pane, view, true);
+        app.ui.extras = adult_extras;
         if let Some(st) = app.session.active_mut().filter(|st| st.doc.id == id) {
             st.symmetry = previous;
         }

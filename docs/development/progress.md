@@ -2,6 +2,16 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-16　PhotoCraft の189件を統合
+
+[前回の上流版との差分](https://github.com/storytold/photocraft/compare/9d8f436d9a...33d0335d61) · [取り込み手順](upstream-sync.md) · [実機で確認すること](../verification/README.md)
+
+- WIN-01　tokapen `66bb871459` の独自履歴36件を残し、PhotoCraft [`33d0335d61`](https://github.com/storytold/photocraft/commit/33d0335d6197ecd8a977f625f2e4439d92eb4bad) を統合。大人のペン操作、定規、写真の階調、PSD のパターン、OpenRaster の保存、印刷設定などの変更を含む。アプリの依存と日本語辞書の固定版は維持した。
+- DOC-01　上流の文書3件は [参考資料](../reference/photocraft/README.md) に反映。上流のリリースと Docker のワークフローは除外した。Web 用のビルド手順では Git で追跡したコミットを入力にする。
+- BASE-01　マージ元の旧版5件で検出した19件を独立に照合。Sonar 課題 ID、合成テスト、公開鍵のファイル名、JPEG 識別子だった。[履歴だけに適用する照合条件](../security/credentials.md)と境界テストを追加。既存のクローンでは変更の確認後に `tools/install-hooks` で検査器を更新する。
+- KID-22　大人が定規を表示した状態で、拡大した紙の左上の1画素にペンの予告が出ない症状を再現した。子どもが描く間だけ大人の定規・ガイド・グリッドを隠す。2倍・4倍で四隅の最端にペン、消しゴム、バケツを使い、予告と確定の画素、大人の設定の復元を検査した。
+- Rust 1.99.1 で描画・配色と上流の定規、ペン、保存などの関連試験208件が合格。上流の筆圧試験もローカルビルドの CLI で40回計測し、低筆圧と高筆圧の線幅の差、保存後の再読込を確認した。配布用 DMG の検査と実機の筆圧確認は別に行う。
+
 ## 2026-12-16　描き直し・保存失敗・大人への受け渡し
 
 [受入条件](../specs/drawing/tasks.md#kid-19) · [操作とテストの索引](issues.md) · [保護者向けの手順](../manual/mac.md) · [操作領域の測定](../manual/usability.md)

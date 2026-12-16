@@ -20,30 +20,34 @@ There is no server-side code. Upload the folder's contents anywhere that serves 
 ## Docker
 
 > The Docker recipe (`Dockerfile`, `.dockerignore`, `packaging/web/nginx.conf`) is
-> **community-maintained**: it is not built in CI or used for releases, so it can lag behind the
-> official web build above. Fixes are welcome.
+> **community-maintained**. PhotoCraft checks changes to this recipe in its own CI.
+> The tokapen fork does not run the upstream Docker or release workflows.
+> Build from a reviewed commit so local artwork, credentials and untracked files stay
+> out of the build context.
 
-From the repository root (Docker is the only build prerequisite):
+Run these commands from the repository root with Git and Docker installed. The base images are
+[Docker Hardened Images](https://dhi.io/), which need a free Docker Hub account to pull:
 
 ```sh
-docker build --load -t photocraft-web:local .
+docker login dhi.io
+git archive --format=tar HEAD | docker build --load -t photocraft-web:local -
 docker run -d --name photocraft-web --restart unless-stopped \
-  -p 8080:8080 photocraft-web:local
+  -p 127.0.0.1:8080:8080 photocraft-web:local
 ```
 
 Open **http://localhost:8080/**. The multi-stage `Dockerfile` builds the existing Rust/Wasm
 app with Trunk, including HEIF support, then copies only the static site into NGINX. The
-runtime runs as the `nginx` user on port **8080**, with a `/healthz` endpoint and Docker
-health check. It serves precompressed gzip assets, the Wasm MIME type, immutable hashed
+runtime image has no shell or package manager and runs as the unprivileged `nginx` user
+(uid 65532) on port **8080**, with a `/healthz` endpoint and Docker health check. It serves precompressed gzip assets, the Wasm MIME type, immutable hashed
 assets, and an HTML page that revalidates after deployments. No Rust installation, Node.js,
 database, GPU passthrough, or document volume is needed on the host.
 
 The first build downloads Rust dependencies and Trunk's Wasm tools and can take several
 minutes. Subsequent builds reuse Cargo caches. The builder supports Linux amd64 and arm64;
-the default Rust version is the stable release CI used when the `Dockerfile` was last updated
-(CI and releases always use the latest stable), and Trunk is pinned to the release workflow's
-`TRUNK_VERSION`. `RUST_VERSION`, `TRUNK_VERSION`, and `NGINX_VERSION` can be overridden with
-`--build-arg`. To stamp the About dialog with the commit and date instead of "dev build", pass
+the default Rust image matches the minor version in `rust-toolchain.toml` when the `Dockerfile` was last
+updated, and Trunk is pinned to the upstream release workflow's
+`TRUNK_VERSION`. `TRUNK_VERSION` and the base images (`RUST_IMAGE`, `NGINX_IMAGE`, `BUSYBOX_IMAGE`,
+each a full image reference) can be overridden with `--build-arg`. To stamp the About dialog with the commit and date instead of "dev build", pass
 `--build-arg PHOTOCRAFT_BUILD_SHA=$(git rev-parse HEAD) --build-arg PHOTOCRAFT_BUILD_DATE=$(date -u +%F)`.
 It downloads the interface translations from
 [storytold/craft-i18n](https://github.com/storytold/craft-i18n) at the commit in `craft-i18n.rev`,
@@ -155,7 +159,7 @@ location /photocraft/ {
 }
 ```
 
-Local test: `python3 -m http.server 8765` inside the folder, then open http://localhost:8765/.
+For a local test, run `python3 -m http.server 8765 --bind 127.0.0.1` inside the folder and open http://127.0.0.1:8765/.
 
 ## Fonts
 
