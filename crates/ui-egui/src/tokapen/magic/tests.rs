@@ -289,3 +289,6 @@ fn roller_and_scratch_strokes_round_trip_as_one_edit_with_visible_pixels_only() 
         }
     }
 }
+
+#[path = "tests/pen.rs"]
+mod pen;
