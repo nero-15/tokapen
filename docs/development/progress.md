@@ -2,6 +2,12 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-17　ホームから印刷までの画面案
+
+DOC-01　[設計レビュー用の15画面](../product/studio/README.md)を作成し、[親課題 #73](https://github.com/nero-15/tokapen/issues/73) に個別課題22件と受入条件を整理した。初見と保守のレビューを反映。実装・ビルド・実機試験は今回の対象外。既存の手順と受入条件は有効。
+
+次回は [#74](https://github.com/nero-15/tokapen/issues/74) の未送信案内と [#76](https://github.com/nero-15/tokapen/issues/76) の文字から。設計を確認してから対象の要件・作業・依存関係を更新する。
+
 ## 2026-12-17　PhotoCraft の更新と写真の受け渡し
 
 WIN-01　tokapen `3615646c37` の独自履歴40件を保ち、PhotoCraft の [7ba61ac3b7 から bb81af277c までの162件](https://github.com/storytold/photocraft/compare/7ba61ac3b7...bb81af277c) を[統合](https://github.com/nero-15/tokapen/commit/93c7633c980004d37f310bcd930a473f0c9d2327)。複数ページ PDF の配置、PSD の入出力、マスク、文字入力、レイヤー効果が主な変更。

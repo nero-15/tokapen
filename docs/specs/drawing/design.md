@@ -1,5 +1,7 @@
 # tokapen の画面設計
 
+このページは現行版の設計。[次期案の15画面](../../product/studio/README.md)と[文字・道具の配置](../../product/studio/drawing.md)、[写真・作品・出力](../../product/studio/files.md)は実装前の検討用。
+
 [体験設計と次期案](../../product/README.md) · [一枚を通して試す](../../verification/experience.md) · [現行の受入条件](requirements.md)
 
 PhotoCraft のキャンバスと登録済み命令を利用し、独自の枠は `crates/ui-egui/src/tokapen/` にまとめる。コマンド名と引数は上流を取り込むたび、実行結果をテストで照合する。

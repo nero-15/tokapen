@@ -1,5 +1,7 @@
 # 開発課題を探す
 
+**次の画面設計**　[親課題 #73 と個別22件](https://github.com/nero-15/tokapen/issues/73) · [画面見本と実装順](../product/studio/README.md)。実装・試験前の課題は開いたまま管理する。
+
 [体験設計](../product/README.md) · [検証シナリオ](../verification/experience.md) · [作業台](progress.md) · [GitHubの未完了一覧](https://github.com/nero-15/tokapen/issues?q=is%3Aissue%20is%3Aopen)
 
 ## 実装を確認する入口

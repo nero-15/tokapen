@@ -1,5 +1,7 @@
 # tokapen でどんな一枚を作れるようにするか
 
+**実装前のレビュー**　[次の画面案15枚](studio/README.md) · [設計と受入条件をまとめた親課題 #73](https://github.com/nero-15/tokapen/issues/73)
+
 [文書一覧](../README.md) · [現行の操作](../manual/README.md) · [開発課題](../development/issues.md) · [検証シナリオ](../verification/experience.md)
 
 **イラストアプリの役目は、頭に浮かんだものを手で試し、気に入ったところを残しながら、納得するまで何度でも変えられるようにすること。** tokapen では、その判断を子ども自身ができるようにする。大人は写真や印刷先を準備し、必要なときだけ手を貸す。
