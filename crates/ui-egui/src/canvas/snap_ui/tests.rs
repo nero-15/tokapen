@@ -179,6 +179,32 @@ fn guides_snap_to_layer_edges() {
     assert_eq!(near(&app, &[], Axis::X, 200.0), Some((SnapKind::LayerEdge, 200.0)));
 }
 
+#[test]
+fn inactive_artboard_guides_only_snap_when_drawn() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
+    app.run("file.new", json!({"width":450,"height":200})).unwrap();
+    let a = app.run("layer.new.artboard", json!({"rect":[0,0,200,200]})).unwrap()["layer"].clone();
+    let b = app.run("layer.new.artboard", json!({"rect":[250,0,200,200]})).unwrap()["layer"].clone();
+    app.sync_views();
+    for x in [71, 221, 321] {
+        app.run("view.newGuide", json!({"orientation":"vertical","position":x})).unwrap();
+    }
+    app.ui.view.snap_to.guides = true;
+    let snaps = |app: &PhotocraftApp, x| near(app, &[], Axis::Y, x) == Some((SnapKind::Guide, x));
+    let pref = "guidesGridAndSlices.showInactiveArtboardGuides";
+    app.run("layer.select", json!({"layer":a})).unwrap();
+    app.run("prefs.set", json!({"path":pref,"value":false})).unwrap();
+    assert!(snaps(&app, 71.) && snaps(&app, 221.));
+    assert!(!snaps(&app, 321.), "a hidden guide must not pull the moving layer");
+    app.run("prefs.set", json!({"path":pref,"value":true})).unwrap();
+    assert!(snaps(&app, 321.), "showing the inactive guide updates the cached targets");
+    app.run("prefs.set", json!({"path":pref,"value":false})).unwrap();
+    assert!(!snaps(&app, 321.));
+    app.run("layer.select", json!({"layer":b})).unwrap();
+    assert!(snaps(&app, 321.) && snaps(&app, 221.));
+    assert!(!snaps(&app, 71.), "switching boards changes which guides can snap");
+}
+
 /// The target cache follows the Snap To options and the document, not only edits.
 #[test]
 fn guide_targets_follow_snap_to_options() {

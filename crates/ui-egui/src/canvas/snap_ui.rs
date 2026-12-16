@@ -27,6 +27,8 @@ use crate::state::Tool;
 struct Key {
     doc: DocId,
     revision: u64,
+    // tokapen: when inactive guides are hidden, the active layer determines the board.
+    guide_layer: Option<LayerId>,
     options: SnapOptions,
     exclude: Vec<LayerId>,
     /// The grid step's bits: the preferences change it without a document edit.
@@ -233,27 +235,27 @@ fn add_point_type_targets(targets: &mut SnapTargets, geometry: PointTypeGuides, 
     }
 }
 
-fn build(
-    st: &photocraft_engine::DocState,
-    options: &SnapOptions,
-    exclude: &[LayerId],
-    grid: (Point, Vec2),
-    start: Option<[f64; 4]>,
-    equal_gaps: bool,
-    slices: bool,
-) -> SnapTargets {
+fn build(st: &photocraft_engine::DocState, key: &Key, grid: (Point, Vec2), prefs: &photocraft_engine::prefs::GuidesGridAndSlices) -> SnapTargets {
+    let options = &key.options;
     let doc = &st.doc;
     let bounds = Rect::new(0.0, 0.0, doc.size.width as f64, doc.size.height as f64);
-    let guides = doc.guides.vertical.iter().map(|g| (Axis::Y, *g)).chain(doc.guides.horizontal.iter().map(|g| (Axis::X, *g)));
+    let visible = key.guide_layer.map(|_| super::rulers::guide_visibility(st, prefs));
+    let guides = doc
+        .guides
+        .vertical
+        .iter()
+        .map(|g| (Axis::Y, *g))
+        .chain(doc.guides.horizontal.iter().map(|g| (Axis::X, *g)))
+        .filter(|(along, pos)| visible.as_ref().is_none_or(|drawn| drawn(*along == Axis::Y, *pos)));
     // Layer and selection edges snap a box beside them too, as in the reference application: their spans only shape
     // the drawn smart guide.
     let mut t = SnapTargets::new().reach_past_spans().with_document(options, bounds, guides, Some(grid));
-    if equal_gaps {
+    if key.equal_gaps {
         t = t.pull_to_equal_gaps();
     }
     if options.layers {
         for (_, _, l) in doc.walk() {
-            if !l.visible || exclude.contains(&l.id) {
+            if !l.visible || key.exclude.contains(&l.id) {
                 continue;
             }
             if let Some(r) = target_rect_of(doc, l) {
@@ -269,7 +271,7 @@ fn build(
         // press stands in, so the drag lines up with and pulls to where it started.
         // Its edges and centres only, as `add_rect` adds them: the drag's own former position is no neighbour for
         // equal spacing (#19831; not measured, so it keeps today's snapping).
-        if let Some([x0, y0, x1, y1]) = start {
+        if let Some([x0, y0, x1, y1]) = key.start {
             let (edge, center) = (SnapKind::LayerEdge, SnapKind::LayerCenter);
             for (along, position, kind, span) in [
                 (Axis::Y, x0, edge, (y0, y1)),
@@ -285,7 +287,7 @@ fn build(
             }
         }
     }
-    if options.on && slices {
+    if options.on && key.slices {
         add_slice_targets(&mut t, doc, bounds);
     }
     if options.selection
@@ -347,9 +349,12 @@ fn targets_from(app: &PhotocraftApp, idx: usize, exclude: &[LayerId], options: S
         (generation, generation != 0 && photocraft_text::try_shared().is_some())
     });
     let slices = app.session.active_index() == Some(idx) && snaps_to_slices(app);
+    let prefs = &app.session.prefs().guides_grid_and_slices;
+    let has_guides = !st.doc.guides.vertical.is_empty() || !st.doc.guides.horizontal.is_empty();
     let key = Key {
         doc: st.doc.id,
         revision: st.revision,
+        guide_layer: st.active_layer.filter(|_| options.guides && has_guides && !prefs.show_inactive_artboard_guides),
         options,
         exclude: exclude.to_vec(),
         grid: Some([grid.1.x.to_bits(), grid.1.y.to_bits()]),
@@ -362,7 +367,7 @@ fn targets_from(app: &PhotocraftApp, idx: usize, exclude: &[LayerId], options: S
     if let Some(c) = cache.as_ref().filter(|c| c.key == key) {
         return c.targets.clone();
     }
-    let targets = Arc::new(build(st, &options, exclude, grid, start, equal_gaps, slices));
+    let targets = Arc::new(build(st, &key, grid, prefs));
     *cache = Some(SnapCache { key, targets: targets.clone() });
     targets
 }
