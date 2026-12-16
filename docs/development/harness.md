@@ -32,7 +32,39 @@ git -C "$catalog" checkout --detach FETCH_HEAD
 
 ## アプリ本体の検証
 
-アプリの変更時は、上の検査に加えて下記を実行する。[日本語カタログ](https://github.com/storytold/craft-i18n) は craft-i18n.rev と同じコミットを target/tokapen-build/i18n に用意する。以下は専用シェルで実行する。テストと普段の作業の保存先を分ける。
+日本語カタログを準備したら、次のコマンドで通常の `verify` とアプリの試験を順に実行する。上流が指定するツールチェーンを使う場合は `RUSTUP_TOOLCHAIN=1.99.1` を省く。
+
+```sh
+RUSTUP_TOOLCHAIN=1.99.1 python3 -B tools/tokapen_harness.py verify-app
+```
+
+| `check` | 確認する内容 |
+| --- | --- |
+| `verify` | グラフに登録した通常の自動検査 |
+| `catalog` | `CRAFT_I18N_DIR` の HEAD と `craft-i18n.rev` の一致。既定の場所は `target/tokapen-build/i18n` |
+| `drawing` | `photocraft-ui-egui` の tokapen 単体試験と配色のコントラスト |
+| `workflow` | 合成画像と仮想操作によるデスクトップの通し試験 |
+| `launch` | `photocraft` の tokapen 起動引数の試験 |
+
+各 Rust 試験で別の一時ディレクトリを `TOKAPEN_CONFIG_DIR` に設定し、`PHOTOCRAFT_NO_PRINT=1` と `CRAFT_I18N_REQUIRED=1` を指定する。各段階の制限時間は既定で1,800秒。初回ビルドなどに時間がかかる場合は `verify-app --timeout 3600` のように秒単位で指定する。
+
+標準出力は1行1件の JSON。各段階の `running` の後に結果を出す。末尾の `check` が `verify-app` の行で `exit_code` とプロセス終了値を照合する。たとえば通し試験で時間を超えた場合、最後の3行は次のようになる。
+
+```jsonl
+{"check": "workflow", "status": "timeout"}
+{"check": "launch", "status": "not_run"}
+{"check": "verify-app", "status": "timeout", "exit_code": 124}
+```
+
+| 最終 `status` | 終了値 | 次の確認 |
+| --- | --- | --- |
+| `review_pending` | 0 | 自動検査を通過。差分レビューと手動の確認を残す |
+| `failed` | 1 | 仕様グラフ、検査、ビルドまたは試験の失敗。該当段階を手元で再実行する |
+| `not_run` | 1 | フィルターに一致する試験がないか、必須の試験結果が欠けている |
+| `environment_missing` | 2 | Git、Gitleaks、Cargo の起動可否、日本語カタログと一時領域を確かめる |
+| `timeout` | 124 | 制限時間を超えた段階の停止状況と処理時間を調べる |
+
+個別行の `manual_pending` は実機または本人による確認待ち。前提が未確認の項目と停止後の後続は `not_run`。どちらも自動合格には含めない。子プロセスの出力や環境情報を JSON に含めない。個別に調べる場合は、専用シェルで該当コマンドだけを実行する。配布候補のビルドは別に行う。
 
 ```sh
 export CRAFT_I18N_DIR="$PWD/target/tokapen-build/i18n"

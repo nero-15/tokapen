@@ -1,10 +1,14 @@
 """Inspect the local acceptance graph and execute only reviewed checks."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import shutil
+import signal
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = ROOT / "docs/specs"
@@ -97,15 +101,114 @@ def loop(jobs, limit, execute=run):
     return True
 
 
+CONTRAST = "theme::tests::every_palette_holds_text_contrast"
+APP_TESTS = (
+    ("drawing", ["-p", "photocraft-ui-egui", "--lib", "--", "tokapen", CONTRAST, "--test-threads=1"]),
+    ("workflow", ["-p", "photocraft-ui-egui", "--test", "tokapen_workflow"]),
+    ("launch", ["-p", "photocraft", "--bin", "photocraft", "tokapen"]),
+)
+
+
+def app_result(name, output):
+    # A successful Cargo exit can mean a stale filter selected no tests.
+    if not re.search(r"^test result: ok[.] [1-9][0-9]* passed\b", output, re.M):
+        return False
+    if name == "drawing":
+        passed = re.findall(r"^test (\S+) \.\.\. ok$", output, re.M)
+        return CONTRAST in passed and any(test.startswith("tokapen::") for test in passed)
+    return True
+
+
+def bounded(args, timeout_seconds, env=None):
+    """Keep tool logs out of JSON. On POSIX stop the test descendants with Cargo."""
+    with subprocess.Popen(args, cwd=ROOT, env=env, start_new_session=os.name == "posix",
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          text=True, errors="replace") as process:
+        try:
+            output, _ = process.communicate(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            if os.name == "posix":
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                process.kill()
+            raise
+    return subprocess.CompletedProcess(args, process.returncode, stdout=output)
+
+
+def report(check, status, **fields):
+    print(json.dumps(dict(check=check, status=status, **fields)), flush=True)
+
+
+def app_step(name, args, catalog, timeout):
+    if name == "verify":
+        if not all(shutil.which(tool) for tool in ("git", "gitleaks")):
+            return "environment_missing"
+        result = bounded([sys.executable, "-B", str(ROOT / "tools/tokapen_harness.py"), "verify"], timeout)
+    elif name == "catalog":
+        expected = (ROOT / "craft-i18n.rev").read_text(encoding="ascii").strip()
+        result = bounded(["git", "-C", str(catalog), "rev-parse", "HEAD"], timeout)
+        if result.returncode or not re.fullmatch(r"[0-9a-f]{40}", expected) or result.stdout.strip() != expected:
+            return "environment_missing"
+    else:
+        with tempfile.TemporaryDirectory(prefix="tokapen-") as profile:
+            env = dict(os.environ, CRAFT_I18N_DIR=str(catalog), CRAFT_I18N_REQUIRED="1",
+                       PHOTOCRAFT_NO_PRINT="1", CARGO_TERM_COLOR="never",
+                       TOKAPEN_CONFIG_DIR=str(Path(profile).resolve()))
+            env.pop("TOKAPEN_WORKFLOW_CHILD", None)
+            result = bounded(["cargo", "test", "--locked", *args], timeout, env)
+        if not result.returncode and not app_result(name, result.stdout):
+            return "not_run"
+    return "failed" if result.returncode else "review_pending"
+
+
+def verify_app(jobs, timeout):
+    automatic = set(ready(jobs))
+    for key, job in jobs.items():
+        if job["check"] == "manual":
+            report(key, "manual_pending")
+        elif key not in automatic:
+            report(key, "not_run")
+    catalog = ROOT / (os.environ.get("CRAFT_I18N_DIR") or "target/tokapen-build/i18n")
+    status = "review_pending"
+    for name, args in (("verify", []), ("catalog", []), *APP_TESTS):
+        if status != "review_pending":
+            report(name, "not_run")
+            continue
+        report(name, "running")
+        try:
+            status = app_step(name, args, catalog, timeout)
+        except subprocess.TimeoutExpired:
+            status = "timeout"
+        except (OSError, UnicodeError):
+            status = "environment_missing"
+        report(name, status)
+    code = {"review_pending": 0, "environment_missing": 2, "timeout": 124}.get(status, 1)
+    report("verify-app", status, exit_code=code)
+    return code
+
+
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ["validate", "graph", "ready", "verify"]:
         commands.add_parser(name)
+    commands.add_parser("verify-app").add_argument("--timeout", type=int, default=1800, help="seconds per step")
     for name in ["show", "impact"]:
         commands.add_parser(name).add_argument("id")
     commands.add_parser("loop").add_argument("--limit", type=int, required=True)
     args = parser.parse_args()
+    if args.command == "verify-app":
+        if args.timeout < 1:
+            parser.error("positive timeout required")
+        try:
+            jobs = validate()
+        except (KeyError, TypeError, ValueError, OSError):
+            report("verify-app", "failed", exit_code=1)
+            return 1
+        return verify_app(jobs, args.timeout)
     jobs = validate()
     if hasattr(args, "id") and args.id not in jobs:
         parser.error("unknown task")
