@@ -30,6 +30,11 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
     }
     let Some(state) = &mut app.tokapen else { return false };
     input.events.retain_mut(|e| match e {
+        // egui resolves these requests only against a matching visible widget.
+        // An assistive click does not synthesize a pointer hold at the adult gate.
+        Event::AccessKitActionRequest(request) => {
+            request.data.is_none() && matches!(request.action, egui::accesskit::Action::Focus | egui::accesskit::Action::Click)
+        }
         Event::Text(_) | Event::Ime(_) if state.book.typing() => true,
         Event::Key { key: Key::Backspace | Key::Enter | Key::ArrowRight | Key::ArrowLeft, modifiers, .. } if state.book.typing() && modifiers.is_none() => true,
         Event::Key { key: Key::Escape, pressed: true, repeat: false, .. } => {

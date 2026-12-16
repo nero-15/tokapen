@@ -67,11 +67,25 @@ fn history(h: &App, undo: bool, redo: bool) {
     assert_eq!(target(h, "draw.redo").disabled, !redo);
 }
 
+fn assistive_click(h: &mut App, id: &str) {
+    h.query_all_by(|n| n.author_id() == Some(id)).next().expect("accessible control").click_accesskit();
+    h.run_steps(4);
+}
+
 fn workflow(width: f32) {
     let mut h = desktop(width);
     assert_eq!(target(&h, "home.new").label.as_deref(), Some("かく"));
-    click(&mut h, "home.new");
+    assert!(target(&h, "home.resume").disabled);
+    assistive_click(&mut h, "home.resume");
+    assert!(h.state().session.active().is_none());
+    assistive_click(&mut h, "home.new");
+    assert!(h.state().session.active().is_some(), "assistive click did not open a new sheet");
     history(&h, false, false);
+    assistive_click(&mut h, "tool.eraser");
+    assert_eq!(target(&h, "tool.eraser").selected, Some(Toggled::True));
+    assistive_click(&mut h, "color.e73343");
+    assert_eq!(target(&h, "tool.ink").selected, Some(Toggled::True));
+    assert_eq!(target(&h, "color.e73343").selected, Some(Toggled::True));
     assert_eq!(pixel(&h)[3], 0.);
     click(&mut h, "tool.eraser");
     assert_eq!(target(&h, "tool.eraser").selected, Some(Toggled::True));
@@ -104,7 +118,8 @@ fn workflow(width: f32) {
     assert_eq!(pixel(&h), red);
     click(&mut h, "draw.clear");
     assert_eq!(target(&h, "erase.accept").label.as_deref(), Some("けす"));
-    click(&mut h, "erase.cancel");
+    assert!(h.query_all_by(|n| n.author_id() == Some("erase.accept")).any(|n| n.accesskit_node().description().as_deref() == Some("ぜんぶ けす？")));
+    assistive_click(&mut h, "erase.cancel");
     assert_eq!(pixel(&h), red);
     // Enter only opens the confirmation. Escape dismisses it and restores
     // keyboard focus to the same command, without erasing the drawing.
