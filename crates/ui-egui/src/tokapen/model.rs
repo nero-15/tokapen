@@ -68,11 +68,36 @@ pub enum Pen {
     Neon,
     Stardust,
     Pearl,
+    Road,
+    Rails,
+    Feet,
+    Band,
+    Flutter,
+    Ribbon,
+    Grass,
+    Fur,
+    Foam,
+    Four,
+    Six,
+    Eight,
+    Spectrum,
+    Sky,
+    Cover,
+    Water,
+    Wash,
+    Dry,
+    Round,
+    CutStar,
+    Leaf,
+    Snap,
+    Pull,
+    Swirl,
+    Wave,
 }
 
 impl Pen {
     pub fn is_magic(self) -> bool {
-        matches!(self, Self::Neon | Self::Stardust | Self::Pearl)
+        self as usize >= TOOLS.len()
     }
 }
 
@@ -95,6 +120,9 @@ pub const TOOLS: [Pen; 15] = [
 ];
 
 pub struct Kit {
+    pub pressure: bool,
+    pub steady: bool,
+    pub(super) studio: super::screen::magic::Studio,
     pub magic_open: bool,
     pub magic_pen: Pen,
     pub(super) pad: super::screen::magic::Pad,
@@ -103,19 +131,22 @@ pub struct Kit {
     pub shade: usize,
     pub(super) mixed: Option<[u8; 3]>,
     pub(super) mixer: super::mix::Mixer,
-    widths: [usize; TOOLS.len() + 3],
+    widths: [usize; Pen::Wave as usize + 1],
     pub focused: bool,
 }
 
 impl Default for Kit {
     fn default() -> Self {
         Self {
+            pressure: false,
+            steady: false,
+            studio: Default::default(),
             pen: Pen::Ink,
             last: Pen::Ink,
             shade: 3,
             mixed: None,
             mixer: Default::default(),
-            widths: [1; TOOLS.len() + 3],
+            widths: [1; Pen::Wave as usize + 1],
             magic_open: false,
             magic_pen: Pen::Neon,
             pad: Default::default(),
@@ -126,7 +157,11 @@ impl Default for Kit {
 
 impl Kit {
     pub fn select(&mut self, pen: Pen) {
+        self.studio.cancel_gesture();
         self.pen = pen;
+        if pen == Pen::Bucket {
+            self.studio.stencil = None;
+        }
         if pen.is_magic() {
             self.magic_pen = pen;
         }
@@ -143,6 +178,9 @@ impl Kit {
         self.shade = shade;
     }
 
+    pub(super) fn set_magic_width(&mut self, pen: Pen, width: usize) {
+        self.widths[pen as usize] = width;
+    }
     pub(super) fn magic_width(&self, pen: Pen) -> usize {
         self.widths[pen as usize]
     }

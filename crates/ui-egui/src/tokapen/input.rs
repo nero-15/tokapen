@@ -30,8 +30,33 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
     }
     let Some(state) = &mut app.tokapen else { return false };
     input.events.retain_mut(|e| match e {
+        Event::Text(_) | Event::Ime(_) if state.book.typing() => true,
+        Event::Key { key: Key::Backspace | Key::Enter | Key::ArrowRight | Key::ArrowLeft, modifiers, .. } if state.book.typing() && modifiers.is_none() => true,
+        Event::Key { key: Key::Escape, pressed: true, repeat: false, .. } => {
+            state.studio.cancel = true;
+            false
+        }
+        Event::Key { key, pressed: true, repeat: false, modifiers, .. }
+            if modifiers.is_none() && matches!(key, Key::Enter | Key::Space | Key::Tab | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::ArrowDown) =>
+        {
+            if matches!(state.scene, Scene::Drawing)
+                && state.studio.page == super::studio::Page::Draw
+                && !state.printer.is_open()
+                && !state.exporter.is_open()
+                && !state.kit.magic_open
+                && !state.kit.mixing()
+                && !state.replay.active()
+            {
+                state.studio.key = Some(*key);
+                false
+            } else {
+                !matches!(state.scene, Scene::Gate(_) | Scene::Adult { .. }) && !state.replay.active()
+            }
+        }
         Event::Key { key, pressed: true, repeat: false, modifiers, .. } if modifiers.ctrl && !modifiers.alt && !modifiers.shift => {
             if matches!(state.scene, Scene::Drawing)
+                && state.studio.page == super::studio::Page::Draw
+                && !state.replay.active()
                 && !state.printer.is_open()
                 && !state.exporter.is_open()
                 && !state.kit.magic_open

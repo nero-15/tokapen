@@ -76,7 +76,7 @@ impl Store {
         }
         let now = ctx.input(|i| i.time);
         let revision = active.revision;
-        let remaining = self.clock.wait(now, revision, live);
+        let remaining = self.clock.wait_for_input(now, revision, live, ctx.input(|i| i.pointer.primary_pressed()));
         if remaining > 0. {
             ctx.request_repaint_after(Duration::from_secs_f64(remaining));
             return Ok(());
@@ -193,6 +193,52 @@ impl Store {
 }
 
 impl Store {
+    /// Recovery is read-only at the source. In particular, never rotate its
+    /// backups, change its permissions or repoint the active document here.
+    pub(super) fn rescue(&mut self, dir: &Path) -> Result<(), String> {
+        self.rescue_with(dir, photocraft_format::read_file, files::publish)
+    }
+
+    fn rescue_with(
+        &mut self,
+        dir: &Path,
+        read: impl Fn(&Path) -> std::io::Result<Vec<u8>>,
+        publish: impl FnOnce(&Path, &[u8]) -> std::io::Result<()>,
+    ) -> Result<(), String> {
+        const READ: &str = "読み取れないファイルがあります。元の作品は変更していません。";
+        const WRITE: &str = "救出先に保存できません。空き容量をご確認ください。";
+        if !self.root.is_absolute() || !self.root.symlink_metadata().is_ok_and(|m| m.is_dir()) || !files::inside(&self.root, dir) {
+            return Err(READ.into());
+        }
+        let (_, _, mut doc) = files::latest(dir, read, true).map_err(|failure| match failure {
+            files::Failure::Unreadable => READ,
+            files::Failure::Corrupt => "作品が破損し、正常な世代が見つかりません。",
+        })?;
+        let old = doc.id;
+        doc.id = DocId::fresh();
+        if doc.id == old {
+            doc.id = DocId::fresh();
+        }
+        let options = photocraft_format::SaveOptions { thumbnail: Some(photocraft_compose::thumbnail(&doc, 256)), ..Default::default() };
+        let bytes = photocraft_format::save_to_bytes(&doc, &options).map_err(|_| WRITE)?;
+        let dest = files::allocate(&self.root).map_err(|_| WRITE)?;
+        if !files::inside(&self.root, &dest) {
+            return Err(WRITE.into());
+        }
+        if publish(&dest, &bytes).is_err() {
+            // A new entry is published main-file last. Only clean up known
+            // staging files in this freshly allocated directory.
+            if files::inside(&self.root, &dest) && dest.join(MAIN).symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+                for name in ["thumb.png", "meta.json"] {
+                    let _ = std::fs::remove_file(dest.join(name));
+                }
+                let _ = std::fs::remove_dir(&dest);
+            }
+            return Err(WRITE.into());
+        }
+        self.refresh().map_err(|_| "救出しました。一覧を開き直してください。".into())
+    }
+
     // Export and duplication read a saved snapshot without opening the source tab,
     // rotating its backup generations, or exposing unsaved adult changes.
     pub(super) fn snapshot(&self, dir: &Path) -> Result<photocraft_doc::Document, String> {

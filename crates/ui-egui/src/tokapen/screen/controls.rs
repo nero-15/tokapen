@@ -9,9 +9,34 @@ use super::{
 use crate::PhotocraftApp;
 use egui::{Align2, Color32, FontId, Rect, Shape, Stroke, StrokeKind, Ui, vec2};
 
+/// Press or navigate to read the complete name without shrinking the paper.
+/// Paint on a non-interactive layer, clear of the finger and the next target.
+pub(super) fn magnify(ui: &Ui, target: Rect, label: &str) {
+    let bounds = ui.max_rect();
+    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("read-label")));
+    let galley = p.layout_no_wrap(label.to_owned(), FontId::proportional(22.), INK);
+    let size = galley.size() + vec2(26., 14.);
+    let limit = bounds.shrink2(size * 0.5 + vec2(3., 3.));
+    if !limit.is_positive() {
+        return;
+    }
+    let above = target.top() - 36. - size.y * 0.5;
+    let y = if above >= limit.top() { above } else { target.bottom() + 16. + size.y * 0.5 };
+    let c = limit.clamp(egui::pos2(target.center().x, y));
+    p.rect(Rect::from_center_size(c, size), 10., WHITE, (1.5, INK), StrokeKind::Inside);
+    p.galley(c - galley.size() * 0.5, galley, INK);
+}
+
 /// Keep the whole control clickable, including the gap around its painted face.
-fn control(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: Option<bool>, s: f32) -> bool {
-    let response = state_hit(ui, r, label, true, selected);
+fn control(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, selected: Option<bool>, s: f32) -> bool {
+    let response = state_hit(ui, r, id, label, true, selected);
+    if response.is_pointer_button_down_on() {
+        magnify(ui, r, label);
+    } else if response.hovered() {
+        response.clone().on_hover_ui(|ui| {
+            ui.label(egui::RichText::new(label).size(20.));
+        });
+    }
     let face = if response.is_pointer_button_down_on() { SELECTED } else { fill };
     let outline = if selected == Some(true) {
         Stroke::new(2.4 * s, INK)
@@ -27,22 +52,42 @@ fn control(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: Option<bool>,
 fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     let s = layout.scale;
     let mut action = None;
-    for (r, label, action_id) in [(layout.home(), "トップ", Action::Home), (layout.export(), "かきだす", Action::Export)] {
-        if control(ui, r, label, WHITE, None, s) {
+    for (r, id, label, action_id) in [
+        (layout.more(), "draw.more", "もっと", Action::More),
+        (layout.home(), "draw.home", "トップ", Action::Home),
+        (layout.export(), "draw.export", "かきだす", Action::Export),
+    ] {
+        if control(ui, r, id, label, WHITE, None, s) {
             action = Some(action_id);
         }
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(15. * s), INK);
+        let paper = app.session.active().filter(|_| id == "draw.home");
+        let offset = if paper.is_some() { 8. * s } else { 0. };
+        ui.painter().text(r.center() - vec2(0., offset), Align2::CENTER_CENTER, label, FontId::proportional(15. * s), INK);
+        if let Some(doc) = paper {
+            let dirty = doc.is_dirty() || app.live_stroke.is_some();
+            let at = r.center() + vec2(0., 10.) * s;
+            ui.painter().circle_filled(at - vec2(21., 0.) * s, 3.5 * s, if dirty { SUN } else { INK });
+            let status = if dirty {
+                "まだ"
+            } else if doc.path.is_some() {
+                "ほぞん"
+            } else {
+                "さら"
+            };
+            ui.painter().text(at + vec2(5., 0.) * s, Align2::CENTER_CENTER, status, FontId::proportional((10. * s).max(9.)), INK);
+        }
     }
     let magic = layout.magic();
-    if control(ui, magic, "まほう", Color32::from_rgb(238, 226, 253), Some(kit.pen.is_magic()), s) {
+    if control(ui, magic, "draw.magic", "まほう", Color32::from_rgb(238, 226, 253), Some(kit.pen.is_magic()), s) {
         action = Some(Action::Magic);
     }
     tool_icon(ui.painter(), magic.center() - vec2(22., 0.) * s, 0.28 * s, kit.magic_pen);
-    ui.painter().text(magic.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "まほう", FontId::proportional(13. * s), INK);
+    ui.painter().text(magic.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "まほう", FontId::proportional((13. * s).max(10.)), INK);
     for (i, (label, command)) in
         [("さくひん", Action::Gallery), ("もどす", Action::Undo), ("すすむ", Action::Redo), ("ぷりんと", Action::Print)].into_iter().enumerate()
     {
         let r = layout.header(i);
+        let id = ["draw.gallery", "draw.undo", "draw.redo", "draw.print"][i];
         let enabled = app.session.active().is_some_and(|d| match command {
             Action::Undo => d.history.can_undo(),
             Action::Redo => d.history.can_redo(),
@@ -56,78 +101,89 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
             PANEL
         };
         if !enabled {
-            state_hit(ui, r, label, false, None);
-        } else if control(ui, r, label, fill, None, s) {
+            state_hit(ui, r, id, label, false, None);
+        } else if control(ui, r, id, label, fill, None, s) {
             action = Some(command);
         }
         let mut p = ui.painter().clone();
         if !enabled {
             p.set_opacity(0.53);
         }
-        glyph(&p, r.center() - vec2(0.31 * r.width(), 0.), 0.46 * s, i);
-        p.text(r.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(13. * s), INK);
+        if !layout.portrait {
+            glyph(&p, r.center() - vec2(0.31 * r.width(), 0.), 0.46 * s, i);
+        }
+        p.text(r.center() + vec2(if layout.portrait { 0. } else { 11. }, 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((13. * s).max(10.)), INK);
     }
     for (i, label) in ["ほそい", "ふつう", "ふとい"].into_iter().enumerate() {
         let r = layout.width(i);
-        if control(ui, r, label, WHITE, Some(i == kit.width()), s) {
+        if control(ui, r, ["width.thin", "width.medium", "width.thick"][i], label, WHITE, Some(i == kit.width()), s) {
             action = Some(Action::Width(i));
         }
         ui.painter().circle_filled(r.center() - vec2(17., 0.) * s, [2.5, 4.5, 7.][i] * s, INK);
-        ui.painter().text(r.center() + vec2(8., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(11. * s), INK);
+        ui.painter().text(r.center() + vec2(8., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((11. * s).max(9.)), INK);
     }
     let replay = layout.replay();
-    if control(ui, replay, "もういっかい", WHITE, None, s) {
+    if control(ui, replay, "draw.replay", "もういっかい", WHITE, None, s) {
         action = Some(Action::Replay);
     }
     replay_icon(ui.painter(), replay.center() - vec2(43., 0.) * s, 0.8 * s);
-    ui.painter().text(replay.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "もういっかい", FontId::proportional(13. * s), INK);
+    ui.painter().text(replay.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "もういっかい", FontId::proportional((13. * s).max(10.)), INK);
     let r = layout.focus();
     let label = if kit.focused { "もどる" } else { "ひろく" };
-    if control(ui, r, label, WHITE, Some(kit.focused), s) {
+    if control(ui, r, "draw.focus", label, WHITE, Some(kit.focused), s) {
         action = Some(Action::Focus);
     }
     focus_icon(ui.painter(), r.center() - vec2(26., 0.) * s, 0.85 * s, kit.focused);
-    ui.painter().text(r.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(13. * s), INK);
+    ui.painter().text(r.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((13. * s).max(10.)), INK);
     action
 }
+
+pub(super) const TOOL_NAMES: [&str; TOOLS.len()] =
+    ["ぺん", "くれよん", "ふで", "けしごむ", "ばけつ", "みずたま", "すぷれー", "まーかー", "にじ", "ほし", "かがみ", "はなび", "はな", "はーと", "かみふぶき"];
 
 fn tools(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     let s = layout.scale;
     let mut action = None;
-    let names: [&str; TOOLS.len()] = [
-        "ぺん",
-        "くれよん",
-        "ふで",
-        "けしごむ",
-        "ばけつ",
-        "みずたま",
-        "すぷれー",
-        "まーかー",
-        "にじ",
-        "ほし",
-        "かがみ",
-        "はなび",
-        "はな",
-        "はーと",
-        "かみふぶき",
-    ];
-
     for (i, pen) in TOOLS.into_iter().enumerate() {
-        let name = names[pen as usize];
+        let name = TOOL_NAMES[pen as usize];
+        let id = [
+            "tool.ink",
+            "tool.chalk",
+            "tool.soft",
+            "tool.eraser",
+            "tool.bucket",
+            "tool.dots",
+            "tool.spray",
+            "tool.marker",
+            "tool.rainbow",
+            "tool.star",
+            "tool.mirror",
+            "tool.firework",
+            "tool.flower",
+            "tool.heart",
+            "tool.confetti",
+        ][pen as usize];
         let r = layout.tool(i);
-        if control(ui, r, name, WHITE, Some(kit.pen == pen), s) {
+        if control(ui, r, id, name, WHITE, Some(kit.pen == pen), s) {
             action = Some(Action::Tool(pen));
         }
         tool_icon(ui.painter(), r.center() - vec2(0., 10.) * s, 0.54 * s, pen);
-        let font = if name.chars().count() > 4 { 10. } else { 12. };
-        ui.painter().text(r.center() + vec2(0., 19.) * s, Align2::CENTER_CENTER, name, FontId::proportional(font * s), INK);
+        let short = if r.width() < 55. && name == "かみふぶき" { "ふぶき" } else { name };
+        let font = (12. * s).max(10.).min((r.width() - 2.) / short.chars().count() as f32);
+        ui.painter().text(r.center() + vec2(0., 19.) * s, Align2::CENTER_CENTER, short, FontId::proportional(font), INK);
     }
     let clear = layout.clear();
-    if control(ui, clear, "ぜんぶけす", WHITE, None, s) {
+    if control(ui, clear, "draw.clear", "ぜんぶけす", WHITE, None, s) {
         action = Some(Action::ConfirmErase);
     }
     clear_icon(ui.painter(), clear.center() - vec2(0., 10.) * s, s);
-    ui.painter().text(clear.center() + vec2(0., 19.) * s, Align2::CENTER_CENTER, "ぜんぶけす", FontId::proportional(10. * s), INK);
+    ui.painter().text(
+        clear.center() + vec2(0., 19.) * s,
+        Align2::CENTER_CENTER,
+        if clear.width() < 55. { "ぜんけし" } else { "ぜんぶけす" },
+        FontId::proportional(10.),
+        INK,
+    );
     action
 }
 
@@ -140,19 +196,31 @@ fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     p.rect_filled(sample, (10. * s) as u8, WHITE);
     p.circle(sample.center() - vec2(55., 0.) * s, 14. * s, Color32::from_rgb(r, g, b), edge);
     p.text(
-        sample.center() + vec2(15., 0.) * s,
+        sample.center() + vec2(12., -9.) * s,
         Align2::CENTER_CENTER,
         if kit.mixed.is_some() { "まぜたいろ" } else { NAMES[kit.shade] },
         FontId::proportional(15. * s),
         INK,
     );
 
+    let light = (299 * r as u32 + 587 * g as u32 + 114 * b as u32) / 1000;
+    let level = if light < 85 {
+        "くらい"
+    } else if light < 170 {
+        "なか"
+    } else {
+        "あかるい"
+    };
+    p.text(sample.center() + vec2(12., 10.) * s, Align2::CENTER_CENTER, format!("{level} ・ ひろう"), FontId::proportional((12. * s).max(10.)), INK);
     let mut action = None;
+    if !kit.mixing() && state_hit(ui, sample, "draw.picker", "いろをひろう", true, None).clicked() {
+        action = Some(Action::Picker);
+    }
     let mix = layout.mix();
     if kit.mixing() {
         p.text(mix.center(), Align2::CENTER_CENTER, "いろを えらぼう", FontId::proportional(15. * s), INK);
     } else {
-        if control(ui, mix, "まぜまぜ", WHITE, None, s) {
+        if control(ui, mix, "draw.mix", "まぜまぜ", WHITE, None, s) {
             action = Some(Action::Mix(Command::Start));
         }
         mix_icon(p, mix.center() - vec2(45., 0.) * s, s);
@@ -162,15 +230,25 @@ fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
         let rect = layout.color(i);
         let center = rect.center();
         let selected = if kit.mixing() { kit.mixer.picks().contains(&Some(i)) } else { kit.mixed.is_none() && i == kit.shade && kit.pen != Pen::Eraser };
-        let response = state_hit(ui, rect, NAMES[i], true, Some(selected));
+        let response = state_hit(ui, rect, &format!("color.{r:02x}{g:02x}{b:02x}"), NAMES[i], true, Some(selected));
         if response.clicked() {
             action = Some(if kit.mixing() { Action::Mix(Command::Pick(i)) } else { Action::Color(i) });
+        }
+        if response.is_pointer_button_down_on() {
+            magnify(ui, rect, NAMES[i]);
+        } else if response.hovered() {
+            response.clone().on_hover_ui(|ui| {
+                ui.label(egui::RichText::new(NAMES[i]).size(19.));
+            });
         }
         let radius = if response.hovered() { 16.5 } else { 15.5 };
         p.circle(center, radius * s, Color32::from_rgb(r, g, b), edge);
         if selected {
             p.circle_stroke(center, 18.5 * s, Stroke::new(2.5 * s, INK));
-            p.add(Shape::line(vec![center + vec2(-7., 0.) * s, center + vec2(-2., 5.) * s, center + vec2(8., -6.) * s], Stroke::new(3. * s, check_color(i))));
+            let mark = vec![center + vec2(-7., 0.) * s, center + vec2(-2., 5.) * s, center + vec2(8., -6.) * s];
+            let fg = check_color(i);
+            p.add(Shape::line(mark.clone(), Stroke::new(5. * s, if fg == INK { WHITE } else { INK })));
+            p.add(Shape::line(mark, Stroke::new(3. * s, fg)));
         }
     }
     action
@@ -209,10 +287,10 @@ fn mixing(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     swatch(190., 70., result, "まぜたいろ");
     let cancel = layout.mix_choice(false);
     let accept = layout.mix_choice(true);
-    let stop = control(ui, cancel, "やめる", PANEL, None, s);
+    let stop = control(ui, cancel, "mix.cancel", "やめる", PANEL, None, s);
     text(-110., 140., 24., "やめる");
     let apply = if result.is_some() {
-        let clicked = control(ui, accept, "つかう", SELECTED, None, s);
+        let clicked = control(ui, accept, "mix.accept", "つかう", SELECTED, None, s);
         text(110., 140., 24., "つかう");
         clicked
     } else {

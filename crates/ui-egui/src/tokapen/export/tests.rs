@@ -132,3 +132,40 @@ fn empty_paper_is_not_exported_and_portrait_fits_without_cropping() {
     assert!((x * 2. + w - image::A4.0).abs() < 0.01);
     assert!(x > 0. && y.abs() < 0.01 && (h - image::A4.1).abs() < 0.01 && (w * 2. - h).abs() < 0.01);
 }
+
+#[test]
+fn pdf_round_trip_keeps_four_edges_and_thin_ink_on_a_transparent_portrait() {
+    let mut source = Document::new("private-name", Size::new(64, 96), ColorMode::Rgb, SampleType::U8);
+    let mut layer = Layer::raster("photograph", source.pixel_format());
+    for (x, y) in [(0, 0), (0, 90), (58, 0), (58, 90)] {
+        for j in y..y + 6 {
+            for i in x..x + 6 {
+                layer.surface_mut().unwrap().write_pixel(i, j, &[1., 0., 0., 1.]);
+            }
+        }
+    }
+    source.layers.push(layer);
+    let mut ink = Layer::raster("ink", source.pixel_format());
+    for i in 0..64 {
+        ink.surface_mut().unwrap().write_pixel(i, 48, &[0., 0., 1., 1.]);
+    }
+    source.layers.push(ink);
+    let bytes = encode(render(&source).unwrap(), Kind::Pdf).unwrap();
+    let options = photocraft_io::ImportOptions { pdf_dpi: 72., ..Default::default() };
+    let doc = photocraft_io::import_with_options("sample.pdf", &bytes, &options).unwrap().document;
+    let pixels = photocraft_compose::flatten(&doc);
+    let (w, h) = (doc.size.width, doc.size.height);
+    let sample = |x: f32, y: f32| {
+        let px = (w as f32 / 2. + (x - 32.) * h as f32 / 96.) as u32;
+        pixels.px[((y * h as f32 / 96.) as u32 * w + px) as usize]
+    };
+    for x in [3., 61.] {
+        for y in [3., 93.] {
+            let p = sample(x, y);
+            assert!(p[0] > 0.9 && p[1] < 0.1 && p[2] < 0.1);
+        }
+    }
+    let blue = sample(32., 48.5);
+    assert!(blue[2] > 0.8 && blue[0] < 0.5, "{blue:?}");
+    assert!(sample(32., 24.).iter().all(|&v| v > 0.9));
+}

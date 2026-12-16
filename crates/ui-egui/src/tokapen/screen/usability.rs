@@ -32,12 +32,12 @@ fn measure_visible_controls_and_nearest_gaps() {
     for (w, h) in SCREENS {
         let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
         let l = Layout::new(bounds);
-        let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear(), l.home(), l.magic(), l.export()];
+        let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
         buttons.extend((0..4).map(|i| l.header(i)));
         buttons.extend((0..3).map(|i| l.width(i)));
         buttons.extend((0..TOOLS.len()).map(|i| l.tool(i)));
         buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
-        assert_eq!(buttons.len(), 85);
+        assert_eq!(buttons.len(), 87);
 
         let mut nearest = f32::INFINITY;
         let mut shortest = f32::INFINITY;
@@ -56,7 +56,7 @@ fn measure_visible_controls_and_nearest_gaps() {
         let clear_gap = l.clear().left() - l.tool(14).right();
         let print_gap = l.header(3).left() - l.focus().right();
         assert!(clear_gap + 0.001 >= 2. * l.scale && print_gap + 0.001 >= 6. * l.scale);
-        println!("{w}x{h} points, 85 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}");
+        println!("{w}x{h} points, 87 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}");
     }
 }
 
@@ -76,8 +76,8 @@ fn edge_clicks_choose_the_intended_action_on_each_screen() {
         assert!(matches!(press(layout.clear().left_center() + inset), Some(Action::ConfirmErase)));
         assert!(matches!(press(layout.focus().right_center() - inset), Some(Action::Focus)));
         assert!(matches!(press(layout.header(3).left_center() + inset), Some(Action::Print)));
-        assert!(matches!(press(layout.color(54).right_center() - inset), Some(Action::Color(54))));
-        assert!(matches!(press(layout.color(55).left_center() + inset), Some(Action::Color(55))));
+        assert!(matches!(press(layout.color(54).center()), Some(Action::Color(54))));
+        assert!(matches!(press(layout.color(55).center()), Some(Action::Color(55))));
         assert!(matches!(press(layout.mix().center_bottom() - vec2(0., 1.)), Some(Action::Mix(Command::Start))));
         assert!(matches!(press(layout.color(1).center_top() + vec2(0., 1.)), Some(Action::Color(1))));
 
@@ -97,5 +97,45 @@ fn edge_clicks_choose_the_intended_action_on_each_screen() {
         for (offset, expected) in [(-24., false), (24., true)] {
             assert_eq!(confirm(pos2(center.x + offset, center.y)), Some(expected));
         }
+    }
+}
+
+#[test]
+fn tab_arrows_and_accept_follow_visible_palette_rows() {
+    use egui::Key::*;
+    for (w, h, expect) in [(1366., 768., 1), (500., 800., 4)] {
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+        app.enable_tokapen();
+        let mut state = app.tokapen.take().unwrap();
+        let ctx = app.ctx().clone();
+        let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(w, h)));
+        let initial = state.kit.rgb();
+        ctx.run_ui(Default::default(), |ui| {
+            state.studio.focus = None;
+            for key in [Tab, Tab, ArrowRight] {
+                state.studio.key = Some(key);
+                assert!(state.keyboard(ui, &layout).is_none());
+            }
+            assert_eq!(state.kit.rgb(), initial);
+            state.studio.key = Some(Enter);
+            assert!(matches!(state.keyboard(ui,&layout),Some(Action::Color(index)) if index==expect));
+            state.studio.key = Some(ArrowDown);
+            assert!(state.keyboard(ui, &layout).is_none());
+            state.studio.key = Some(Space);
+            assert!(matches!(state.keyboard(ui, &layout), Some(Action::Color(5))));
+            for key in [Tab, Tab, ArrowLeft] {
+                state.studio.key = Some(key);
+                assert!(state.keyboard(ui, &layout).is_none());
+            }
+            state.studio.key = Some(Enter);
+            assert!(matches!(state.keyboard(ui, &layout), Some(Action::ConfirmErase)));
+            state.studio.key = Some(ArrowLeft);
+            assert!(state.keyboard(ui, &layout).is_none());
+            state.studio.key = Some(Space);
+            assert!(matches!(state.keyboard(ui, &layout), Some(Action::Print)));
+            assert!(state.keyboard(ui, &layout).is_none());
+        })
+        .textures_delta
+        .clear();
     }
 }

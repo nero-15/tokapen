@@ -224,3 +224,111 @@ fn a_failed_initial_thumbnail_does_not_publish_a_ghost_copy() {
     assert!(!dir.join("art.pcraft").exists());
     assert!(super::files::list(root.path()).unwrap().is_empty());
 }
+
+#[test]
+fn rescue_skips_read_denials_and_corruption_without_touching_any_generation() {
+    use std::io::ErrorKind;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = Store::at(tmp.path().to_owned());
+    let dir = super::files::allocate(tmp.path()).unwrap();
+    let mut app = paper();
+    let source = app.session.active().unwrap().doc.clone();
+    let good = photocraft_format::save_to_bytes(&source, &Default::default()).unwrap();
+    let main = dir.join("art.pcraft");
+    let prev = dir.join("art.prev-1.pcraft");
+    let backup = dir.join("art.prev-2.pcraft");
+    fs::write(&main, b"unreadable").unwrap();
+    fs::write(&prev, b"broken").unwrap();
+    fs::write(&backup, &good).unwrap();
+    let read = |p: &std::path::Path| if p == main { Err(ErrorKind::PermissionDenied.into()) } else { fs::read(p) };
+    let unchanged = || {
+        assert_eq!(fs::read(&main).unwrap(), b"unreadable");
+        assert_eq!(fs::read(&prev).unwrap(), b"broken");
+        assert_eq!(fs::read(&backup).unwrap(), good);
+    };
+    let denied = store.rescue_with(&dir, |_| Err(ErrorKind::PermissionDenied.into()), super::files::publish).unwrap_err();
+    assert!(denied.contains("読み取"));
+    let broken = store.rescue_with(&dir, |_| Ok(b"broken".to_vec()), super::files::publish).unwrap_err();
+    assert!(broken.contains("破損"));
+    let full = store
+        .rescue_with(&dir, read, |dest, _| {
+            fs::write(dest.join("thumb.png"), b"partial")?;
+            Err(ErrorKind::StorageFull.into())
+        })
+        .unwrap_err();
+    assert!(full.contains("空き容量"));
+    unchanged();
+    assert_eq!(super::files::list(tmp.path()).unwrap().len(), 1);
+    assert_eq!(fs::read_dir(tmp.path()).unwrap().count(), 1);
+    store.rescue_with(&dir, read, super::files::publish).unwrap();
+    unchanged();
+    let new = store.entries.iter().find(|e| e.dir != dir).unwrap().dir.clone();
+    assert!(new.join("thumb.png").is_file());
+    store.open(&mut app, &new).unwrap();
+    let recovered = &app.session.active().unwrap().doc;
+    assert_ne!(recovered.id, source.id);
+    assert_eq!(photocraft_compose::thumbnail(recovered, 64), photocraft_compose::thumbnail(&source, 64));
+    unchanged();
+}
+
+#[cfg(unix)]
+#[test]
+fn rescue_ignores_linked_and_out_of_range_backups() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = Store::at(tmp.path().to_owned());
+    let dir = super::files::allocate(tmp.path()).unwrap();
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    let real = app.session.active().unwrap().path.clone().unwrap();
+    let bytes = fs::read(&real).unwrap();
+    std::os::unix::fs::symlink(&real, dir.join("art.pcraft")).unwrap();
+    fs::write(dir.join("art.prev-4.pcraft"), &bytes).unwrap();
+    assert!(store.rescue(&dir).is_err());
+    fs::write(dir.join("art.prev-3.pcraft"), &bytes).unwrap();
+    store.rescue(&dir).unwrap();
+    assert_eq!(fs::read(&real).unwrap(), bytes);
+    assert!(dir.join("art.pcraft").is_symlink());
+}
+
+#[test]
+fn denied_main_requires_a_separate_copy_and_unrelated_drawings_still_open() {
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().to_owned());
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    let path = app.session.active().unwrap().path.clone().unwrap();
+    let good = fs::read(&path).unwrap();
+    let dir = super::files::allocate(root.path()).unwrap();
+    let main = dir.join("art.pcraft");
+    fs::write(&main, b"unreadable").unwrap();
+    fs::write(dir.join("art.prev-1.pcraft"), &good).unwrap();
+    let read = |p: &std::path::Path| if p == main { Err(std::io::ErrorKind::PermissionDenied.into()) } else { fs::read(p) };
+    assert!(matches!(super::files::latest(&dir, read, false), Err(super::files::Failure::Unreadable)));
+    store.rescue_with(&dir, read, super::files::publish).unwrap();
+    assert_eq!(fs::read(&main).unwrap(), b"unreadable");
+    let mut other = paper();
+    assert!(store.open(&mut other, std::path::Path::new(&path).parent().unwrap()).unwrap());
+    assert!(other.session.active().unwrap().doc.layers[1].surface().unwrap().pixel(12, 12)[3] > 0.);
+}
+
+#[test]
+fn duplicating_saved_sheet_does_not_close_the_unsaved_adult_tab() {
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().to_owned());
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    let source = store.entries[0].dir.clone();
+    let original = fs::read(source.join("art.pcraft")).unwrap();
+    app.run("edit.clear", json!({})).unwrap();
+    let old = app.session.active().unwrap().doc.id;
+    app.run("file.new", json!({"width":24,"height":32,"background":"white"})).unwrap();
+    store.duplicate(&mut app, &source).unwrap();
+    assert_eq!(app.session.documents()[0].doc.id, old);
+    assert!(app.session.documents()[0].is_dirty());
+    assert_eq!(fs::read(source.join("art.pcraft")).unwrap(), original);
+    let new = app.session.active().unwrap().path.clone().unwrap();
+    let copy = std::path::Path::new(&new).parent().unwrap();
+    assert_ne!(copy, source);
+    assert!(store.snapshot(copy).unwrap().layers[1].surface().unwrap().pixel(12, 12)[3] > 0.);
+}

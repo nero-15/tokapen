@@ -13,12 +13,15 @@ const TEAL: Color32 = Color32::from_rgb(12, 96, 122);
 #[derive(Default)]
 pub(super) struct MenuState {
     collapsed: bool,
+    rescue_status: Option<String>,
     query: String,
     pending_remove: Option<u128>,
     pub(super) status: Option<&'static str>,
 }
 
 enum Action {
+    Rescue(std::path::PathBuf),
+    Switch(usize),
     Close,
     Child,
     Photo,
@@ -40,7 +43,16 @@ fn run(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str) -> bool {
 }
 
 impl MenuState {
-    fn panel(&mut self, app: &PhotocraftApp, ui: &mut Ui, album: &mut super::album::Album, busy: bool) -> Option<Action> {
+    fn panel(
+        &mut self,
+        app: &PhotocraftApp,
+        ui: &mut Ui,
+        album: &mut super::album::Album,
+        store: &super::store::Store,
+        child: Option<photocraft_doc::DocId>,
+        prefs: &mut super::studio::Settings,
+        busy: bool,
+    ) -> Option<Action> {
         let mut action = None;
         let size = ui.ctx().content_rect().size();
         ui.set_width((size.x - 68.).clamp(240., 740.));
@@ -86,6 +98,12 @@ impl MenuState {
                     ui.label("保存先を確認できません。ユーザーフォルダーをご確認ください。");
                 }
             });
+            if let Some((_, hint)) = catalog::intent(&self.query) {
+                ui.label(RichText::new(hint).color(INK));
+            }
+            if !self.query.trim().is_empty() && app.session.active().is_none() {
+                ui.label("先に「写真を開く」で画像を選んでください。");
+            }
             let mut any = false;
             for group in catalog::GROUPS {
                 let items: Vec<_> = catalog::ITEMS.iter().filter(|item| item.group == *group && item.matches(&self.query)).collect();
@@ -100,7 +118,29 @@ impl MenuState {
                     ui.columns(columns, |uis| {
                         for (col, item) in uis.iter_mut().zip(row) {
                             let option = button(item.label, item.command == "file.open").min_size(vec2(col.available_width(), 38.));
-                            let response = col.push_id(item.command, |ui| ui.add_enabled(enabled(app, item.command), option)).inner;
+                            let allowed = enabled(app, item.command);
+                            let response = col.push_id(item.command, |ui| ui.add_enabled(allowed, option)).inner;
+                            if !allowed && !self.query.trim().is_empty() {
+                                let why = if app.saving() || busy {
+                                    "処理中です。完了をお待ちください。"
+                                } else if app.session.active().is_none() {
+                                    "画像を開いてください。"
+                                } else if item.command == "image.crop" {
+                                    "画像上の範囲を選択してください。"
+                                } else if item.command == "edit.undo" || item.command == "edit.redo" {
+                                    "対象の履歴がありません。"
+                                } else if app.session.active().is_some_and(|st| {
+                                    st.active_layer.is_some_and(|id| {
+                                        let locks = st.doc.effective_locks(id);
+                                        locks.all || locks.pixels
+                                    })
+                                }) {
+                                    "ロックされていないレイヤーを選択してください。"
+                                } else {
+                                    "編集できる画像レイヤーを選択してください。"
+                                };
+                                col.label(RichText::new(why).color(INK));
+                            }
                             if response.on_disabled_hover_text("画像を開き、編集できるレイヤーを選んでください").clicked() {
                                 action = Some(Action::Run(item.command));
                             }
@@ -112,6 +152,47 @@ impl MenuState {
                 ui.label("該当する機能がありません。別の言葉で検索してください。");
             }
             ui.add_space(6.);
+            for (index, _) in app.session.documents().iter().enumerate().filter(|(_, st)| st.is_dirty() && Some(st.doc.id) != child) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("未保存のタブ {}", index + 1));
+                    if app.session.active_index() != Some(index) {
+                        if ui.add_enabled(!app.saving(), button("編集に戻る", false)).clicked() {
+                            action = Some(Action::Switch(index));
+                        }
+                    } else {
+                        for (label, id) in [("別名で保存する", "file.saveAs"), ("閉じる前に確認", "file.close")] {
+                            if ui.add_enabled(!app.saving() && enabled(app, id), button(label, false)).clicked() {
+                                action = Some(Action::Run(id));
+                            }
+                        }
+                    }
+                });
+            }
+            ui.collapsing("こどもの筆と表示", |ui| {
+                let changed = ui.checkbox(&mut prefs.pressure, "筆圧を使う").changed()
+                    | ui.checkbox(&mut prefs.steady, "手ぶれを減らす").changed()
+                    | ui.checkbox(&mut prefs.still, "動きを減らす").changed()
+                    | ui.checkbox(&mut prefs.left, "色を左側に置く").changed();
+                if changed && prefs.save().is_err() {
+                    self.status = Some("表示設定を保存できませんでした。");
+                }
+            });
+            ui.collapsing("作品を別の絵として救出", |ui| {
+                ui.label("最新の読み取れる世代をコピーします。元の作品は変わりません。");
+                for (i, entry) in store.entries.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        if let Some(tex) = &entry.preview {
+                            ui.add(egui::Image::new(tex).max_size(vec2(70., 50.)));
+                        }
+                        if ui.button(format!("作品 {} を救出", i + 1)).clicked() {
+                            action = Some(Action::Rescue(entry.dir.clone()));
+                        }
+                    });
+                }
+                if let Some(msg) = &self.rescue_status {
+                    ui.label(msg);
+                }
+            });
             if ui.add(button("今日の印刷枚数をリセット", false)).clicked() {
                 action = Some(Action::Reset);
             }
@@ -211,11 +292,30 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
         });
     } else {
         let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
-        let modal = egui::Modal::new(Id::unique("tokapen-features"))
-            .frame(frame)
-            .show(ctx, |ui| state.adult_menu.panel(app, ui, &mut state.album, std::sync::Arc::strong_count(&state.photo_worker) > 1));
+        let modal = egui::Modal::new(Id::unique("tokapen-features")).frame(frame).show(ctx, |ui| {
+            state.adult_menu.panel(
+                app,
+                ui,
+                &mut state.album,
+                &state.store,
+                state.paper.map(|p| p.doc),
+                &mut state.studio.settings,
+                std::sync::Arc::strong_count(&state.photo_worker) > 1,
+            )
+        });
         let close = modal.should_close();
         match modal.inner {
+            Some(Action::Rescue(dir)) => {
+                state.adult_menu.rescue_status = Some(match state.store.rescue(&dir) {
+                    Ok(()) => "コピーを作品一覧に保存しました。".into(),
+                    Err(reason) => reason,
+                });
+            }
+            Some(Action::Switch(index)) => {
+                app.session.set_active(index);
+                app.sync_views();
+                state.adult_menu.collapsed = true;
+            }
             Some(Action::Run(id)) => {
                 if run(app, ctx, id) {
                     state.adult_menu.collapsed = true;

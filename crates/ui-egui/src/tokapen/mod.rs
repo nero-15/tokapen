@@ -1,12 +1,16 @@
 //! The native child workspace. The same session and document remain live in adult mode.
 mod adult;
 mod album;
+mod book;
 mod brushes;
 mod bucket;
+mod collage;
 mod export;
 mod gallery;
 mod home;
 mod input;
+#[cfg(test)]
+mod latency;
 mod lifecycle;
 mod mix;
 mod model;
@@ -17,6 +21,7 @@ mod print;
 mod replay;
 mod screen;
 mod store;
+mod studio;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +31,7 @@ use egui::{Color32, Ui, ViewportCommand};
 pub(super) use input::filter;
 pub(super) use lifecycle::logic;
 use model::{Gate, Kit};
+#[cfg(test)]
 use paper::history;
 use std::path::PathBuf;
 
@@ -55,6 +61,9 @@ enum Scene {
 }
 
 pub(crate) struct State {
+    studio: studio::Studio,
+    book: book::Book,
+    collage: collage::Collage,
     adult_menu: adult::MenuState,
     photo_worker: std::sync::Arc<()>,
     photo_job: Option<photo::Job>,
@@ -78,6 +87,9 @@ impl PhotocraftApp {
     pub fn enable_tokapen(&mut self) {
         self.child_canvas = true;
         self.tokapen = Some(Box::new(State {
+            studio: studio::Studio::load(),
+            book: Default::default(),
+            collage: Default::default(),
             adult_menu: Default::default(),
             photo_job: None,
             photo_worker: Default::default(),
@@ -132,6 +144,11 @@ impl State {
                 return Err("おとなを よんでね".into());
             }
         }
+        if self.studio.cancel {
+            self.studio.cancel = false;
+            self.cancel_child(app, &ctx)?;
+            return Ok(());
+        }
         if self.exporter.is_open() {
             self.keys.clear();
             self.exporter.show(ui);
@@ -143,22 +160,33 @@ impl State {
         }
         match &mut self.scene {
             Scene::Drawing => {
+                let was_unsaved = app.session.active().is_some_and(|s| s.path.is_none());
                 if let Err(error) = self.store.tick(app, &ctx) {
                     self.error = Some(error);
                 }
+                if was_unsaved && app.session.active().is_some_and(|s| s.path.is_some()) {
+                    self.persist_colors(app);
+                }
+                if self.studio.page != studio::Page::Draw {
+                    self.keys.clear();
+                    self.show_studio(app, ui)?;
+                    return Ok(());
+                }
                 self.replay.record(app);
+                self.replay.still = self.studio.settings.still;
                 if self.replay.show(ui) {
                     self.keys.clear();
                     return Ok(());
                 }
-                for edit in self.keys.drain(..) {
-                    history(app, edit == input::Edit::Redo);
+                for edit in std::mem::take(&mut self.keys) {
+                    self.step_history(app, edit == input::Edit::Redo)?;
                 }
                 self.draw(app, ui)?;
                 self.replay.record(app);
             }
             Scene::Home => self.show_home(app, ui)?,
             Scene::Album => self.show_album(app, ui)?,
+            Scene::Gallery if self.studio.page == studio::Page::Copy => self.show_studio(app, ui)?,
             Scene::Gallery => self.show_gallery(app, ui)?,
             Scene::Gate(gate) => {
                 if let Some(answer) = screen::gate(ui, gate) {
@@ -171,6 +199,14 @@ impl State {
                         model::Answer::Adult => {
                             self.error = None;
                             self.adult_menu = Default::default();
+                            if self.studio.unsaved {
+                                if let Some(index) = app.session.documents().iter().position(|d| d.is_dirty() && Some(d.doc.id) != self.paper.map(|p| p.doc)) {
+                                    app.session.set_active(index);
+                                    app.sync_views();
+                                    self.adult_menu.status = Some("未保存の編集を表示中です。別名で保存するか、閉じて編集を続けてください。");
+                                }
+                                self.studio.unsaved = false;
+                            }
                             self.replay = Default::default();
                             self.fill = None;
                             self.scene = Scene::Adult { last_input: ctx.input(|i| i.time) };

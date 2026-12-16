@@ -217,6 +217,12 @@ pub(super) fn tool_icon(p: &Painter, c: Pos2, s: f32, pen: Pen) {
             p.line_segment([at(-8., -21.), at(0., -5.)], line);
             p.circle_filled(at(22., 12.), 6. * s, Color32::from_rgb(56, 148, 183));
         }
+        _ => {
+            p.line_segment([at(-18., 16.), at(14., -12.)], Stroke::new(7. * s, INK));
+            for (x, y) in [(13., -11.), (-16., -10.), (19., 12.)] {
+                p.circle_filled(at(x, y), 5. * s, Color32::from_rgb(255, 184, 50));
+            }
+        }
     }
 }
 
@@ -248,5 +254,77 @@ pub(super) fn mix_icon(p: &Painter, c: Pos2, s: f32) {
     for (x, y, color) in [(-6., -3., Color32::from_rgb(248, 154, 148)), (6., -3., Color32::from_rgb(126, 194, 234)), (0., 5., Color32::from_rgb(185, 157, 221))]
     {
         p.circle(c + vec2(x, y) * s, 7. * s, color, Stroke::new(1.3 * s, INK));
+    }
+}
+
+/// Category pictograms share a small grid so the tabs remain useful to non-readers.
+pub(super) fn magic_icon(p: &Painter, c: Pos2, s: f32, index: usize) {
+    let at = |x, y| c + vec2(x, y) * s;
+    let line = Stroke::new(2.1 * s, INK);
+    let segment = |x, y, a, b| {
+        p.line_segment([at(x, y), at(a, b)], line);
+    };
+    match index {
+        0 => {
+            segment(-11., 0., 11., 0.);
+            segment(0., -12., 0., 12.);
+            p.circle(c, 5. * s, SUN, line);
+        }
+        1 => {
+            for x in [-6., 6.] {
+                segment(x, -11., x, 11.);
+            }
+            for y in [-7., 0., 7.] {
+                segment(-10., y, 10., y);
+            }
+        }
+        2 => {
+            for sign in [-1., 1.] {
+                p.add(Shape::convex_polygon(vec![c, at(sign * 11., -9.), at(sign * 11., 9.)], Color32::from_rgb(244, 145, 161), line));
+            }
+        }
+        3 => {
+            for (x, y) in [(-6., 3.), (6., 3.), (0., -4.)] {
+                p.circle(at(x, y), 6.5 * s, WHITE, line);
+            }
+        }
+        4 => {
+            for i in 0..6 {
+                let v = egui::Vec2::angled(i as f32 * std::f32::consts::TAU / 6.);
+                p.line_segment([c, c + v * 11. * s], line);
+                p.circle_filled(c + v * 11. * s, 2. * s, INK);
+            }
+        }
+        5 => {
+            p.rect_filled(Rect::from_center_size(c, vec2(23., 23.) * s), 4, INK);
+            p.line_segment([at(-7., 6.), at(7., -6.)], Stroke::new(4. * s, SUN));
+        }
+        6 => {
+            p.circle(at(0., 4.), 8. * s, Color32::LIGHT_BLUE, line);
+            segment(0., -11., -7., 0.);
+            segment(0., -11., 7., 0.);
+        }
+        7 => {
+            p.circle(c, 10. * s, SELECTED, line);
+            p.circle_filled(c, 5. * s, WHITE);
+        }
+        8 => {
+            p.add(Shape::line((0..40).map(|i| c + egui::Vec2::angled(i as f32 * 0.3) * (i as f32 * 0.3 * s)).collect(), line));
+        }
+        9 => {
+            p.rect_stroke(Rect::from_center_size(c, vec2(18., 18.) * s), 2, line, StrokeKind::Inside);
+        }
+        10 => {
+            for x in [-6., 6.] {
+                for y in [-6., 6.] {
+                    p.rect_filled(Rect::from_center_size(at(x, y), vec2(9., 9.) * s), 1, if x == y { INK } else { SUN });
+                }
+            }
+        }
+        _ => {
+            p.circle(at(0., -3.), 8. * s, SUN, line);
+            segment(-4., 8., 4., 8.);
+            segment(-2., 11., 2., 11.);
+        }
     }
 }

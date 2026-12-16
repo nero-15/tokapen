@@ -6,8 +6,27 @@ pub(super) struct Item {
     keywords: &'static str,
 }
 
+// Match explicit local intents only. User text never becomes a command argument.
+pub(super) fn intent(query: &str) -> Option<(&'static str, &'static str)> {
+    let q = query.trim();
+    if q.split_whitespace().count() != 1 {
+        return None;
+    }
+    [
+        (&["明るく", "暗い", "あかるく"][..], "image.adjustments.brightnessContrast", "明るさを少しずつ上げて見比べます。"),
+        (&["切り抜", "切りぬ", "トリミング"], "image.crop", "残す部分を選択してから切り抜きます。原本は別名で保存できます。"),
+        (&["余白", "よはく"], "image.canvasSize", "カンバスを広げて追加する部分の色を白にします。"),
+        (&["書き出", "かきだ", "画像にしたい"], "file.export.exportAs", "画像のコピーを作ります。形式と保存先を選んでください。"),
+    ]
+    .into_iter()
+    .find(|(words, _, _)| words.iter().any(|w| q.contains(w)))
+    .map(|(_, command, hint)| (command, hint))
+}
 impl Item {
     pub fn matches(&self, query: &str) -> bool {
+        if let Some((command, _)) = intent(query) {
+            return self.command == command || self.command == "file.open";
+        }
         let command = self.command.to_ascii_lowercase();
         query.split_whitespace().all(|term| {
             let term = term.to_ascii_lowercase();
@@ -37,6 +56,7 @@ pub(super) const ITEMS: &[Item] = &[
     item(LIGHT, "色相・彩度", "image.adjustments.hueSaturation", "鮮やか 色味"),
     item(LIGHT, "トーンカーブ", "image.adjustments.curves", "階調"),
     item(LIGHT, "白黒にする", "image.adjustments.blackWhite", "モノクロ"),
+    item(SIZE, "選択範囲を切り抜く", "image.crop", "トリミング"),
     item(SIZE, "画像サイズ", "image.imageSize", "解像度 拡大 縮小 リサイズ"),
     item(SIZE, "カンバスサイズ", "image.canvasSize", "余白 キャンバス"),
     item(SIZE, "右に90度回転", "image.imageRotation.90cw", "時計回り 縦 横"),
@@ -73,4 +93,18 @@ mod tests {
             assert!(GROUPS.contains(&item.group));
         }
     }
+}
+
+#[test]
+fn local_search_only_returns_reviewed_actions() {
+    for (q, id) in [
+        ("写真を明るくしたい", "image.adjustments.brightnessContrast"),
+        ("切り抜き", "image.crop"),
+        ("白い余白を足す", "image.canvasSize"),
+        ("画像を書き出す", "file.export.exportAs"),
+    ] {
+        let matches: Vec<_> = ITEMS.iter().filter(|i| i.matches(q)).map(|i| i.command).collect();
+        assert_eq!(matches, ["file.open", id]);
+    }
+    assert!(!ITEMS.iter().any(|i| i.matches("https://invalid.example/command")));
 }

@@ -7,13 +7,31 @@ use serde_json::json;
 #[derive(Clone, Copy)]
 pub(super) struct Paper {
     pub(super) doc: photocraft_doc::DocId,
-    layer: Option<photocraft_doc::LayerId>,
+    pub(super) layer: Option<photocraft_doc::LayerId>,
 }
 
 const CHECK_LAYER: &str = "おとなに かみを みてもらってね";
 
 impl State {
-    fn restore_target(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+    pub(super) fn step_history(&mut self, app: &mut PhotocraftApp, redo: bool) -> Result<(), String> {
+        history(app, redo);
+        let st = app.session.active().ok_or(CHECK_LAYER)?;
+        let current = self.paper.and_then(|p| p.layer);
+        let picked = st.active_layer.and_then(|id| st.doc.layer(id)).filter(|l| matches!(l.name.as_str(), "おえかき" | "とかぺん・いろ"));
+        if let Some(layer) = picked
+            && let Some(paper) = &mut self.paper
+        {
+            paper.layer = Some(layer.id);
+        } else if current.is_some_and(|id| st.doc.layer(id).is_none()) {
+            self.paper = None;
+        }
+        if let Err(reason) = self.restore_target(app) {
+            self.scene = Scene::Gallery;
+            return Err(reason);
+        }
+        Ok(())
+    }
+    pub(super) fn restore_target(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
         let st = app.session.active().ok_or(CHECK_LAYER)?;
         let doc = st.doc.id;
         // A reopened file may have an adult overlay on top of the drawing.
@@ -59,6 +77,7 @@ impl State {
 
     pub(super) fn new_paper(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
         self.store.flush(app)?;
+        self.persist_colors(app);
         self.make_paper(app, app.session.active_index())
     }
 
@@ -84,6 +103,7 @@ impl State {
     }
 
     pub(super) fn resume(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        self.prepare_studio(app);
         self.restore_target(app)?;
         if let Some(st) = app.session.active_mut() {
             st.history.max_states = st.history.max_states.max(51);

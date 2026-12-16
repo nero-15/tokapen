@@ -1,6 +1,6 @@
 //! A frozen, local-only copy. No document, history, printer or editor state changes.
-mod files;
-mod image;
+pub(super) mod files;
+pub(super) mod image;
 #[cfg(test)]
 mod tests;
 
@@ -20,7 +20,7 @@ type Outcome<T> = Result<T, &'static str>;
 const INK: Color32 = Color32::from_rgb(24, 59, 75);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Png,
     Jpeg,
     Pdf,
@@ -35,16 +35,16 @@ impl Kind {
     }
     fn label(self) -> &'static str {
         match self {
-            Self::Png => "PNG",
-            Self::Jpeg => "JPEG",
-            Self::Pdf => "PDF",
+            Self::Png => "がぞう",
+            Self::Jpeg => "ちいさく",
+            Self::Pdf => "かみ（PDF）",
         }
     }
     fn hint(self) -> &'static str {
         match self {
-            Self::Png => "くっきりした えを のこすよ",
-            Self::Jpeg => "しゃしんに ぴったり。ちいさな ファイルだよ",
-            Self::Pdf => "A4 よこ 1まい。ぷりんとは しないよ",
+            Self::Png => "PNG　くっきりした えを のこすよ",
+            Self::Jpeg => "JPEG　しゃしんに ぴったりだよ",
+            Self::Pdf => "PDF　A4 よこ 1まい。ぷりんとは しないよ",
         }
     }
 }
@@ -151,7 +151,12 @@ impl Exporter {
             phase => phase,
         };
     }
-    fn back(&mut self) {
+    pub(super) fn open_image(&mut self, image: PrintImage, texture: egui::TextureHandle, pdf: bool) {
+        if !self.is_open() {
+            self.phase = Phase::Ready(Box::new(Preview { image: Arc::new(image), texture, kind: if pdf { Kind::Pdf } else { Kind::Png }, retry: false }));
+        }
+    }
+    pub(super) fn back(&mut self) {
         if self.busy() {
             return;
         }
@@ -185,22 +190,27 @@ impl Exporter {
             Phase::Ready(p) if p.retry => FAILED,
             Phase::Ready(_) => "この えを かきだす？",
             Phase::Writing(..) => "かきだして いるよ",
-            Phase::Result(Ok(_)) => "かきだせたよ",
+            Phase::Result(Ok(_)) => "できたよ",
             Phase::Result(Err(msg)) => msg,
         };
         let mut back = false;
         let mut confirm = false;
         ui.vertical_centered(|ui| {
             ui.add_space(12.);
+            match &self.phase {
+                Phase::Result(result) => super::screen::result_mark(ui, result.is_ok()),
+                Phase::Ready(preview) if preview.retry => super::screen::result_mark(ui, false),
+                _ => (),
+            }
             ui.label(RichText::new(title).size(24.).strong().color(INK));
             ui.add_space(10.);
             if let Phase::Ready(preview) = &mut self.phase {
-                let width = ((ui.available_width() - 24.) / 3.).clamp(46., 128.);
+                let width = ((ui.available_width() - 24.) / 3.).clamp(46., 188.);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.;
                     ui.add_space(((ui.available_width() - width * 3. - 16.) * 0.5).max(0.));
                     for kind in [Kind::Png, Kind::Jpeg, Kind::Pdf] {
-                        if action(ui, kind.label(), kind == preview.kind, width) {
+                        if format_button(ui, kind, kind == preview.kind, width) {
                             preview.kind = kind;
                         }
                     }
@@ -252,4 +262,41 @@ impl Exporter {
 fn action(ui: &mut Ui, label: &str, highlight: bool, width: f32) -> bool {
     let fill = if highlight { super::screen::SUN } else { Color32::WHITE };
     ui.add_sized([width, 52.], egui::Button::new(RichText::new(label).size(19.).strong().color(INK)).fill(fill).corner_radius(14)).clicked()
+}
+
+fn format_button(ui: &mut Ui, kind: Kind, selected: bool, width: f32) -> bool {
+    use egui::{Align2, FontId, Stroke, StrokeKind, pos2};
+    let (r, hit) = ui.allocate_exact_size(vec2(width, 62.), egui::Sense::click());
+    hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), kind.label()));
+    let p = ui.painter();
+    p.rect(
+        r,
+        12.,
+        if selected { super::screen::SUN } else { Color32::WHITE },
+        Stroke::new(if selected || hit.hovered() { 2. } else { 1. }, INK),
+        StrokeKind::Inside,
+    );
+    let center = r.center_top() + vec2(0., 19.);
+    let paper = Rect::from_center_size(
+        center,
+        match kind {
+            Kind::Jpeg => vec2(23., 16.),
+            _ => vec2(34., 24.),
+        },
+    );
+    p.rect(paper, 2., Color32::WHITE, Stroke::new(1.5, INK), StrokeKind::Inside);
+    if kind == Kind::Pdf {
+        for y in [-5., 0., 5.] {
+            p.line_segment([center + vec2(-10., y), center + vec2(9., y)], Stroke::new(2., INK));
+        }
+    } else {
+        p.circle_filled(paper.left_top() + vec2(6., 5.), 3., Color32::from_rgb(252, 161, 74));
+        p.add(egui::Shape::convex_polygon(
+            vec![paper.left_bottom(), center + vec2(3., -4.), paper.right_bottom()],
+            Color32::from_rgb(57, 162, 140),
+            Stroke::NONE,
+        ));
+    }
+    p.text(pos2(center.x, r.bottom() - 16.), Align2::CENTER_CENTER, kind.label(), FontId::proportional((width / 7.).clamp(10., 18.)), INK);
+    hit.clicked()
 }

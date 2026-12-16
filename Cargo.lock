@@ -7301,6 +7301,7 @@ dependencies = [
  "craft-file-formats",
  "craft-i18n",
  "craft-image-codecs",
+ "craft-pdf",
  "craft-print",
  "craft-psd",
  "craft-xml",

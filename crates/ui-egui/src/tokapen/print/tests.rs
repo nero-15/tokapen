@@ -75,3 +75,18 @@ fn a_cancelled_preview_never_overwrites_a_later_request() {
     state.poll();
     assert!(matches!(state.phase, Phase::Waiting));
 }
+
+#[test]
+fn an_offline_printer_reports_failure_and_never_resubmits_on_poll() {
+    let mut state = PrintState { phase: Phase::Sending(std::thread::spawn(|| Err(HELP))), ..Default::default() };
+    while matches!(state.phase, Phase::Sending(_)) {
+        state.poll();
+        std::thread::yield_now();
+    }
+    assert!(matches!(state.phase, Phase::Message(HELP)));
+    state.confirm();
+    state.poll();
+    assert!(matches!(state.phase, Phase::Message(HELP)));
+    state.back();
+    assert!(!state.is_open());
+}

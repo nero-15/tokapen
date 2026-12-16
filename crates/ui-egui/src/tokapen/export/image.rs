@@ -3,15 +3,15 @@ use super::{Kind, Outcome, files::FAILED};
 use photocraft_doc::Document;
 use photocraft_io::pdf::{PrintImage, PrintPage, print_pdf};
 
-pub(super) const A4: (f64, f64) = (297. * 72. / 25.4, 210. * 72. / 25.4);
+pub(in crate::tokapen) const A4: (f64, f64) = (297. * 72. / 25.4, 210. * 72. / 25.4);
 
-pub(super) fn fit(width: u32, height: u32) -> (f64, f64, f64, f64) {
+pub(in crate::tokapen) fn fit(width: u32, height: u32) -> (f64, f64, f64, f64) {
     let (w, h) = (f64::from(width), f64::from(height));
     let scale = (A4.0 / w).min(A4.1 / h);
     ((A4.0 - w * scale) / 2., (A4.1 - h * scale) / 2., w * scale, h * scale)
 }
 
-pub(super) fn render(doc: &Document) -> Outcome<PrintImage> {
+pub(in crate::tokapen) fn render(doc: &Document) -> Outcome<PrintImage> {
     let (width, height) = (doc.size.width, doc.size.height);
     let area = u64::from(width) * u64::from(height);
     if !(1..=16_000_000).contains(&area) {
@@ -32,7 +32,7 @@ pub(super) fn render(doc: &Document) -> Outcome<PrintImage> {
     Ok(PrintImage { width, height, channels: 3, data, icc: None })
 }
 
-pub(super) fn encode(image: PrintImage, kind: Kind) -> Outcome<Vec<u8>> {
+pub(in crate::tokapen) fn encode(image: PrintImage, kind: Kind) -> Outcome<Vec<u8>> {
     use photocraft_codecs::{ChannelLayout, EncodeOptions, Format, Image};
     let format = match kind {
         Kind::Pdf => {

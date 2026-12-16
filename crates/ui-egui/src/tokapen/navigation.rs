@@ -6,6 +6,7 @@ use egui::{Context, Ui};
 impl State {
     pub(super) fn go_home(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
         self.store.flush(app)?;
+        self.persist_colors(app);
         self.store.refresh()?;
         self.fill = None;
         self.keys.clear();
@@ -17,12 +18,16 @@ impl State {
 
     pub(super) fn open_export(&mut self, app: &mut PhotocraftApp, ctx: &Context) -> Result<(), String> {
         self.store.flush(app)?;
+        self.persist_colors(app);
         self.error = None;
         self.exporter.open(app, ctx)
     }
 
-    fn open_sheet(&mut self, app: &mut PhotocraftApp, path: &std::path::Path) -> Result<(), String> {
+    pub(super) fn open_sheet(&mut self, app: &mut PhotocraftApp, path: &std::path::Path) -> Result<(), String> {
         if self.store.open(app, path)? {
+            // Native IDs may repeat across launches. A newly loaded tab is always a fresh scope.
+            self.paper = None;
+            self.studio.doc = None;
             self.replay = Default::default();
         }
         self.fill = None;
@@ -66,12 +71,7 @@ impl State {
             gallery::Action::Open(path) => match mode {
                 gallery::Mode::Browse => self.open_sheet(app, &path)?,
                 gallery::Mode::Export => self.exporter.open_doc(self.store.snapshot(&path)?.into(), ui.ctx())?,
-                gallery::Mode::Duplicate => {
-                    self.store.duplicate(app, &path)?;
-                    self.replay = Default::default();
-                    self.fill = None;
-                    self.resume(app)?;
-                }
+                gallery::Mode::Duplicate => self.open_copy(path, ui.ctx())?,
             },
         }
         self.gallery_mode = gallery::Mode::Browse;

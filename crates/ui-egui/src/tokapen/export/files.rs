@@ -2,8 +2,8 @@
 use super::{Kind, Outcome};
 use std::{fs, io::ErrorKind, path::Path};
 
-pub(super) const FAILED: &str = "かきだせなかったよ。おとなを よんでね";
-pub(super) const CHECK: &str = "ファイルは あるよ。おとなと たしかめてね";
+pub(in crate::tokapen) const FAILED: &str = "かきだせなかったよ。おとなを よんでね";
+pub(in crate::tokapen) const CHECK: &str = "ファイルは あるよ。おとなと たしかめてね";
 
 fn folder(dir: &Path) -> bool {
     if !dir.is_absolute() {
@@ -31,7 +31,7 @@ fn folder(dir: &Path) -> bool {
     dir.symlink_metadata().is_ok_and(|m| m.is_dir()) && root.canonicalize().is_ok_and(|base| dir.canonicalize().is_ok_and(|p| p.parent() == Some(&base)))
 }
 
-pub(super) fn publish(dir: &Path, kind: Kind, stamp: &str, bytes: &[u8]) -> Outcome<String> {
+pub(in crate::tokapen) fn publish(dir: &Path, kind: Kind, stamp: &str, bytes: &[u8]) -> Outcome<String> {
     if bytes.is_empty() || !stamp.bytes().all(|b| b.is_ascii_digit() || b == b'-') || !folder(dir) {
         return Err(FAILED);
     }

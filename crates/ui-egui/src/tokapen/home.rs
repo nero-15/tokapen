@@ -12,7 +12,11 @@ mod tests {
         for (w, h) in [(1366., 768.), (800., 600.), (500., 800.)] {
             let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let ctx = egui::Context::default();
-            let (cards, _) = layout(bounds);
+            let (cards, scale) = layout(bounds);
+            // Leave the top 12% free for fullscreen transition clipping.
+            let title = title_bounds(bounds, scale);
+            assert!(title.top() >= bounds.top() + 0.12 * h);
+            assert!(title.bottom() < cards[0].top());
             for (i, rect) in cards.iter().enumerate() {
                 assert!(bounds.contains_rect(*rect));
                 assert!(cards[..i].iter().all(|r| !r.intersects(*rect)));
@@ -48,6 +52,10 @@ fn layout(bounds: Rect) -> ([Rect; 4], f32) {
     let s = (bounds.width() / 850.).min(bounds.height() / 640.).min(1.35);
     let card = |x, y, w, h| Rect::from_center_size(bounds.center() + vec2(x, y) * s, vec2(w, h) * s);
     ([card(0., -36., 762., 244.), card(-260., 188., 242., 158.), card(0., 188., 242., 158.), card(260., 188., 242., 158.)], s)
+}
+
+fn title_bounds(bounds: Rect, s: f32) -> Rect {
+    Rect::from_center_size(bounds.center() - vec2(0., 204.) * s, vec2(280., 68.) * s)
 }
 
 fn fish(p: &Painter, c: Pos2, s: f32) {
@@ -125,13 +133,19 @@ pub(super) fn show(ui: &mut Ui, can_resume: bool) -> Option<Action> {
     }
     let (cards, s) = layout(bounds);
     let p = ui.painter();
-    let center = bounds.center();
-    p.text(center - vec2(0., 228.) * s, Align2::CENTER_CENTER, "とかぺん", FontId::proportional(52. * s), INK);
+    p.text(title_bounds(bounds, s).center(), Align2::CENTER_CENTER, "とかぺん", FontId::proportional(46. * s), INK);
     let mut chosen = None;
     for (r, (action, label)) in cards.into_iter().zip(ACTIONS) {
         let enabled = can_resume || action != Action::Resume;
-        let response = ui.interact(r, ui.make_persistent_id(("tokapen-home", label)), if enabled { Sense::click() } else { Sense::hover() });
+        let id = match action {
+            Action::New => "home.new",
+            Action::Resume => "home.resume",
+            Action::Album => "home.album",
+            Action::Gallery => "home.gallery",
+        };
+        let response = ui.interact(r, ui.make_persistent_id(id), if enabled { Sense::click() } else { Sense::hover() });
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_author_id(id));
         let active = enabled && (response.hovered() || response.has_focus());
         let mut painter = p.clone();
         if !enabled {

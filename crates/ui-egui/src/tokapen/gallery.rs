@@ -24,7 +24,7 @@ pub(super) enum Action {
     Adult,
 }
 
-fn thumbnail(ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle> {
+pub(super) fn thumbnail(ctx: &egui::Context, path: &Path) -> Option<egui::TextureHandle> {
     if !path.symlink_metadata().ok()?.is_file() {
         return None;
     }

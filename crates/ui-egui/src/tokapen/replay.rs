@@ -14,6 +14,7 @@ const FRAME_SECONDS: f64 = 0.32;
 
 #[derive(Default)]
 pub(super) struct Replay {
+    pub(super) still: bool,
     source: Option<(DocId, u64)>,
     frames: VecDeque<Rgba8Image>,
     playing: Option<Movie>,
@@ -28,6 +29,12 @@ struct Movie {
 }
 
 impl Replay {
+    pub(super) fn active(&self) -> bool {
+        self.playing.is_some()
+    }
+    pub(super) fn stop(&mut self) {
+        self.playing = None;
+    }
     pub(super) fn record(&mut self, app: &PhotocraftApp) {
         match app.session.active() {
             None => *self = Self::default(),
@@ -93,6 +100,10 @@ impl Replay {
     pub(super) fn show(&mut self, ui: &mut Ui) -> bool {
         let Some(movie) = &mut self.playing else { return false };
         let (now, pressed, down) = ui.input(|i| (i.time, i.pointer.any_pressed(), i.pointer.primary_down()));
+        let next = self.still
+            && super::screen::button(ui, Rect::from_center_size(ui.max_rect().right_top() + vec2(-56., 24.), vec2(98., 40.)), "つぎ", Color32::WHITE, false)
+                .clicked();
+        let pressed = pressed && (!self.still || ui.input(|i| i.pointer.interact_pos().is_some_and(|p| p.y > ui.max_rect().top() + 50.)));
         let advance = if movie.stopping {
             false
         } else if pressed {
@@ -100,7 +111,7 @@ impl Replay {
             movie.next = self.frames.len() - 1;
             true
         } else {
-            now >= movie.due
+            if self.still { movie.texture.is_none() || next } else { now >= movie.due }
         };
         if advance {
             if movie.next == self.frames.len() {
@@ -123,7 +134,7 @@ impl Replay {
         if movie.stopping && !down {
             self.playing = None;
             ui.ctx().request_repaint();
-        } else if !movie.stopping {
+        } else if !movie.stopping && !self.still {
             ui.ctx().request_repaint_after(Duration::from_secs_f64(movie.due - now));
         }
         true

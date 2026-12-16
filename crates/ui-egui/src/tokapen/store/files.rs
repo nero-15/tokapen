@@ -46,7 +46,7 @@ pub(super) fn list(root: &Path) -> io::Result<Vec<Entry>> {
     for dir in fs::read_dir(root)?.flatten().map(|e| e.path()).filter(|d| inside(root, d)) {
         let path = dir.join(MAIN);
         if regular(&path) || (1..=3).any(|n| regular(&previous(&dir, n))) {
-            let modified = fs::metadata(path).and_then(|m| m.modified()).ok();
+            let modified = fs::symlink_metadata(path).and_then(|m| m.modified()).ok();
             let modified_ms = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).and_then(|d| i64::try_from(d.as_millis()).ok());
             entries.push((modified, Entry { dir, preview: None, tried: false, modified_ms }));
         }
@@ -129,32 +129,63 @@ fn recovered_thumbnail(bytes: &[u8], doc: &photocraft_doc::Document) -> io::Resu
     photocraft_codecs::encode(&image, photocraft_codecs::Format::Png, &Default::default()).map_err(|_| ErrorKind::InvalidData.into())
 }
 
+pub(super) enum Failure {
+    Unreadable,
+    Corrupt,
+}
+
+// Only a missing generation can be silently skipped. If all copies fail,
+// tell the adult whether a read error may have hidden an intact version.
+pub(super) fn latest(dir: &Path, read: impl Fn(&Path) -> io::Result<Vec<u8>>, rescue: bool) -> Result<(PathBuf, Vec<u8>, photocraft_doc::Document), Failure> {
+    let mut failure = Failure::Corrupt;
+    for (n, candidate) in std::iter::once(dir.join(MAIN)).chain((1..=3).map(|n| previous(dir, n))).enumerate() {
+        // Only a new, independent rescue destination may skip an unreadable main.
+        if n == 1 && !rescue && matches!(failure, Failure::Unreadable) {
+            return Err(failure);
+        }
+        match fs::symlink_metadata(&candidate) {
+            Ok(meta) if meta.is_file() => {}
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            _ => {
+                failure = Failure::Unreadable;
+                continue;
+            }
+        }
+        let Ok(bytes) = read(&candidate) else {
+            failure = Failure::Unreadable;
+            continue;
+        };
+        if let Ok(doc) = photocraft_format::load_from_bytes(&bytes) {
+            return Ok((candidate, bytes, doc));
+        }
+    }
+    Err(failure)
+}
+
 pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
     let path = dir.join(MAIN);
-    for candidate in std::iter::once(path.clone()).chain((1..=3).map(|n| previous(dir, n))) {
-        if !regular(&candidate) {
-            continue;
-        }
-        let bytes = read_file(&candidate)?;
-        let Ok(doc) = photocraft_format::load_from_bytes(&bytes) else { continue };
-        if candidate == path {
-            rotate(dir, &bytes)?;
-        } else {
-            if path.try_exists()? {
-                if !regular(&path) {
-                    return Err(ErrorKind::InvalidData.into());
-                }
+    let (candidate, bytes, doc) = latest(dir, read_file, false).map_err(|failure| match failure {
+        Failure::Unreadable => ErrorKind::PermissionDenied,
+        Failure::Corrupt => ErrorKind::InvalidData,
+    })?;
+    if candidate == path {
+        rotate(dir, &bytes)?;
+    } else {
+        match path.symlink_metadata() {
+            Err(e) if e.kind() == ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+            Ok(m) if !m.is_file() => return Err(ErrorKind::InvalidData.into()),
+            Ok(_) => {
                 let backup = dir.join(format!("art.broken-{}.pcraft", now()));
                 if backup.try_exists()? {
                     return Err(ErrorKind::AlreadyExists.into());
                 }
                 write(&backup, &read_file(&path)?)?;
             }
-            let preview = recovered_thumbnail(&bytes, &doc)?;
-            write(&path, &bytes)?;
-            write(&dir.join("thumb.png"), &preview)?;
         }
-        return Ok(doc);
+        let preview = recovered_thumbnail(&bytes, &doc)?;
+        write(&path, &bytes)?;
+        write(&dir.join("thumb.png"), &preview)?;
     }
-    Err(ErrorKind::InvalidData.into())
+    Ok(doc)
 }

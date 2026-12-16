@@ -17,6 +17,7 @@ mod limit;
 mod tests;
 
 const HELP: &str = "おとなを よんでね";
+const SENT: &str = "ぷりんたーに おくったよ";
 const WAIT: &str = "ちょっと まってね";
 const INK: Color32 = Color32::from_rgb(30, 59, 87);
 type Outcome<T> = Result<T, &'static str>;
@@ -45,6 +46,7 @@ pub(super) struct PrintState {
     // A cancelled driver query cannot be interrupted. Never display its result.
     cancelled: Option<JoinHandle<Outcome<Preview>>>,
     lock: limit::Lock,
+    white: bool,
 }
 
 fn print_dir() -> Outcome<std::path::PathBuf> {
@@ -129,6 +131,7 @@ impl PrintState {
 
     pub(super) fn open(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) {
         if !self.is_open() {
+            self.white = false;
             self.phase = Phase::Waiting;
             self.start_preview(app, ctx);
         }
@@ -145,10 +148,13 @@ impl PrintState {
         if !self.can_prepare(app.printing(), Instant::now()) {
             return;
         }
-        let Some(doc) = app.session.active().map(|s| s.doc.clone()) else {
+        let Some(mut doc) = app.session.active().map(|s| s.doc.clone()) else {
             self.phase = Phase::Message(HELP);
             return;
         };
+        if self.white {
+            white_stock(&mut doc);
+        }
         let ctx = ctx.clone();
         self.phase = Builder::new().name("tokapen-preview".into()).spawn(move || prepare(doc, ctx)).map_or(Phase::Message(HELP), Phase::Preparing);
     }
@@ -162,7 +168,7 @@ impl PrintState {
             Phase::Sending(worker) if worker.is_finished() => {
                 self.lock.finish(Instant::now());
                 Phase::Message(match worker.join().unwrap_or(Err(HELP)) {
-                    Ok(()) => "ぷりんたーに おくったよ",
+                    Ok(()) => SENT,
                     Err(message) => message,
                 })
             }
@@ -170,7 +176,7 @@ impl PrintState {
         };
     }
 
-    fn back(&mut self) {
+    pub(super) fn back(&mut self) {
         if self.busy() {
             return;
         }
@@ -207,13 +213,24 @@ impl PrintState {
         if matches!(self.phase, Phase::Waiting | Phase::Preparing(_) | Phase::Sending(_)) {
             ui.ctx().request_repaint_after(Duration::from_millis(60));
         }
+        let mut change = false;
         let mut confirm = false;
         let mut back = false;
         ui.vertical_centered(|ui| {
             ui.add_space(12.0);
+            match &self.phase {
+                Phase::Message(message) => super::screen::result_mark(ui, *message == SENT),
+                Phase::Waiting | Phase::Preparing(_) | Phase::Sending(_) => {
+                    ui.spinner();
+                }
+                _ => (),
+            }
             ui.label(RichText::new(title).size(24.0).strong().color(INK));
             ui.add_space(12.0);
             if let Phase::Ready(preview) = &self.phase {
+                if preview.doc.layers.get(1).is_some_and(|l| l.name == "とかぺん・かみ") {
+                    change = ui.checkbox(&mut self.white, "かみを しろくして ぷりんと").changed();
+                }
                 preview.paint(ui);
             }
             ui.add_space(14.0);
@@ -229,7 +246,10 @@ impl PrintState {
                 });
             }
         });
-        if back {
+        if change {
+            self.phase = Phase::Waiting;
+            ui.ctx().request_repaint();
+        } else if back {
             self.back();
         } else if confirm && !app.printing() {
             self.confirm();
@@ -254,5 +274,13 @@ impl Preview {
         painter.rect_filled(paper.expand(1.), 2., INK);
         painter.rect_filled(paper, 2.0, Color32::WHITE);
         painter.image(self.texture.id(), image, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), Color32::WHITE);
+    }
+}
+
+pub(super) fn white_stock(doc: &mut Arc<Document>) {
+    let d = Arc::make_mut(doc);
+    let rect = d.bounds();
+    if let Some(surface) = d.layers.get_mut(1).filter(|l| l.name == "とかぺん・かみ").and_then(|l| l.surface_mut()) {
+        surface.fill_rect(rect, &[1.; 4]);
     }
 }

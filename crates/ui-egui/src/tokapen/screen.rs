@@ -8,7 +8,7 @@ mod usability;
 use layout::Layout;
 
 use super::{
-    Scene, State, history,
+    Scene, State,
     model::{Answer, Gate, Pen},
 };
 use crate::{PhotocraftApp, canvas};
@@ -98,28 +98,43 @@ const NAMES: [&str; SWATCHES.len()] = {
     names
 };
 
+/// Small, silent status mark. The adjacent text carries the full message.
+pub(super) fn result_mark(ui: &mut Ui, success: bool) {
+    let (r, _) = ui.allocate_exact_size(vec2(28., 28.), Sense::hover());
+    let c = r.center();
+    let p = ui.painter();
+    p.circle(c, 13., if success { SELECTED } else { SUN }, (1.5, INK));
+    if success {
+        p.line_segment([c + vec2(-6., 0.), c + vec2(-2., 5.)], (2.5, INK));
+        p.line_segment([c + vec2(-2., 5.), c + vec2(7., -5.)], (2.5, INK));
+    } else {
+        p.line_segment([c - vec2(0., 7.), c + vec2(0., 2.)], (3., INK));
+        p.circle_filled(c + vec2(0., 7.), 1.8, INK);
+    }
+}
+
 fn check_color(i: usize) -> Color32 {
     let [r, g, b] = COLORS[i].map(|v| v as f32 / 255.);
     let linear = |v: f32| if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
     if 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.26 { WHITE } else { INK }
 }
 
-fn hit(ui: &Ui, r: Rect, label: &str) -> Response {
-    state_hit(ui, r, label, true, None)
-}
-
-fn state_hit(ui: &Ui, r: Rect, label: &str, enabled: bool, selected: Option<bool>) -> Response {
+fn state_hit(ui: &Ui, r: Rect, id: &str, label: &str, enabled: bool, selected: Option<bool>) -> Response {
     let enabled = enabled && ui.is_enabled();
-    let response = ui.interact(r, ui.make_persistent_id(("tokapen", label)), if enabled { Sense::click() } else { Sense::hover() });
+    let response =
+        ui.interact(r, ui.make_persistent_id(("tokapen", if id.is_empty() { label } else { id })), if enabled { Sense::click() } else { Sense::hover() });
     response.widget_info(|| match selected {
         Some(active) => egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, active, label),
         None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
     });
+    if !id.is_empty() {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_author_id(id));
+    }
     response
 }
 
-fn tile(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool) -> Response {
-    let response = hit(ui, r, label);
+fn named_button(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool, id: &str) -> Response {
+    let response = state_hit(ui, r, id, label, true, None);
     let s = (r.height() / 80.).min(1.);
     let face = if response.is_pointer_button_down_on() { SELECTED } else { fill };
     ui.painter().rect(
@@ -129,7 +144,7 @@ fn tile(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool) -> Respons
         Stroke::new(
             if selected {
                 4.
-            } else if response.hovered() {
+            } else if response.hovered() || response.has_focus() {
                 3.
             } else {
                 1.6
@@ -138,17 +153,18 @@ fn tile(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool) -> Respons
         ),
         StrokeKind::Inside,
     );
-    response
-}
-
-pub(super) fn button(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool) -> Response {
-    let response = tile(ui, r, label, fill, selected);
     let size = (r.height() * 0.41).min(r.width() / (label.chars().count() as f32 + 0.7)).min(26.);
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
     response
 }
 
+pub(super) fn button(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: bool) -> Response {
+    named_button(ui, r, label, fill, selected, "")
+}
+
 enum Action {
+    More,
+    Picker,
     Home,
     Export,
     Magic,
@@ -171,26 +187,25 @@ impl State {
         if !bounds.is_positive() {
             return Ok(());
         }
-        let layout = Layout::new(bounds);
+        let layout = Layout::new(bounds).handed(self.studio.settings.left);
         if self.kit.magic_open {
-            if let Some(accept) = magic::show(ui, &mut self.kit) {
+            if let Some(accept) = magic::show(ui, &mut self.kit, app.stylus.pressure()) {
                 self.kit.magic_open = false;
-                self.kit.pad = Default::default();
-                if accept {
-                    self.kit.select(self.kit.magic_pen);
-                    self.kit.apply(app)?;
-                }
+                self.finish_magic(app, accept)?;
                 ui.ctx().request_repaint();
             }
             return Ok(());
         }
         let mixing = self.kit.mixing();
-        let action = controls::show(app, ui, &self.kit, &layout);
+        let action = controls::show(app, ui, &self.kit, &layout).or_else(|| self.keyboard(ui, &layout));
+        if ui.input(|i| i.pointer.primary_pressed()) {
+            self.studio.focus = None;
+        }
         // Finish the current stroke before changing tools or leaving the drawing surface.
         if let Some(action) = action.filter(|_| app.live_stroke.is_none()) {
             self.dispatch(app, ui.ctx(), action)?;
             ui.ctx().request_repaint();
-            if !matches!(self.scene, Scene::Drawing) || self.printer.is_open() || self.exporter.is_open() {
+            if self.studio.page != super::studio::Page::Draw || !matches!(self.scene, Scene::Drawing) || self.printer.is_open() || self.exporter.is_open() {
                 return Ok(());
             }
         }
@@ -202,12 +217,19 @@ impl State {
 
     fn dispatch(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context, action: Action) -> Result<(), String> {
         match action {
+            Action::More => {
+                self.studio.page = super::studio::Page::Menu;
+            }
+            Action::Picker => {
+                self.open_picker(app, ctx)?;
+            }
             Action::Home => self.go_home(app)?,
             Action::Export => self.open_export(app, ctx)?,
             Action::Magic => self.kit.magic_open = true,
             Action::Mix(command) => {
                 if self.kit.mix(command) {
                     self.kit.apply(app)?;
+                    self.remember_color(app);
                 }
             }
             Action::Replay => {
@@ -216,11 +238,12 @@ impl State {
             }
             Action::Gallery => {
                 self.store.flush(app)?;
+                self.persist_colors(app);
                 self.store.refresh()?;
                 self.scene = Scene::Gallery;
             }
-            Action::Undo => history(app, false),
-            Action::Redo => history(app, true),
+            Action::Undo => self.step_history(app, false)?,
+            Action::Redo => self.step_history(app, true)?,
             Action::Print => {
                 self.store.flush(app)?;
                 self.printer.open(app, ctx);
@@ -233,6 +256,7 @@ impl State {
             }
             Action::Color(i) => {
                 self.kit.color(i);
+                self.remember_color(app);
                 self.kit.apply(app)?;
             }
             Action::Width(i) => {
@@ -250,8 +274,14 @@ impl State {
             pane.set_right(ui.max_rect().right());
         }
         let s = layout.scale;
+        if self.zoom_controls(app, ui, &mut pane, s) {
+            return;
+        }
+        self.paint_pane(app, ui, pane, s);
+    }
+    pub(super) fn paint_pane(&mut self, app: &mut PhotocraftApp, ui: &mut Ui, pane: Rect, s: f32) {
         canvas::document_area::each_pass(app, ui.ctx());
-        app.stylus.use_pressure = false;
+        app.stylus.use_pressure = self.kit.pressure;
         let Some(idx) = app.session.active_index() else {
             self.scene = Scene::Gallery;
             return;
@@ -261,12 +291,17 @@ impl State {
         let mut view = app.ui.views[idx].clone();
         view.clear_pending();
         view.rotation = 0.;
-        view.center = [w / 2., h / 2.];
-        view.zoom = super::model::fit(pane.width() - 16. * s, pane.height() - 16. * s, w, h) * ui.ctx().pixels_per_point();
+        let (rect, center, zoom) = self.paper_transform(pane, s, w, h);
+        view.center = center;
+        view.zoom = zoom * ui.ctx().pixels_per_point();
         let host = canvas::CanvasHost::main_front(app, idx);
         app.last_canvas_rect = pane;
         app.last_canvas_layer = ui.layer_id();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+        ui.ctx().accesskit_node_builder(child.unique_id(), |node| {
+            node.set_author_id("tokapen.paper");
+            node.set_bounds(egui::accesskit::Rect { x0: pane.left().into(), y0: pane.top().into(), x1: pane.right().into(), y1: pane.bottom().into() });
+        });
         child.set_clip_rect(pane);
         // Scope the guide to this pass. No path, history step or change to adult tool settings.
         let symmetry = child_symmetry(self.kit.pen, size);
@@ -277,11 +312,23 @@ impl State {
         if let Some(st) = app.session.active_mut().filter(|st| st.doc.id == id) {
             st.symmetry = previous;
         }
+        let mut surface = ui.new_child(egui::UiBuilder::new().max_rect(pane));
+        surface.set_clip_rect(pane);
+        if self.studio.grid {
+            super::studio::sheets::grid(&surface, rect, (zoom * 96.).max(6.));
+        }
+        if self.kit.custom_stroke() {
+            if self.error.is_none()
+                && let Err(error) = self.magic_canvas(app, &surface, rect)
+            {
+                self.error = Some(error);
+            }
+            self.fill = None;
+            return;
+        }
         // Dismissing the message over the paper must never commit a fill.
         if self.kit.pen == Pen::Bucket && self.error.is_none() {
-            let zoom = super::model::fit(pane.width() - 16. * s, pane.height() - 16. * s, w, h);
-            let rect = Rect::from_center_size(pane.center(), vec2(w, h) * zoom);
-            if let Err(error) = super::bucket::update(&mut self.fill, app, ui, rect, self.kit.rgb()) {
+            if let Err(error) = super::bucket::update(&mut self.fill, app, &surface, rect, self.kit.rgb()) {
                 self.error = Some(error);
             }
         } else {
@@ -308,7 +355,7 @@ pub(super) fn erase(ui: &Ui) -> Option<bool> {
     ui.painter().text(c - vec2(0., 72.) * s, Align2::CENTER_CENTER, "ぜんぶ けす？", FontId::proportional(36. * s), INK);
     for (i, label) in ["やめる", "けす"].into_iter().enumerate() {
         let rect = Rect::from_center_size(c + vec2(-120. + 240. * i as f32, 44.) * s, vec2(200., 86.) * s);
-        if button(ui, rect, label, WHITE, i == 0).clicked() {
+        if named_button(ui, rect, label, WHITE, i == 0, ["erase.cancel", "erase.accept"][i]).clicked() {
             return Some(i == 1);
         }
     }
@@ -397,5 +444,80 @@ mod tests {
         for (i, [r, g, b]) in COLORS.into_iter().enumerate() {
             assert!(ratio(check_color(i), Color32::from_rgb(r, g, b)) >= 3.);
         }
+    }
+}
+
+impl State {
+    fn keyboard(&mut self, ui: &Ui, l: &Layout) -> Option<Action> {
+        use egui::Key::*;
+        let key = self.studio.key.take();
+        if self.kit.mixing() {
+            return None;
+        }
+        if key == Some(Tab) {
+            self.studio.focus = Some((self.studio.focus.map_or(0, |(g, _)| (g + 1) % 4), 0));
+        }
+        let (group, mut index) = self.studio.focus?;
+        let (count, columns) = [(15, if l.portrait { 8 } else { 2 }), (56, 4), (3, 3), (13, 13)][group];
+        let delta = match key {
+            Some(ArrowUp) if group == 1 && l.portrait => -1,
+            Some(ArrowDown) if group == 1 && l.portrait => 1,
+            Some(ArrowLeft) if group == 1 && l.portrait => -4,
+            Some(ArrowRight) if group == 1 && l.portrait => 4,
+            Some(ArrowUp) => -(columns as isize),
+            Some(ArrowDown) => columns as isize,
+            Some(ArrowLeft) => -1,
+            Some(ArrowRight) => 1,
+            _ => 0,
+        };
+        index = (index as isize + delta).rem_euclid(count) as usize;
+        self.studio.focus = Some((group, index));
+        let (r, action) = match group {
+            0 => (l.tool(index), Action::Tool(super::model::TOOLS[index])),
+            1 => (l.color(index), Action::Color(index)),
+            2 => (l.width(index), Action::Width(index)),
+            _ => match index {
+                0 => (l.home(), Action::Home),
+                1 => (l.header(0), Action::Gallery),
+                2 => (l.header(1), Action::Undo),
+                3 => (l.header(2), Action::Redo),
+                4 => (l.focus(), Action::Focus),
+                5 => (l.magic(), Action::Magic),
+                6 => (l.more(), Action::More),
+                7 => (l.sample(), Action::Picker),
+                8 => (l.mix(), Action::Mix(super::mix::Command::Start)),
+                9 => (l.replay(), Action::Replay),
+                10 => (l.export(), Action::Export),
+                11 => (l.header(3), Action::Print),
+                _ => (l.clear(), Action::ConfirmErase),
+            },
+        };
+        if self.kit.focused && (group < 2 || group == 3 && matches!(index, 7 | 8 | 12)) {
+            self.kit.focused = false;
+        }
+        ui.painter().rect_stroke(r, 5., (4., INK), StrokeKind::Inside);
+        ui.painter().rect_stroke(r.shrink(1.), 5., (2., SUN), StrokeKind::Inside);
+        let label = match group {
+            0 => controls::TOOL_NAMES[super::model::TOOLS[index] as usize],
+            1 => NAMES[index],
+            2 => ["ほそい", "ふつう", "ふとい"][index],
+            _ => [
+                "トップ",
+                "さくひん",
+                "もどす",
+                "すすむ",
+                if self.kit.focused { "もどる" } else { "ひろく" },
+                "まほう",
+                "もっと",
+                "いろをひろう",
+                "まぜまぜ",
+                "もういっかい",
+                "かきだす",
+                "ぷりんと",
+                "ぜんぶけす",
+            ][index],
+        };
+        controls::magnify(ui, r, label);
+        matches!(key, Some(Enter | Space)).then_some(action)
     }
 }

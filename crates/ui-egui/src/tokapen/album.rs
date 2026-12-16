@@ -1,5 +1,5 @@
 //! A local, adult-curated set of starting images. Child controls never invoke a file picker.
-mod files;
+pub(super) mod files;
 #[cfg(test)]
 mod tests;
 
@@ -8,7 +8,7 @@ use super::{
     screen::{self, EDGE, INK},
 };
 use crate::PhotocraftApp;
-use egui::{Align2, Color32, FontId, Rect, Sense, TextureHandle, Ui, pos2, vec2};
+use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, TextureHandle, Ui, pos2, vec2};
 use photocraft_doc::{Color, ColorMode, Document, SampleType, Size};
 use std::{io, path::PathBuf};
 
@@ -16,7 +16,8 @@ const PAGE: usize = 6;
 const FAILED: &str = "しゃしんを ひらけなかったよ";
 
 pub(super) struct Album {
-    root: PathBuf,
+    pub(super) root: PathBuf,
+    choice: Option<Choice>,
     ids: Option<Vec<u128>>,
     page: usize,
     previews: Vec<Option<TextureHandle>>,
@@ -24,12 +25,12 @@ pub(super) struct Album {
 
 impl Default for Album {
     fn default() -> Self {
-        Self { root: super::data_dir().map(|p| p.join("album")).unwrap_or_default(), ids: None, page: 0, previews: Vec::new() }
+        Self { choice: None, root: super::data_dir().map(|p| p.join("album")).unwrap_or_default(), ids: None, page: 0, previews: Vec::new() }
     }
 }
 
 // Original postcard for the first visit. Draw the boat, fish or clouds yourself.
-fn sample() -> Document {
+pub(super) fn sample() -> Document {
     let size = Size::new(480, 339);
     let mut doc = Document::with_background("うみ", size, ColorMode::Rgb, SampleType::U8, Color::WHITE);
     let mut pixels = Vec::with_capacity(480 * 339 * 4);
@@ -62,6 +63,7 @@ fn sample() -> Document {
 
 impl Album {
     fn reset(&mut self) {
+        self.choice = None;
         self.page = 0;
         self.ids = None;
         self.previews.clear();
@@ -158,13 +160,57 @@ impl Album {
     }
 }
 
+struct Choice {
+    id: Option<u128>,
+    source: Document,
+    mode: photo::Mode,
+    preview: TextureHandle,
+}
+
+impl Choice {
+    fn new(ctx: &egui::Context, id: Option<u128>, source: Document) -> Self {
+        let preview = Self::texture(ctx, &source);
+        Self { id, source, mode: photo::Mode::Photo, preview }
+    }
+    fn texture(ctx: &egui::Context, doc: &Document) -> TextureHandle {
+        let t = photocraft_compose::thumbnail(doc, 900);
+        ctx.load_texture(
+            "album-choice",
+            egui::ColorImage::from_rgba_unmultiplied([t.width as usize, t.height as usize], &t.pixels),
+            egui::TextureOptions::LINEAR,
+        )
+    }
+    fn show(&mut self, ui: &Ui, s: f32) -> Result<bool, String> {
+        let area = ui.max_rect();
+        for (i, (name, mode)) in [("しゃしん", photo::Mode::Photo), ("ぬりえ", photo::Mode::Coloring)].into_iter().enumerate() {
+            let tile = Rect::from_center_size(area.center_top() + vec2((i as f32 - 0.5) * 196., 46.) * s, vec2(172., 62.) * s);
+            if screen::button(ui, tile, name, Color32::WHITE, self.mode == mode).clicked() && self.mode != mode {
+                self.preview = if mode == photo::Mode::Photo {
+                    Self::texture(ui.ctx(), &self.source)
+                } else {
+                    Self::texture(ui.ctx(), &photo::make_copy(&self.source, Size::new(1240, 877), mode).ok_or(FAILED)?)
+                };
+                self.mode = mode;
+            }
+        }
+        let available = area.shrink2(vec2(16., 98.) * s);
+        let size = self.preview.size_vec2();
+        let paper = Rect::from_center_size(available.center(), size * (available.width() / size.x).min(available.height() / size.y));
+        ui.painter().image(self.preview.id(), paper, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)), Color32::WHITE);
+        let confirm = Rect::from_center_size(area.center_bottom() - vec2(0., 48.) * s, vec2(300., 68.) * s);
+        Ok(screen::button(ui, confirm, "このうえにかく", screen::SUN, false).clicked())
+    }
+}
+
 impl State {
     fn choose_photo(&mut self, app: &mut PhotocraftApp, id: Option<u128>) -> Result<(), String> {
+        let mode = self.album.choice.as_ref().map_or(photo::Mode::Photo, |choice| choice.mode);
         let doc = if let Some(id) = id {
             files::open(&self.album.root, id).map_err(|_| FAILED)?
         } else {
             photo::make_copy(&sample(), Size::new(3508, 2480), photo::Mode::Photo).ok_or(FAILED)?
         };
+        let doc = if mode == photo::Mode::Coloring { photo::make_copy(&doc, doc.size, mode).ok_or(FAILED)? } else { doc };
         self.store.flush(app)?;
         self.adopt_photo(app, doc, None)?;
         self.album.reset();
@@ -178,9 +224,19 @@ impl State {
         let back = Rect::from_center_size(pos2(area.left() + 88. * s, center.y), vec2(140., 62.) * s);
         if screen::button(ui, back, "← もどる", Color32::WHITE, false).clicked() {
             self.error = None;
-            self.album.reset();
-            self.scene = Scene::Home;
+            if self.album.choice.take().is_none() {
+                self.album.reset();
+                self.scene = Scene::Home;
+            }
             ui.ctx().request_repaint();
+            return Ok(());
+        }
+        if let Some(choice) = &mut self.album.choice {
+            if choice.show(ui, s)? {
+                let id = choice.id;
+                self.choose_photo(app, id)?;
+                ui.ctx().request_repaint();
+            }
             return Ok(());
         }
         ui.painter().text(center, Align2::CENTER_CENTER, "しゃしん", FontId::proportional(32. * s), INK);
@@ -229,7 +285,8 @@ impl State {
             }
         }
         if let Some(id) = selected {
-            self.choose_photo(app, id)?;
+            let doc = if let Some(id) = id { files::open(&self.album.root, id).map_err(|_| FAILED)? } else { sample() };
+            self.album.choice = Some(Choice::new(ui.ctx(), id, doc));
             ui.ctx().request_repaint();
         }
         Ok(())

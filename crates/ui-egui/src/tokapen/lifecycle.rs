@@ -30,7 +30,7 @@ impl State {
     }
 
     pub(super) fn close_requested(&mut self, app: &mut PhotocraftApp) -> CloseDecision {
-        if self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
+        if self.book.busy() || self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
             return CloseDecision::Hold;
         }
         // An asynchronous adult open may have changed tabs before the next render.
@@ -40,9 +40,11 @@ impl State {
                 self.error = Some(error);
                 return CloseDecision::Hold;
             }
+            self.persist_colors(app);
         }
         if app.session.documents().iter().any(|d| d.is_dirty()) {
-            self.error = Some("おとなに ほぞんして もらってね".into());
+            self.studio.unsaved = true;
+            self.error = Some("さくひん → おとな で ほぞんしてね".into());
             return CloseDecision::Hold;
         }
         CloseDecision::Close
@@ -55,6 +57,9 @@ impl State {
 
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
         self.photo_job = None;
+
+        self.studio.page = Default::default();
+        self.collage = Default::default();
         app.child_canvas = true;
         self.fullscreen = false;
         self.error = None;

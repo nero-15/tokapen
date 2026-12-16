@@ -21,7 +21,7 @@ fn check(root: &Path, dir: &Path) -> io::Result<()> {
     }
 }
 
-pub(super) fn list(root: &Path) -> io::Result<Vec<u128>> {
+pub(crate) fn list(root: &Path) -> io::Result<Vec<u128>> {
     if !root.is_absolute() {
         return Err(ErrorKind::InvalidInput.into());
     }
@@ -50,7 +50,7 @@ fn png(w: u32, h: u32, pixels: Vec<u8>) -> io::Result<Vec<u8>> {
     codecs::encode(&image, codecs::Format::Png, &Default::default()).map_err(|_| ErrorKind::InvalidData.into())
 }
 
-pub(super) fn register(root: &Path, doc: &Document) -> io::Result<u128> {
+pub(crate) fn register(root: &Path, doc: &Document) -> io::Result<u128> {
     if !root.is_absolute() {
         return Err(ErrorKind::InvalidInput.into());
     }
@@ -106,12 +106,12 @@ fn decode(root: &Path, id: u128, thumb: bool) -> io::Result<Image> {
     Ok(image.convert(ChannelLayout::Rgba, codecs::SampleType::U8))
 }
 
-pub(super) fn preview(root: &Path, id: u128) -> io::Result<egui::ColorImage> {
+pub(crate) fn preview(root: &Path, id: u128) -> io::Result<egui::ColorImage> {
     let img = decode(root, id, true)?;
     Ok(egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.data()))
 }
 
-pub(super) fn open(root: &Path, id: u128) -> io::Result<Document> {
+pub(crate) fn open(root: &Path, id: u128) -> io::Result<Document> {
     let image = decode(root, id, false)?;
     let size = Size::new(image.width(), image.height());
     let mut doc = Document::with_background("しゃしん", size, ColorMode::Rgb, SampleType::U8, Color::WHITE);
@@ -122,7 +122,7 @@ pub(super) fn open(root: &Path, id: u128) -> io::Result<Document> {
     Ok(doc)
 }
 
-pub(super) fn remove(root: &Path, id: u128) -> io::Result<()> {
+pub(crate) fn remove(root: &Path, id: u128) -> io::Result<()> {
     let dir = root.join(id.to_string());
     check(root, &dir)?;
     for path in [dir.join("thumb.png"), dir.join("photo.png")] {

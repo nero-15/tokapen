@@ -54,13 +54,13 @@ fn region(mut pixels: Vec<[u8; 4]>, area: photocraft_doc::Rect, seed: (i32, i32)
 pub(super) fn update(slot: &mut Option<Preview>, app: &mut PhotocraftApp, ui: &Ui, rect: Rect, rgb: [u8; 3]) -> Result<(), String> {
     let (pressed, down, released, pos, focused) =
         ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.interact_pos(), i.focused));
-    if !focused || !(down || released) || !pos.is_some_and(|p| rect.contains(p)) {
+    if !focused || !pos.is_some_and(|p| ui.clip_rect().contains(p)) || !(down || released) || !pos.is_some_and(|p| rect.contains(p)) {
         *slot = None;
         return Ok(());
     }
     if pressed {
         *slot = None;
-        let Some(origin) = ui.input(|i| i.pointer.press_origin()).or(pos).filter(|p| rect.contains(*p)) else { return Ok(()) };
+        let Some(origin) = ui.input(|i| i.pointer.press_origin()).or(pos).filter(|p| rect.contains(*p) && ui.clip_rect().contains(*p)) else { return Ok(()) };
         let source = source(app).ok_or(FAILED)?;
         let size = app.session.active().ok_or(FAILED)?.doc.size;
         let (w, h) = (size.width, size.height);

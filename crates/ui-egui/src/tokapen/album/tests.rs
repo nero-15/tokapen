@@ -106,9 +106,37 @@ fn child_selection_keeps_the_existing_paper_and_paints_on_a_new_layer() {
     assert!(matches!(state.scene, Scene::Drawing));
     state.store.refresh().unwrap();
     assert_eq!(state.store.entries.len(), 2);
-    let saved = state.store.entries[0].dir.clone();
+    let saved = std::path::Path::new(st.path.as_deref().unwrap()).parent().unwrap().to_owned();
+    let photo = photocraft_compose::thumbnail(&st.doc, 256);
+    app.run("paint.stroke", serde_json::json!({"points":[[2,1,1],[5,2,1]],"size":3,"color":"#0000ff"})).unwrap();
+    assert_ne!(photocraft_compose::thumbnail(&app.session.active().unwrap().doc, 256), photo);
+    state.clear_paper(&mut app).unwrap();
+    state.store.flush(&mut app).unwrap();
     files::remove(&state.album.root, id).unwrap();
+    assert_eq!(photocraft_compose::thumbnail(&state.store.snapshot(&saved).unwrap(), 256), photo);
     state.store.refresh().unwrap();
     assert_eq!(state.store.entries.len(), 2);
     assert!(saved.join("art.pcraft").is_file());
+}
+
+#[test]
+fn invalid_and_oversized_album_images_never_create_a_blank_paper() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    state.store = crate::tokapen::store::Store::at(tmp.path().join("art"));
+    state.album.root = tmp.path().join("album");
+    let id = files::register(&state.album.root, &test_photo()).unwrap();
+    let path = state.album.root.join(id.to_string()).join("photo.png");
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(!bytes.windows(b"private-source".len()).any(|s| s == b"private-source"));
+    std::fs::write(&path, b"invalid").unwrap();
+    assert!(state.choose_photo(&mut app, Some(id)).is_err());
+    let wide = Document::with_background("synthetic", Size::new(3509, 8), ColorMode::Rgb, SampleType::U8, Color::BLACK);
+    let too_big = files::register(&state.album.root, &wide).unwrap();
+    assert!(state.choose_photo(&mut app, Some(too_big)).is_err());
+    assert!(app.session.active().is_none());
+    state.store.refresh().unwrap();
+    assert!(state.store.entries.is_empty());
 }
