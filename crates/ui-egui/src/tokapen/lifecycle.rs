@@ -30,7 +30,7 @@ impl State {
     }
 
     pub(super) fn close_requested(&mut self, app: &mut PhotocraftApp) -> CloseDecision {
-        if self.printer.busy() || app.printing() || app.saving() {
+        if self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
             return CloseDecision::Hold;
         }
         // An asynchronous adult open may have changed tabs before the next render.

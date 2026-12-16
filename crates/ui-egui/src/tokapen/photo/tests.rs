@@ -227,3 +227,14 @@ fn edits_after_preview_prevent_stale_handoff() {
     assert!(state.adult_menu.status.is_some());
     assert!(!root.path().join("art").exists());
 }
+
+#[test]
+fn a_disabled_photo_action_tells_the_adult_what_to_do() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    assert!(disabled_reason(&app).unwrap().contains("写真を開く"));
+    app.run("file.new", serde_json::json!({"width":16,"height":16})).unwrap();
+    assert!(disabled_reason(&app).is_none());
+    let ctx = app.ctx().clone();
+    crate::menus::invoke(&mut app, &ctx, "image.imageSize", serde_json::json!({})).unwrap();
+    assert!(disabled_reason(&app).unwrap().contains("閉じて"));
+}

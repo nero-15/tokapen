@@ -1,6 +1,8 @@
 mod controls;
 mod icons;
 mod layout;
+#[path = "magic.rs"]
+pub(super) mod magic;
 #[cfg(test)]
 mod usability;
 use layout::Layout;
@@ -15,7 +17,7 @@ use egui::{Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, U
 pub(super) const PANEL: Color32 = Color32::from_rgb(239, 246, 247);
 pub(super) const INK: Color32 = Color32::from_rgb(24, 59, 75);
 pub(super) const EDGE: Color32 = Color32::from_rgb(71, 112, 128);
-const SELECTED: Color32 = Color32::from_rgb(205, 231, 235);
+pub(super) const SELECTED: Color32 = Color32::from_rgb(205, 231, 235);
 pub(super) const SUN: Color32 = Color32::from_rgb(255, 212, 106);
 const WHITE: Color32 = Color32::WHITE;
 // Each row keeps a colour family together, with lighter shades on the left.
@@ -103,8 +105,16 @@ fn check_color(i: usize) -> Color32 {
 }
 
 fn hit(ui: &Ui, r: Rect, label: &str) -> Response {
-    let response = ui.interact(r, ui.make_persistent_id(("tokapen", label)), Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    state_hit(ui, r, label, true, None)
+}
+
+fn state_hit(ui: &Ui, r: Rect, label: &str, enabled: bool, selected: Option<bool>) -> Response {
+    let enabled = enabled && ui.is_enabled();
+    let response = ui.interact(r, ui.make_persistent_id(("tokapen", label)), if enabled { Sense::click() } else { Sense::hover() });
+    response.widget_info(|| match selected {
+        Some(active) => egui::WidgetInfo::selected(egui::Role::RadioButton, enabled, active, label),
+        None => egui::WidgetInfo::labeled(egui::Role::Button, enabled, label),
+    });
     response
 }
 
@@ -139,6 +149,9 @@ pub(super) fn button(ui: &Ui, r: Rect, label: &str, fill: Color32, selected: boo
 }
 
 enum Action {
+    Home,
+    Export,
+    Magic,
     Mix(super::mix::Command),
     Replay,
     Gallery,
@@ -159,17 +172,29 @@ impl State {
             return Ok(());
         }
         let layout = Layout::new(bounds);
+        if self.kit.magic_open {
+            if let Some(accept) = magic::show(ui, &mut self.kit) {
+                self.kit.magic_open = false;
+                self.kit.pad = Default::default();
+                if accept {
+                    self.kit.select(self.kit.magic_pen);
+                    self.kit.apply(app)?;
+                }
+                ui.ctx().request_repaint();
+            }
+            return Ok(());
+        }
         let mixing = self.kit.mixing();
         let action = controls::show(app, ui, &self.kit, &layout);
         // Finish the current stroke before changing tools or leaving the drawing surface.
         if let Some(action) = action.filter(|_| app.live_stroke.is_none()) {
             self.dispatch(app, ui.ctx(), action)?;
             ui.ctx().request_repaint();
-            if !matches!(self.scene, Scene::Drawing) || self.printer.is_open() {
+            if !matches!(self.scene, Scene::Drawing) || self.printer.is_open() || self.exporter.is_open() {
                 return Ok(());
             }
         }
-        if !mixing && !self.kit.mixing() {
+        if !mixing && !self.kit.mixing() && !self.kit.magic_open {
             self.paper_view(app, ui, layout);
         }
         Ok(())
@@ -177,6 +202,9 @@ impl State {
 
     fn dispatch(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context, action: Action) -> Result<(), String> {
         match action {
+            Action::Home => self.go_home(app)?,
+            Action::Export => self.open_export(app, ctx)?,
+            Action::Magic => self.kit.magic_open = true,
             Action::Mix(command) => {
                 if self.kit.mix(command) {
                     self.kit.apply(app)?;

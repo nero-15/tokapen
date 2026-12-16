@@ -63,9 +63,25 @@ fn new_paper_protects_the_background_and_clear_is_undoable() {
 }
 
 #[test]
-fn first_frame_shows_the_paper_and_primary_drag_paints() {
+fn first_frame_shows_home_without_creating_a_document() {
     let (mut app, _dir) = start();
     let ctx = app.ctx().clone();
+    ctx.run_ui(Default::default(), |ui| {
+        assert!(render(&mut app, ui));
+    })
+    .textures_delta
+    .clear();
+    assert!(matches!(app.tokapen.as_ref().unwrap().scene, Scene::Home));
+    assert!(app.session.active().is_none());
+}
+
+#[test]
+fn primary_drag_paints_after_choosing_new_paper() {
+    let (mut app, _dir) = start();
+    let ctx = app.ctx().clone();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    app.tokapen = Some(state);
     let mut time = 0.;
     let mut frame = |events: Vec<egui::Event>| {
         time += 0.03;
@@ -193,7 +209,9 @@ fn child_does_not_unlock_a_protected_paint_layer() {
 
 #[test]
 fn mirrored_and_radial_dabs_share_one_undo_and_do_not_change_the_adult_guide() {
-    for (pen, copies) in [(model::Pen::Mirror, 2), (model::Pen::Firework, 6), (model::Pen::Ink, 1)] {
+    for (pen, copies) in
+        [(model::Pen::Mirror, 2), (model::Pen::Firework, 6), (model::Pen::Ink, 1), (model::Pen::Neon, 1), (model::Pen::Pearl, 1), (model::Pen::Stardust, 1)]
+    {
         let (mut app, _dir) = start();
         let mut state = app.tokapen.take().unwrap();
         app.run("file.new", json!({"width":400,"height":400,"background":"white"})).unwrap();
@@ -222,6 +240,10 @@ fn mirrored_and_radial_dabs_share_one_undo_and_do_not_change_the_adult_guide() {
             let alpha = ink.pixel((200. + 100. * a.cos()) as i32, (200. + 100. * a.sin()) as i32)[3];
             assert_eq!(alpha > 0., i % (6 / copies) == 0, "{pen:?} at {i}");
         }
+        let expected = photocraft_io::pcraft_full_composite(&st.doc).unwrap().pixels;
+        let bytes = photocraft_io::export(&st.doc, "test.pcraft", &Default::default()).unwrap().bytes;
+        let restored = photocraft_format::load_from_bytes(&bytes).unwrap();
+        assert_eq!(photocraft_io::pcraft_full_composite(&restored).unwrap().pixels, expected);
         history(&mut app, false);
         let st = app.session.active().unwrap();
         assert!(!st.history.can_undo());
@@ -254,4 +276,19 @@ fn dismissing_a_message_with_bucket_selected_does_not_fill_the_paper() {
     }
     assert!(app.tokapen.as_ref().unwrap().error.is_none());
     assert_eq!(app.session.active().unwrap().revision, before);
+}
+
+#[test]
+fn home_cannot_discard_unsaved_work_when_the_profile_is_unavailable() {
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    state.new_paper(&mut app).unwrap();
+    app.run("paint.stroke", json!({"points":[[8,8,1],[24,24,1]],"size":6})).unwrap();
+    let id = app.session.active().unwrap().doc.id;
+    state.store = store::Store::at(Default::default());
+    assert!(state.go_home(&mut app).is_err());
+    assert!(matches!(state.scene, Scene::Drawing));
+    let st = app.session.active().unwrap();
+    assert!(st.history.can_undo() && st.is_dirty());
+    assert_eq!(id, st.doc.id);
 }

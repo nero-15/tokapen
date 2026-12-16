@@ -55,7 +55,23 @@ impl Job {
 }
 
 pub(super) fn ready(app: &PhotocraftApp) -> bool {
-    app.session.active().is_some() && !app.dialog_open() && !app.saving() && app.live_stroke.is_none() && crate::jobs_ui::open_tabs(app).is_empty()
+    disabled_reason(app).is_none()
+}
+
+pub(super) fn disabled_reason(app: &PhotocraftApp) -> Option<&'static str> {
+    if app.dialog_open() {
+        Some("開いている画面を閉じてください。")
+    } else if !crate::jobs_ui::open_tabs(app).is_empty() {
+        Some("画像を読み込んでいます。完了までお待ちください。")
+    } else if app.session.active().is_none() {
+        Some("「写真を開く」で写真を選んでください。")
+    } else if app.saving() {
+        Some("画像を保存しています。完了までお待ちください。")
+    } else if app.live_stroke.is_some() {
+        Some("ペンを離してから選んでください。")
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -63,7 +79,7 @@ fn copy(source: &Document, size: Size) -> Option<Document> {
     make_copy(source, size, Mode::Photo)
 }
 
-fn make_copy(source: &Document, size: Size, mode: Mode) -> Option<Document> {
+pub(super) fn make_copy(source: &Document, size: Size, mode: Mode) -> Option<Document> {
     if size.width == 0 || size.height == 0 {
         return None;
     }
@@ -172,6 +188,21 @@ impl State {
         ctx.request_repaint();
     }
 
+    pub(super) fn register_photo(&mut self, app: &PhotocraftApp, ctx: &egui::Context) {
+        let Some(job) = self.photo_job.take() else { return };
+        if !matches!(self.scene, Scene::Adult { .. }) || !job.valid(app) {
+            self.adult_menu.status = Some("画像が変わりました。もう一度選んでください。");
+            return;
+        }
+        let Phase::Preview(doc, _) = job.phase else { return };
+        self.adult_menu.status = Some(if self.album.register(&doc).is_ok() {
+            "登録しました。こどもがめんの「しゃしん」から選べます。"
+        } else {
+            "登録できませんでした。保存先と空き容量をご確認ください。"
+        });
+        ctx.request_repaint();
+    }
+
     pub(super) fn confirm_photo(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) {
         let Some(job) = self.photo_job.take() else { return };
         if !matches!(self.scene, Scene::Adult { .. }) || !job.valid(app) {
@@ -180,19 +211,32 @@ impl State {
         }
         let Phase::Preview(doc, _) = job.phase else { return };
         self.adult_menu.status = Some("コピーできませんでした。空き容量をご確認ください。");
-        let Some(old) = app.session.active_index() else { return };
+        if self.adopt_photo(app, *doc, Some(job.source.id)).is_ok() {
+            self.adult_menu.status = None;
+            self.fullscreen = false;
+            app.child_canvas = true;
+            ctx.request_repaint();
+        }
+    }
+
+    // Both the adult preview and the child's album create independent documents.
+    pub(super) fn adopt_photo(&mut self, app: &mut PhotocraftApp, doc: Document, source: Option<photocraft_doc::DocId>) -> Result<(), String> {
+        let old = app.session.active_index();
         let paper = self.paper;
         let kit = std::mem::take(&mut self.kit);
-        let new = app.session.add_document(*doc, None);
+        let new = app.session.add_document(doc, None);
         if let Some(st) = app.session.active_mut() {
             st.saved_revision = u64::MAX;
         }
-        if app.session.active_index() != Some(new) || self.store.flush(app).and_then(|_| self.resume(app)).is_err() {
+        if let Err(error) = self.store.flush(app).and_then(|_| self.resume(app)) {
             app.session.close_and_release(new);
-            app.session.set_active(old);
+            if let Some(old) = old {
+                app.session.set_active(old);
+            }
             self.paper = paper;
             self.kit = kit;
-            return;
+            app.sync_views();
+            return Err(error);
         }
         // A stale child tab would block gallery reopen under the single-writer rule.
         // A saved gallery original can be reopened even when it was the source.
@@ -200,17 +244,16 @@ impl State {
         if let Some(index) = app.session.documents().iter().position(|tab| {
             Some(tab.doc.id) == paper.map(|p| p.doc)
                 && !tab.is_dirty()
-                && tab.path.as_deref().map_or(tab.doc.id != job.source.id, |path| self.store.contains_art(path))
+                && tab.path.as_deref().map_or(Some(tab.doc.id) != source, |path| self.store.contains_art(path))
         }) {
             app.session.close_and_release(index);
             app.sync_views();
         }
-        self.adult_menu.status = None;
+        self.replay = Default::default();
+        self.fill = None;
         self.error = None;
         self.keys.clear();
-        self.fullscreen = false;
-        app.child_canvas = true;
-        ctx.request_repaint();
+        Ok(())
     }
 }
 

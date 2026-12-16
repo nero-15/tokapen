@@ -96,7 +96,14 @@ pub(super) fn publish(dir: &Path, bytes: &[u8]) -> io::Result<()> {
     let path = dir.join(MAIN);
     let mut meta = metadata(dir);
     meta.saves = meta.saves.saturating_add(1);
-    if path.try_exists()? {
+    if !path.try_exists()? {
+        // A new entry becomes visible in list() only when its main file exists.
+        thumbnail(dir, bytes)?;
+        meta.updated_ms = now();
+        write(&dir.join("meta.json"), &serde_json::to_vec(&meta)?)?;
+        return write(&path, bytes);
+    }
+    {
         if !regular(&path) {
             return Err(ErrorKind::InvalidData.into());
         }

@@ -1,12 +1,16 @@
 //! The native child workspace. The same session and document remain live in adult mode.
 mod adult;
+mod album;
 mod brushes;
 mod bucket;
+mod export;
 mod gallery;
+mod home;
 mod input;
 mod lifecycle;
 mod mix;
 mod model;
+mod navigation;
 mod paper;
 mod photo;
 mod print;
@@ -41,6 +45,8 @@ fn data_dir() -> Option<PathBuf> {
 
 enum Scene {
     Start,
+    Home,
+    Album,
     Drawing,
     Gallery,
     Erase,
@@ -56,6 +62,9 @@ pub(crate) struct State {
     paper: Option<paper::Paper>,
     store: store::Store,
     printer: print::PrintState,
+    gallery_mode: gallery::Mode,
+    exporter: export::Exporter,
+    album: album::Album,
     replay: replay::Replay,
     fill: Option<bucket::Preview>,
     kit: Kit,
@@ -76,6 +85,9 @@ impl PhotocraftApp {
             paper: None,
             store: store::Store::default(),
             printer: print::PrintState::default(),
+            gallery_mode: Default::default(),
+            exporter: Default::default(),
+            album: Default::default(),
             kit: Kit::default(),
             replay: Default::default(),
             fill: None,
@@ -110,11 +122,8 @@ impl State {
     fn ui(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
         let ctx = ui.ctx().clone();
         if matches!(self.scene, Scene::Start) {
-            self.scene = Scene::Gallery;
+            self.scene = Scene::Home;
             self.store.refresh()?;
-            if !self.store.has_art() {
-                self.new_paper(app)?;
-            }
         }
         // A late file-open completion in the adult editor may have changed the active tab.
         if app.session.active().is_some_and(|st| Some(st.doc.id) != self.paper.map(|paper| paper.doc)) {
@@ -122,6 +131,11 @@ impl State {
             if app.session.active().is_some_and(|st| Some(st.doc.id) != self.paper.map(|paper| paper.doc)) {
                 return Err("おとなを よんでね".into());
             }
+        }
+        if self.exporter.is_open() {
+            self.keys.clear();
+            self.exporter.show(ui);
+            return Ok(());
         }
         if self.printer.is_open() {
             self.printer.show(app, ui);
@@ -143,25 +157,9 @@ impl State {
                 self.draw(app, ui)?;
                 self.replay.record(app);
             }
-            Scene::Gallery => {
-                if let Some(action) = gallery::show(ui, &mut self.store) {
-                    self.error = None;
-                    match action {
-                        gallery::Action::Adult => self.scene = Scene::Gate(Gate::new((ctx.input(|i| i.time) * 1000.) as u64)),
-                        gallery::Action::New => self.new_paper(app)?,
-                        gallery::Action::Back if app.session.active().is_none() => self.new_paper(app)?,
-                        gallery::Action::Back => self.resume(app)?,
-                        gallery::Action::Open(path) => {
-                            if self.store.open(app, &path)? {
-                                self.replay = Default::default();
-                            }
-                            self.fill = None;
-                            self.resume(app)?;
-                        }
-                    }
-                    ctx.request_repaint();
-                }
-            }
+            Scene::Home => self.show_home(app, ui)?,
+            Scene::Album => self.show_album(app, ui)?,
+            Scene::Gallery => self.show_gallery(app, ui)?,
             Scene::Gate(gate) => {
                 if let Some(answer) = screen::gate(ui, gate) {
                     match answer {

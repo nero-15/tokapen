@@ -11,7 +11,17 @@ mod tests {
                 assert!(layout.paper.contains_rect(layout.mix_choice(accept)));
             }
             assert!(!layout.mix_choice(false).intersects(layout.mix_choice(true)));
-            let mut targets = vec![layout.paper, layout.clear(), layout.sample(), layout.focus(), layout.mix(), layout.replay()];
+            let mut targets = vec![
+                layout.paper,
+                layout.clear(),
+                layout.sample(),
+                layout.focus(),
+                layout.mix(),
+                layout.replay(),
+                layout.home(),
+                layout.export(),
+                layout.magic(),
+            ];
             targets.extend((0..4).map(|i| layout.header(i)));
             targets.extend((0..15).map(|i| layout.tool(i)));
             targets.extend((0..56).map(|i| layout.color(i)));
@@ -55,23 +65,37 @@ impl Layout {
         Self { bounds, scale, paper }
     }
 
+    fn top(&self, offset: f32, width: f32) -> Rect {
+        let x = if offset < 0. { self.bounds.right() + offset * self.scale } else { self.bounds.left() + offset * self.scale };
+        Rect::from_min_size(pos2(x, self.bounds.top() + 3. * self.scale), vec2(width, 46.) * self.scale)
+    }
+    pub fn home(&self) -> Rect {
+        self.top(6., 72.)
+    }
     pub fn header(&self, i: usize) -> Rect {
-        let x = if i == 3 { self.bounds.right() - 62. * self.scale } else { self.bounds.left() + (62. + 118. * i as f32) * self.scale };
-        Rect::from_center_size(pos2(x, self.bounds.top() + 26. * self.scale), vec2(112., 46.) * self.scale)
+        match i {
+            0 => self.top(84., 94.),
+            1 => self.top(184., 82.),
+            2 => self.top(272., 82.),
+            _ => self.top(-118., 112.),
+        }
     }
-
+    pub fn magic(&self) -> Rect {
+        self.top(360., 78.)
+    }
     pub fn replay(&self) -> Rect {
-        let x = (self.width(2).right() + self.focus().left()) / 2.;
-        Rect::from_center_size(pos2(x, self.header(0).center().y), vec2(144., 46.) * self.scale)
+        self.top(-434., 116.)
     }
-
+    pub fn export(&self) -> Rect {
+        self.top(-312., 98.)
+    }
     pub fn focus(&self) -> Rect {
-        self.header(3).translate(vec2(-118., 0.) * self.scale)
+        self.top(-208., 84.)
     }
 
     pub fn width(&self, i: usize) -> Rect {
-        let center = self.bounds.center_top() + vec2((i as f32 - 1.) * 78., 26.) * self.scale;
-        Rect::from_center_size(center, vec2(74., 46.) * self.scale)
+        let center = self.bounds.center_top() + vec2((i as f32 - 1.) * 64., 26.) * self.scale;
+        Rect::from_center_size(center, vec2(60., 46.) * self.scale)
     }
 
     pub fn tool(&self, i: usize) -> Rect {

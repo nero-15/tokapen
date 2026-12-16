@@ -191,3 +191,46 @@ impl Store {
         Ok(true)
     }
 }
+
+impl Store {
+    // Export and duplication read a saved snapshot without opening the source tab,
+    // rotating its backup generations, or exposing unsaved adult changes.
+    pub(super) fn snapshot(&self, dir: &Path) -> Result<photocraft_doc::Document, String> {
+        let path = dir.join(MAIN);
+        if !self.root.is_absolute() || !files::inside(&self.root, dir) || !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+            return Err(OPEN_ERROR.into());
+        }
+        let data = photocraft_format::read_file(&path).map_err(|_| OPEN_ERROR)?;
+        photocraft_format::load_from_bytes(&data).map_err(|_| OPEN_ERROR.into())
+    }
+
+    pub(super) fn duplicate(&mut self, app: &mut PhotocraftApp, dir: &Path) -> Result<(), String> {
+        self.flush(app)?;
+        let mut doc = self.snapshot(dir)?;
+        let source = doc.id;
+        doc.id = DocId::fresh();
+        if doc.id == source {
+            doc.id = DocId::fresh();
+        }
+        let previous = app.session.active_index();
+        let index = app.session.add_document(doc, None);
+        if let Some(st) = app.session.active_mut() {
+            st.saved_revision = u64::MAX;
+        }
+        if let Err(error) = self.flush(app) {
+            app.session.close_and_release(index);
+            if let Some(i) = previous {
+                app.session.set_active(i);
+            }
+            self.owner = None;
+            self.pending = None;
+            app.sync_views();
+            return Err(error);
+        }
+        if let Some(i) = previous {
+            app.session.close_and_release(i);
+        }
+        app.sync_views();
+        Ok(())
+    }
+}

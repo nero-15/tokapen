@@ -194,6 +194,23 @@ pub(super) fn tool_icon(p: &Painter, c: Pos2, s: f32, pen: Pen) {
                 p.add(Shape::convex_polygon(vec![q - u - v, q + u - v, q + u + v, q - u + v], color, Stroke::new(1.7 * s, INK)));
             }
         }
+        Pen::Neon => {
+            for (width, color) in [(27., Color32::from_rgb(215, 181, 245)), (16., Color32::from_rgb(153, 69, 221)), (6., WHITE)] {
+                p.line_segment([at(-26., 10.), at(26., -10.)], Stroke::new(width * s, color));
+            }
+        }
+        Pen::Stardust => {
+            for (x, y, r) in [(-26., 8., 11.), (2., -6., 21.), (32., 6., 9.)] {
+                p.line_segment([at(x - r, y), at(x + r, y)], Stroke::new(7. * s, INK));
+                p.line_segment([at(x, y - r), at(x, y + r)], Stroke::new(7. * s, INK));
+            }
+        }
+        Pen::Pearl => {
+            for (x, y) in [(-26., 6.), (0., -7.), (26., 6.)] {
+                p.circle(at(x, y), 13. * s, Color32::from_rgb(136, 205, 229), line);
+                p.circle_filled(at(x - 3., y - 4.), 5. * s, WHITE);
+            }
+        }
         Pen::Bucket => {
             poly(&[(-23., 1.), (-1., -19.), (18., 0.), (-5., 20.)], SELECTED);
             p.line_segment([at(-22., 1.), at(17., 1.)], line);

@@ -39,7 +39,7 @@ fn page_arrow_opens_eighth_drawing_in_second_slot() {
         let mut chosen = None;
         let input = RawInput { screen_rect: Some(area), events, ..Default::default() };
         ctx.run_ui(input, |ui| {
-            if let Some(Action::Open(path)) = show(ui, &mut store) {
+            if let Some(Action::Open(path)) = show(ui, &mut store, &mut super::Mode::Browse, false) {
                 chosen = Some(path);
             }
         })
@@ -72,7 +72,7 @@ fn gallery_gate() -> impl FnMut(f64, bool, Vec<egui::Event>) -> bool {
         let mut opened = false;
         let input =
             egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.))), time: Some(time), focused, events, ..Default::default() };
-        ctx.run_ui(input, |ui| opened |= matches!(show(ui, &mut store), Some(Action::Adult))).textures_delta.clear();
+        ctx.run_ui(input, |ui| opened |= matches!(show(ui, &mut store, &mut super::Mode::Browse, false), Some(Action::Adult))).textures_delta.clear();
         opened
     }
 }

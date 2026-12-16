@@ -8,7 +8,16 @@ use std::path::{Path, PathBuf};
 
 use super::screen::{EDGE, INK, PANEL as PALE};
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    #[default]
+    Browse,
+    Export,
+    Duplicate,
+}
+
 pub(super) enum Action {
+    Home,
     Back,
     New,
     Open(PathBuf),
@@ -212,14 +221,37 @@ fn footer(ui: &mut Ui, layout: &Layout, store: &mut Store) -> Option<Action> {
     None
 }
 
-pub(super) fn show(ui: &mut Ui, store: &mut Store) -> Option<Action> {
+pub(super) fn show(ui: &mut Ui, store: &mut Store, mode: &mut Mode, can_return: bool) -> Option<Action> {
     let layout = Layout::new(ui.available_rect_before_wrap());
     let (area, s) = (layout.area, layout.scale);
     ui.painter().rect_filled(area, 0., PALE);
     let center = pos2(area.center().x, area.top() + 48. * s);
-    ui.painter().text(center, Align2::CENTER_CENTER, "さくひん", FontId::proportional(36. * s), INK);
-    let back = ui.put(Rect::from_center_size(pos2(area.left() + 95. * s, center.y), vec2(146., 72.) * s), button("← かく", 25. * s));
-    let mut action = back.clicked().then_some(Action::Back);
+    let title = match mode {
+        Mode::Browse => "さくひん",
+        Mode::Export => "かきだす えを えらぼう",
+        Mode::Duplicate => "コピーする えを えらぼう",
+    };
+    ui.painter().text(center, Align2::CENTER_CENTER, title, FontId::proportional(34. * s), INK);
+    let mut action = None;
+    let mut control = |x: f32, label: &str| ui.put(Rect::from_center_size(pos2(x, center.y), vec2(154., 64.) * s), button(label, 23. * s)).clicked();
+    if *mode == Mode::Browse {
+        if control(area.left() + 92. * s, "トップ") {
+            action = Some(Action::Home);
+        }
+        if can_return && control(area.left() + 262. * s, "← かく") {
+            action = Some(Action::Back);
+        }
+        if store.has_art() {
+            if control(area.right() - 262. * s, "コピー") {
+                *mode = Mode::Duplicate;
+            }
+            if control(area.right() - 92. * s, "かきだす") {
+                *mode = Mode::Export;
+            }
+        }
+    } else if control(area.left() + 92. * s, "やめる") {
+        *mode = Mode::Browse;
+    }
     for row in 0..2 {
         let rope = (0..=40)
             .map(|i| {
@@ -230,7 +262,17 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store) -> Option<Action> {
         ui.painter().line(rope, Stroke::new(4. * s, EDGE));
     }
     let start = store.page * PAGE;
-    action = action.or_else(|| card(ui, &layout, 0, 0, None));
+    if *mode == Mode::Browse {
+        action = action.or_else(|| card(ui, &layout, 0, 0, None));
+    } else {
+        ui.painter().text(
+            layout.paper(0).center(),
+            Align2::CENTER_CENTER,
+            if *mode == Mode::Export { "かきだす →" } else { "コピー →" },
+            FontId::proportional(28. * s),
+            INK,
+        );
+    }
     for (i, entry) in store.entries.iter_mut().enumerate().skip(start).take(PAGE) {
         action = action.or_else(|| card(ui, &layout, i - start + 1, i + 1, Some(entry)));
     }

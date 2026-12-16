@@ -32,12 +32,12 @@ fn measure_visible_controls_and_nearest_gaps() {
     for (w, h) in SCREENS {
         let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
         let l = Layout::new(bounds);
-        let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear()];
+        let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear(), l.home(), l.magic(), l.export()];
         buttons.extend((0..4).map(|i| l.header(i)));
         buttons.extend((0..3).map(|i| l.width(i)));
         buttons.extend((0..TOOLS.len()).map(|i| l.tool(i)));
         buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
-        assert_eq!(buttons.len(), 82);
+        assert_eq!(buttons.len(), 85);
 
         let mut nearest = f32::INFINITY;
         let mut shortest = f32::INFINITY;
@@ -56,7 +56,7 @@ fn measure_visible_controls_and_nearest_gaps() {
         let clear_gap = l.clear().left() - l.tool(14).right();
         let print_gap = l.header(3).left() - l.focus().right();
         assert!(clear_gap + 0.001 >= 2. * l.scale && print_gap + 0.001 >= 6. * l.scale);
-        println!("{w}x{h} points, 82 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}");
+        println!("{w}x{h} points, 85 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}");
     }
 }
 

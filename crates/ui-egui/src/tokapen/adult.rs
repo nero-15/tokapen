@@ -14,6 +14,7 @@ const TEAL: Color32 = Color32::from_rgb(12, 96, 122);
 pub(super) struct MenuState {
     collapsed: bool,
     query: String,
+    pending_remove: Option<u128>,
     pub(super) status: Option<&'static str>,
 }
 
@@ -39,7 +40,7 @@ fn run(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str) -> bool {
 }
 
 impl MenuState {
-    fn panel(&mut self, app: &PhotocraftApp, ui: &mut Ui) -> Option<Action> {
+    fn panel(&mut self, app: &PhotocraftApp, ui: &mut Ui, album: &mut super::album::Album, busy: bool) -> Option<Action> {
         let mut action = None;
         let size = ui.ctx().content_rect().size();
         ui.set_width((size.x - 68.).clamp(240., 740.));
@@ -66,11 +67,24 @@ impl MenuState {
             scroll = scroll.vertical_scroll_offset(0.);
         }
         scroll.show(ui, |ui| {
+            let disabled = super::photo::disabled_reason(app).or_else(|| busy.then_some("先ほどの画像を処理中です。少しお待ちください。"));
+            if busy {
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
+            }
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(super::photo::ready(app), button("この画像におえかき", true)).clicked() {
+                if ui.add_enabled(disabled.is_none(), button("この画像におえかき", true)).clicked() {
                     action = Some(Action::Photo);
                 }
-                ui.label(RichText::new("写真・ぬりえを選び、A4の余白を確認できます").size(13.).color(INK));
+                ui.label(RichText::new(disabled.unwrap_or("写真・ぬりえを選び、A4の余白を確認できます")).size(13.).color(INK));
+            });
+            ui.collapsing("写真アルバムの管理", |ui| album.manage(ui, &mut self.pending_remove));
+            ui.collapsing("書き出し先（画像・PDF）", |ui| {
+                if let Some(root) = super::data_dir() {
+                    ui.label("画像とPDFを保存すると、次のフォルダーに入ります。");
+                    ui.add(egui::Label::new(root.join("exports").display().to_string()).selectable(true).wrap());
+                } else {
+                    ui.label("保存先を確認できません。ユーザーフォルダーをご確認ください。");
+                }
             });
             let mut any = false;
             for group in catalog::GROUPS {
@@ -117,6 +131,7 @@ impl MenuState {
 enum PreviewAction {
     Cancel,
     Switch(super::photo::Mode),
+    Register,
     Confirm,
 }
 
@@ -124,7 +139,7 @@ fn preview(job: &super::photo::Job, ui: &mut Ui) -> Option<PreviewAction> {
     use super::photo::Mode;
     let mut action = None;
     let screen = ui.ctx().content_rect().size();
-    let width = (screen.x - 68.).clamp(240., 620.).min(((screen.y - 226.) * 3508. / 2480.).max(240.));
+    let width = (screen.x - 68.).clamp(240., 620.).min(((screen.y - 270.) * 3508. / 2480.).max(240.));
     ui.set_width(width);
     ui.visuals_mut().override_text_color = Some(INK);
     ui.label(RichText::new("A4 横 · 仕上がりの確認").strong().size(19.).color(INK));
@@ -153,10 +168,14 @@ fn preview(job: &super::photo::Job, ui: &mut Ui) -> Option<PreviewAction> {
         if ui.add(button("キャンセル", false)).clicked() {
             action = Some(PreviewAction::Cancel);
         }
+        if ui.add_enabled(job.is_preview(), button("アルバムに登録", false)).clicked() {
+            action = Some(PreviewAction::Register);
+        }
         if ui.add_enabled(job.is_preview(), button("こどもに渡す", true)).clicked() {
             action = Some(PreviewAction::Confirm);
         }
     });
+    ui.label(RichText::new("登録した画像はこの端末の「しゃしん」に残ります。機能一覧から解除できます。").size(13.).color(INK));
     action
 }
 
@@ -177,6 +196,7 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
                 ctx.request_repaint();
             }
             Some(PreviewAction::Switch(mode)) => state.switch_photo(mode, ctx),
+            Some(PreviewAction::Register) => state.register_photo(app, ctx),
             Some(PreviewAction::Confirm) => state.confirm_photo(app, ctx),
             None => {}
         }
@@ -191,7 +211,9 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
         });
     } else {
         let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
-        let modal = egui::Modal::new(Id::unique("tokapen-features")).frame(frame).show(ctx, |ui| state.adult_menu.panel(app, ui));
+        let modal = egui::Modal::new(Id::unique("tokapen-features"))
+            .frame(frame)
+            .show(ctx, |ui| state.adult_menu.panel(app, ui, &mut state.album, std::sync::Arc::strong_count(&state.photo_worker) > 1));
         let close = modal.should_close();
         match modal.inner {
             Some(Action::Run(id)) => {

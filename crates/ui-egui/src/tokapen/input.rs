@@ -31,7 +31,13 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
     let Some(state) = &mut app.tokapen else { return false };
     input.events.retain_mut(|e| match e {
         Event::Key { key, pressed: true, repeat: false, modifiers, .. } if modifiers.ctrl && !modifiers.alt && !modifiers.shift => {
-            if matches!(state.scene, Scene::Drawing) && !state.printer.is_open() && !state.kit.mixing() && state.fill.is_none() {
+            if matches!(state.scene, Scene::Drawing)
+                && !state.printer.is_open()
+                && !state.exporter.is_open()
+                && !state.kit.magic_open
+                && !state.kit.mixing()
+                && state.fill.is_none()
+            {
                 match key {
                     Key::Z => state.keys.push(Edit::Undo),
                     Key::Y => state.keys.push(Edit::Redo),

@@ -140,7 +140,7 @@ fn gallery_renders_real_thumbnail_and_unreadable_entries_do_not_replace_the_curr
     store.refresh().unwrap();
     let ctx = egui::Context::default();
     ctx.run_ui(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1366., 768.))), ..Default::default() }, |ui| {
-        super::super::gallery::show(ui, &mut store);
+        super::super::gallery::show(ui, &mut store, &mut Default::default(), false);
     })
     .textures_delta
     .clear();
@@ -186,4 +186,41 @@ fn gallery_cannot_open_a_second_writer_for_an_adult_tab() {
     assert_eq!(app.session.active().unwrap().doc.id, id);
     assert!(app.session.documents()[0].is_dirty());
     assert_eq!(app.session.documents().len(), 2);
+}
+
+#[test]
+fn gallery_copy_keeps_the_source_pixels_id_and_path_untouched() {
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().to_owned());
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    let dir = store.entries[0].dir.clone();
+    let original = fs::read(dir.join("art.pcraft")).unwrap();
+    let id = app.session.active().unwrap().doc.id;
+    let doc = store.snapshot(&dir).unwrap();
+    assert_eq!(doc.layers.len(), 2);
+    store.duplicate(&mut app, &dir).unwrap();
+    assert_ne!(id, app.session.active().unwrap().doc.id);
+    assert_eq!(app.session.documents().len(), 1);
+    app.run("edit.clear", json!({})).unwrap();
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    assert_eq!(store.entries.len(), 2);
+    assert_eq!(fs::read(dir.join("art.pcraft")).unwrap(), original);
+    assert!(store.snapshot(root.path()).is_err());
+    assert!(store.open(&mut app, &dir).unwrap());
+    assert!(app.session.active().unwrap().doc.layers[1].surface().unwrap().pixel(12, 12)[3] > 0.);
+}
+
+#[test]
+fn a_failed_initial_thumbnail_does_not_publish_a_ghost_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = super::files::allocate(root.path()).unwrap();
+    fs::create_dir(dir.join("thumb.png")).unwrap();
+    let app = paper();
+    let bytes = photocraft_io::export(&app.session.active().unwrap().doc, "art.pcraft", &Default::default()).unwrap().bytes;
+    assert!(super::files::publish(&dir, &bytes).is_err());
+    assert!(!dir.join("art.pcraft").exists());
+    assert!(super::files::list(root.path()).unwrap().is_empty());
 }

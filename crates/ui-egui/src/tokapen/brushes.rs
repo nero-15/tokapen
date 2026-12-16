@@ -66,10 +66,36 @@ fn bubble_tip() -> GrayTile {
     })
 }
 
-fn settings(pen: Pen, width: usize) -> BrushSettings {
+fn magic_tip(pen: Pen) -> GrayTile {
+    GrayTile::from_fn(96, 96, |x, y| {
+        let (x, y) = (x as f32 - 47.5, y as f32 - 47.5);
+        let r = x.hypot(y);
+        match pen {
+            Pen::Neon => (9. - r).clamp(0., 1.).max(0.6 * (1. - r / 46.).clamp(0., 1.).powi(2)),
+            Pen::Pearl => {
+                let shine = ((x + 12.).hypot(y + 13.) - 8.).clamp(0., 1.);
+                let shade = (0.55 + (x + y) / 140. + 0.4 * (r / 44.).powi(3)).clamp(0., 1.);
+                (44. - r).clamp(0., 1.) * shade * shine
+            }
+            Pen::Stardust => [(0., 0., 27.), (32., -26., 12.), (-28., 28., 9.)]
+                .into_iter()
+                .map(|(cx, cy, r)| {
+                    let u = (x - cx).abs().sqrt() + (y - cy).abs().sqrt();
+                    (r - u * u + 0.5).clamp(0., 1.)
+                })
+                .fold(0., f32::max),
+            _ => unreachable!(),
+        }
+    })
+}
+
+pub(super) fn settings(pen: Pen, width: usize) -> BrushSettings {
     let size = match pen {
         Pen::Eraser => [38., 95., 180.],
         Pen::Ink | Pen::Mirror | Pen::Firework => [10., 25., 56.],
+        Pen::Neon => [52., 92., 158.],
+        Pen::Pearl => [36., 80., 128.],
+        Pen::Stardust => [84., 130., 196.],
         Pen::Rainbow => [40., 72., 120.],
         Pen::Star | Pen::Flower | Pen::Heart | Pen::Confetti => [64., 120., 192.],
         Pen::Spray => [48., 96., 156.],
@@ -85,6 +111,14 @@ fn settings(pen: Pen, width: usize) -> BrushSettings {
             brush.opacity = 0.82;
         }
         Pen::Soft => brush.hardness = 0.1,
+        Pen::Neon | Pen::Stardust | Pen::Pearl => {
+            brush.tip = TipShape::Sampled(magic_tip(pen)).into();
+            brush.spacing = match pen {
+                Pen::Neon => 0.075,
+                Pen::Stardust => 0.91,
+                _ => 1.04,
+            };
+        }
         Pen::Dots => brush.spacing = 1.65,
         Pen::Spray => {
             brush.tip = TipShape::Sampled(procedural::spatter_tip(64, 77, 24)).into();
@@ -165,6 +199,18 @@ mod tests {
         let mut surface = Surface::new(PixelFormat::RGBA32F);
         render_stroke(&mut surface, &brush, &points, None, false, 1.);
         surface
+    }
+
+    #[test]
+    fn magic_tips_leave_distinct_marks_on_white() {
+        let neon = paint(Pen::Neon, 1, 128.);
+        assert!(neon.rgba(128, 128)[3] > neon.rgba(128, 149)[3]);
+        assert!(neon.rgba(128, 149)[3] > 0.);
+        let pearls = paint(Pen::Pearl, 1, 128.);
+        assert!(pearls.rgba(128, 128)[3] > pearls.rgba(118, 117)[3]);
+        let stars = paint(Pen::Stardust, 1, 128.);
+        assert!(stars.rgba(128, 128)[3] > 0.);
+        assert!((148..180).any(|x| (85..130).any(|y| stars.rgba(x, y)[3] > 0.)));
     }
 
     #[test]

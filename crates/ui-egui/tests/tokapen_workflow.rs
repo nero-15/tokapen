@@ -30,6 +30,32 @@ fn click_at(h: &mut App, pos: Pos2) {
     h.run_steps(3);
 }
 
+fn wait_for(h: &mut App, label: &str) {
+    let start = std::time::Instant::now();
+    while h.query_all_by_label(label).next().is_none() {
+        assert!(start.elapsed().as_secs() < 60, "waiting for {label}");
+        std::thread::sleep(std::time::Duration::from_millis(15));
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+}
+
+fn check_exports(h: &mut App) {
+    let revision = h.state().session.active().unwrap().revision;
+    let dir = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("exports");
+    for (kind, ext, prefix) in [("PNG", "png", b"\x89PNG".as_slice()), ("JPEG", "jpg", b"\xff\xd8"), ("PDF", "pdf", b"%PDF-")] {
+        click(h, "かきだす");
+        wait_for(h, "PDF");
+        click(h, kind);
+        click(h, "かきだす");
+        wait_for(h, "かきだせたよ");
+        let file = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == ext)).unwrap();
+        assert!(std::fs::read(file).unwrap().starts_with(prefix));
+        click(h, "もどる");
+        assert_eq!(h.state().session.active().unwrap().revision, revision);
+    }
+}
+
 fn wait_for_preview(h: &mut App) {
     let start = std::time::Instant::now();
     while !h.query_all_by_label("こどもに渡す").any(|node| !node.accesskit_node().is_disabled()) {
@@ -143,6 +169,10 @@ fn gallery_to_photo_and_back() {
         ..Default::default()
     };
     let mut h = desktop(services);
+    assert!(h.state().session.active().is_none());
+    click(&mut h, "かく");
+    assert!(h.state().session.active().is_some());
+    click(&mut h, "トップ");
     click(&mut h, "さくひん");
     let gate = h.query_all_by_label_contains("おとな・写真").next().unwrap().rect().center();
     h.event(Event::PointerMoved(gate));
@@ -211,6 +241,9 @@ fn gallery_to_photo_and_back() {
         wait_for_preview(&mut h);
         assert_eq!(h.state().session.active().unwrap().doc.id, source);
     }
+    click(&mut h, "アルバムに登録");
+    click(&mut h, "この画像におえかき");
+    wait_for_preview(&mut h);
     click(&mut h, "こどもに渡す");
     h.run_steps(5);
     let st = h.state().session.active().unwrap();
@@ -227,9 +260,16 @@ fn gallery_to_photo_and_back() {
     pointer(&mut h, point, false);
     h.run_steps(4);
     replay_and_stop(&mut h);
+    let rev = h.state().session.active().unwrap().revision;
+    for label in ["まほう", "ねおん", "やめる", "トップ", "つづき"] {
+        click(&mut h, label);
+    }
+    assert_eq!(h.state().session.active().unwrap().revision, rev);
+    check_exports(&mut h);
     click(&mut h, "さくひん");
     drop(h);
     let mut reopened = desktop(Default::default());
+    click(&mut reopened, "さくひん");
     let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
     click_at(&mut reopened, thumbnail);
     let st = reopened.state().session.active().unwrap();
@@ -240,4 +280,29 @@ fn gallery_to_photo_and_back() {
         let dot = ink.pixel(x, 1240);
         assert!(dot[3] > 0. && dot[2] > dot[0], "missing blue dab at {x}");
     }
+
+    let original = st.path.clone();
+    let id = st.doc.id;
+    for label in ["さくひん", "かきだす"] {
+        click(&mut reopened, label);
+    }
+    let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
+    click_at(&mut reopened, thumbnail);
+    wait_for(&mut reopened, "PDF");
+    click(&mut reopened, "もどる");
+    click(&mut reopened, "コピー");
+    click_at(&mut reopened, thumbnail);
+    let copy = reopened.state().session.active().unwrap();
+    assert_ne!(copy.doc.id, id);
+    assert_ne!(copy.path, original);
+    assert_eq!(copy.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+    for label in ["トップ", "しゃしん", "しゃしん 1"] {
+        click(&mut reopened, label);
+    }
+    let sheet = reopened.state().session.active().unwrap();
+    assert_eq!(sheet.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+    assert_eq!(sheet.doc.layers[1].surface().unwrap().pixel(1538, 1240)[3], 0.);
+    let rev = sheet.revision;
+    click_at(&mut reopened, point);
+    assert_ne!(reopened.state().session.active().unwrap().revision, rev);
 }

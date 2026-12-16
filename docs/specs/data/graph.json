@@ -20,5 +20,11 @@
   {"id":"KID-11","feature":"drawing","requires":["KID-08"],"check":"manual"},
   {"id":"KID-12","feature":"drawing","requires":["KID-03","KID-04"],"check":"manual"},
   {"id":"UX-04","feature":"drawing","requires":["UX-02"],"check":"manual"},
-  {"id":"KID-13","feature":"drawing","requires":["UX-04","KID-02"],"check":"manual"}
+  {"id":"KID-13","feature":"drawing","requires":["UX-04","KID-02"],"check":"manual"},
+  {"id":"KID-14","feature":"drawing","requires":["KID-01","KID-04"],"check":"manual"},
+  {"id":"KID-15","feature":"drawing","requires":["KID-04","KID-05"],"check":"manual"},
+  {"id":"KID-16","feature":"drawing","requires":["KID-14","UX-04"],"check":"manual"},
+  {"id":"KID-17","feature":"drawing","requires":["KID-07","KID-10"],"check":"manual"},
+  {"id":"KID-18","feature":"drawing","requires":["KID-04"],"check":"manual"},
+  {"id":"UX-05","feature":"drawing","requires":["UX-01","UX-04"],"check":"manual"}
 ]
