@@ -95,3 +95,67 @@
 ## UX-05
 
 大人が写真を渡す前に必要な準備と書き出し先を確認できる。
+
+## KID-19
+
+- [#23](https://github.com/nero-15/tokapen/issues/23) 「まほう」の試し描きでエフェクトを探せるようにする
+- [#25](https://github.com/nero-15/tokapen/issues/25) 「ころころ」で道路・線路・足あとをつないで街を作る
+- [#26](https://github.com/nero-15/tokapen/issues/26) 「にじをけずる」で黒い紙の下の宝物を見つける
+- [#27](https://github.com/nero-15/tokapen/issues/27) 「まんげきょう」で好きな場所に雪の結晶やレースを描く
+- [#28](https://github.com/nero-15/tokapen/issues/28) 「りぼん」で曲がるたびに裏の色が見える線を引く
+- [#29](https://github.com/nero-15/tokapen/issues/29) 「もこもこ」で草原・毛並み・泡の雲を育てる
+- [#30](https://github.com/nero-15/tokapen/issues/30) 「じわっと水彩」でにじませて乾かす
+- [#31](https://github.com/nero-15/tokapen/issues/31) 「くるくる指」で絵の一部を伸ばす・渦巻きにする・波打たせる
+- [#32](https://github.com/nero-15/tokapen/issues/32) 「ドットえ」でマス目に絵を描いて自分の模様を作る
+- [#39](https://github.com/nero-15/tokapen/issues/39) 「かたぬき」で型の中だけを好きなブラシで塗る
+- [#41](https://github.com/nero-15/tokapen/issues/41) 「ぴたっ」で手描きの丸・四角・直線を整える
+- [#50](https://github.com/nero-15/tokapen/issues/50) 筆圧と線の揺れ補正を本人に合わせて試せるようにする
+- [#69](https://github.com/nero-15/tokapen/issues/69) 「ヒント」で選んだ道具の使い方を一筆だけ実演する
+
+## KID-20
+
+- [#21](https://github.com/nero-15/tokapen/issues/21) 子どもが「しゃしん」から選び、画像の上に直接描けるようにする
+- [#22](https://github.com/nero-15/tokapen/issues/22) 描きかけの紙に写真を置いて、動かして、上から描く
+- [#33](https://github.com/nero-15/tokapen/issues/33) 自分の絵を切り抜いて「マイシール」にする
+- [#34](https://github.com/nero-15/tokapen/issues/34) 自分の魚が泳ぐ「わたしのすいぞくかん」を作る
+- [#35](https://github.com/nero-15/tokapen/issues/35) 「みちをかく」で自作シールを走らせる・飛ばす
+- [#38](https://github.com/nero-15/tokapen/issues/38) 「なぞってみよう」で一筆ずつお手本を消せるようにする
+- [#48](https://github.com/nero-15/tokapen/issues/48) 「かこんでうごかす」で描いた部分だけを移動・拡縮・複製する
+- [#51](https://github.com/nero-15/tokapen/issues/51) 大人が用意したお手本を紙の横に置き、見ながら描く
+- [#57](https://github.com/nero-15/tokapen/issues/57) ドラッグを続けられなくても写真とシールを置けるようにする
+
+## KID-21
+
+- [#19](https://github.com/nero-15/tokapen/issues/19) 子ども画面の「かきだす」でPNG・JPEGの画像を作る
+- [#20](https://github.com/nero-15/tokapen/issues/20) 子ども画面から見たままのA4 PDFを1枚作る
+- [#36](https://github.com/nero-15/tokapen/issues/36) 「パラパラ」で2枚から始めるアニメーション
+- [#37](https://github.com/nero-15/tokapen/issues/37) 「えほん」で何枚もの作品を1冊のPDFにする
+- [#52](https://github.com/nero-15/tokapen/issues/52) 「もじ」で短いひらがなや吹き出しを絵に添える
+- [#53](https://github.com/nero-15/tokapen/issues/53) 「かざる」で絵の外に余白を足し、額や季節の縁取りを選ぶ
+- [#54](https://github.com/nero-15/tokapen/issues/54) 「おりたたみカード」で絵と手書きの言葉を一枚の紙で贈る
+- [#71](https://github.com/nero-15/tokapen/issues/71) 描いたあとに「できた！」で額に飾り、翌日また見つけられるようにする
+
+## KID-22
+
+- [#40](https://github.com/nero-15/tokapen/issues/40) 「いろをひろう」で写真から色を取り、混ぜた色も再利用する
+- [#42](https://github.com/nero-15/tokapen/issues/42) 紙の色と手触りを選ぶ。夜空、ざらざら紙、方眼紙
+- [#44](https://github.com/nero-15/tokapen/issues/44) 「もういちまい」で作品を複製し、原画を残したまま別の色を試す
+- [#46](https://github.com/nero-15/tokapen/issues/46) 「むしめがね」で目や口だけを拡大して直し、一押しで全体へ戻る
+- [#47](https://github.com/nero-15/tokapen/issues/47) 「せん」と「いろ」を分けて、輪郭を残したまま塗り直す
+
+## UX-06
+
+- [#43](https://github.com/nero-15/tokapen/issues/43) 縦長の画面と左利きでも、手で紙を隠さず色を選べるようにする
+- [#55](https://github.com/nero-15/tokapen/issues/55) 色・筆・太さの選択状態を読み上げと画面の両方に伝える
+- [#56](https://github.com/nero-15/tokapen/issues/56) 子ども画面から出ずにキーボードで道具を選び、確認を中止できるようにする
+- [#58](https://github.com/nero-15/tokapen/issues/58) 似た色の違いを名前・明暗・並びで見分けやすくする
+- [#59](https://github.com/nero-15/tokapen/issues/59) 小さい画面で説明が読めるようにし、文字拡大時の欠けを防ぐ
+- [#60](https://github.com/nero-15/tokapen/issues/60) 動きが苦手な人向けに、再生や効果を静止した見本に切り替える
+- [#61](https://github.com/nero-15/tokapen/issues/61) 保存・書き出し・印刷の結果を、押し直さなくても分かるようにする
+
+## UX-07
+
+- [#62](https://github.com/nero-15/tokapen/issues/62) 大人の機能一覧で使えない理由と次の操作をその場で示す
+- [#63](https://github.com/nero-15/tokapen/issues/63) 終了を妨げる未保存の編集へ大人が迷わず戻れるようにする
+- [#64](https://github.com/nero-15/tokapen/issues/64) 作品の本体が読めないとき、正常な世代を別の作品として救出する
+- [#70](https://github.com/nero-15/tokapen/issues/70) 大人の検索で「写真を明るくしたい」から安全に次の操作へ進める
