@@ -168,6 +168,17 @@ fn preview(ui: &Ui, kit: &Kit, pen: Pen, points: &[StrokePoint]) -> TextureHandl
     }
     texture(ui, &surface, area)
 }
+// A bucket press owns custom gestures, so the host's brush drag never updates
+// the stylus pose. Use its current tablet or touch sample on the pad and paper.
+// A mouse pass must also clear the preceding pen contact.
+pub(super) fn record_pressure(app: &mut crate::PhotocraftApp, ui: &Ui, enabled: bool) -> f32 {
+    let frame = craft::ui::runtime::pointer::frame(ui.ctx());
+    app.stylus.use_pressure = enabled;
+    app.stylus.set_pressure_curve(&app.session.prefs().tools.pressure_curve);
+    app.stylus.record_pointer(frame.time * 1000., frame.sample);
+    app.stylus.pressure()
+}
+
 fn trial(ui: &Ui, r: Rect, kit: &mut Kit, pen: Pen, pressure: f32) {
     let response = ui.interact(r, ui.make_persistent_id("tokapen-magic-pad"), Sense::click_and_drag());
     let pad = &mut kit.pad;

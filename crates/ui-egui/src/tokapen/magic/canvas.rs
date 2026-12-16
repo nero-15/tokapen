@@ -58,7 +58,10 @@ fn snap(path: &[StrokePoint]) -> Option<Vec<StrokePoint>> {
         let radius = if radius.x.max(radius.y) / radius.x.min(radius.y) < 1.12 { Vec2::splat((radius.x + radius.y) * 0.5) } else { radius };
         (0..=96).map(|i| center + Vec2::angled(i as f32 * std::f32::consts::TAU / 96.) * radius).collect()
     };
-    Some(vertices.into_iter().map(|v| StrokePoint::new(v.x as f64, v.y as f64, 1.)).collect())
+    // A closed shape starts at a geometric anchor, not necessarily where the pen
+    // went down. Keep a uniform weight from this stroke, including light presses.
+    let pressure = path.iter().map(|p| p.pressure).sum::<f32>() / path.len() as f32;
+    Some(vertices.into_iter().map(|v| StrokePoint::new(v.x as f64, v.y as f64, pressure)).collect())
 }
 
 fn source(app: &PhotocraftApp) -> Option<Source> {
@@ -240,8 +243,31 @@ impl Kit {
                 ui.ctx().request_repaint_after(Duration::from_millis(60));
             }
             let color = if matches!(pen, Pen::Water | Pen::Dry) { Color32::LIGHT_BLUE } else { Color32::from_rgb(r, g, b) };
-            let width = (brush.size * zoom).max(1.);
-            for path in engine::copies(pen, snapped.as_deref().unwrap_or(&gesture.path), center) {
+            let points = snapped.as_deref().unwrap_or(&gesture.path);
+            let diameter = |point: StrokePoint| {
+                use photocraft_paint::dynamics::{StepInput, base_diameter};
+                let step = StepInput { point, direction: 0., initial_direction: 0., step: 0, timed: false };
+                (base_diameter(&brush, &step) * zoom).max(1.)
+            };
+            // A snapped line keeps the pressure of each endpoint. A single egui
+            // Stroke can only represent constant width, so join two round caps.
+            if let Some([first, last]) = snapped.as_deref()
+                && self.pressure
+                && self.studio.stencil.is_none()
+                && first.pressure != last.pressure
+            {
+                let a = project(engine::pos(first));
+                let b = project(engine::pos(last));
+                let normal = (b - a).normalized().rot90();
+                let r0 = diameter(*first) * 0.5;
+                let r1 = diameter(*last) * 0.5;
+                p.add(Shape::convex_polygon(vec![a + normal * r0, b + normal * r1, b - normal * r1, a - normal * r0], color, Stroke::NONE));
+                p.circle_filled(a, r0, color);
+                p.circle_filled(b, r1, color);
+                return Ok(());
+            }
+            let width = if pen == Pen::Snap { points.last().copied().map_or(1., diameter) } else { (brush.size * zoom).max(1.) };
+            for path in engine::copies(pen, points, center) {
                 let points = path.iter().map(|v| project(engine::pos(v))).collect::<Vec<_>>();
                 if warp {
                     p.circle_stroke(points[0], width * 0.5, Stroke::new(2., EDGE));
