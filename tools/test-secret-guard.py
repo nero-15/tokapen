@@ -109,6 +109,41 @@ class SecretGuardTests(unittest.TestCase):
         self.git("add","example.txt")
         self.guard("staged",ok=False)
 
+    def test_private_profiles_are_ignored_and_forced_additions_are_rejected(self):
+        shutil.copy2(ROOT/".gitignore", self.repo/".gitignore")
+        for path in ("local/tokapenData/ui.ron", "art/1850000000000-012/thumb.png",
+                     "local/art/1850000000000-012/meta.json", "exports/tokapen-20260801-100000-001.png",
+                     "test/exports/tokapen-demo.jpg", "exports/tokapen-demo.pdf",
+                     "exports/PC123ABC.TM1", "exports/PCFF0001.TM2",
+                     "album/1850000000000000000/photo.png", "draft/album/42/thumb.png"):
+            with self.subTest(path=path):
+                self.write(path, b"synthetic")
+                self.assertEqual(self.execute(["git", "add", path]).returncode, 1)
+                self.git("add", "-f", path)
+                self.guard("staged", ok=False)
+                self.guard("tracked", ok=False)
+                self.git("reset", "-q")
+
+    def test_private_album_in_deleted_history_still_blocks_push(self):
+        path = "draft/ALBUM/42/photo.png"
+        self.write(path, b"synthetic")
+        self.git("add", "-f", path)
+        self.git("commit", "-qm", "Simulate contributor without local hooks")
+        self.git("rm", "-q", path)
+        self.git("commit", "-qm", "Delete album fixture")
+        self.guard("tracked", ok=True)
+        self.push_guard(False)
+        self.push_guard(False, remote_old=self.first)
+
+    def test_source_and_examples_are_not_private_profiles(self):
+        shutil.copy2(ROOT/".gitignore", self.repo/".gitignore")
+        for path in ("crates/ui-egui/src/tokapen/album/files.rs", "art/icons/thumb.png",
+                     "docs/exports/README.md", "tokapenData-model/tests.rs"):
+            self.write(path, "example")
+            self.git("add", path)
+        self.guard("staged", ok=True)
+        self.guard("tracked", ok=True)
+
     def test_disguised_archive_is_opaque(self):
         self.write("opaque.asset",b"PK\x03\x04"+bytes(20))
         self.git("add","opaque.asset")
