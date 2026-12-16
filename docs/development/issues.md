@@ -4,11 +4,20 @@
 
 ## 実装を確認する入口
 
-[トップと描画](../manual/README.md)から、登録写真への追描、まほう、一覧でのコピー、画像と PDF の書き出しを試せる。関連する #18〜21、#23、#24、#44 は個別に受入状況を確認する。検査手順は [verify-app](harness.md) を参照。表は課題を探すための索引で、完了状態は GitHub で管理する。
+[子ども向けの手順](../manual/README.md)と[保護者向けの手順](../manual/mac.md)から実際の操作を試せる。実装と試験の対応は次の表からたどる。チェックは個別条件ごとに付け、実機や本人の試験が残っているものは区別する。
 
-## 次の目標
+| 何を確かめるか | 受入条件 | 主な検証先 |
+| --- | --- | --- |
+| まほう・模様・ヒント | [KID-19](../specs/drawing/tasks.md#kid-19) | `magic/tests.rs`、`brushes/tests.rs` |
+| 写真・シール・なぞり絵・水族館 | [KID-20](../specs/drawing/tasks.md#kid-20) | `album/tests.rs`、`collage/tests.rs` |
+| 書き出し・絵本・額・展示 | [KID-21](../specs/drawing/tasks.md#kid-21) | `export/tests.rs`、`book/tests.rs` |
+| 拡大・線と色・紙・複製 | [KID-22](../specs/drawing/tasks.md#kid-22) | `studio/tests.rs`、`store/tests.rs` |
+| 操作しやすさ・大人画面・復旧 | [UX-06](../specs/drawing/tasks.md#ux-06)・[UX-07](../specs/drawing/tasks.md#ux-07) | `screen/usability.rs`、`adult/catalog.rs`、`store/tests.rs` |
+| 入力遅延・検証の再開・画面操作 | [BASE-03](../specs/foundation/tasks.md#base-03) | `latency.rs`、`tools/test_harness.py`、`tokapen_ids.rs` |
 
-**白紙を開く → 魚を描く → 目を拡大して直す → 線を残して塗る → 保存して再開 → 画像かPDFで贈る。** 同じ操作を写真台紙でも試す。この一連の操作を優先し、遊びの試作は並行する。
+## 通しで確かめる順番
+
+**白紙を開く → 魚を描く → 目を拡大して直す → 線を残して塗る → 保存して再開 → 画像かPDFで贈る。** 同じ操作を写真台紙でも試す。[自動検査の範囲](harness.md)と[実機での結果](progress.md)を分けて記録する。
 
 | 着手順 | 主な課題 | 判断に使う結果 |
 | --- | --- | --- |

@@ -21,6 +21,8 @@
 | 登録した写真を使う（KID-16） | [写真の加工](../../crates/ui-egui/src/tokapen/photo.rs) → [アルバム](../../crates/ui-egui/src/tokapen/album.rs) |
 | 効果を試す（KID-17） | [試し描き](../../crates/ui-egui/src/tokapen/magic.rs)と[実際の筆](../../crates/ui-egui/src/tokapen/brushes.rs) |
 | 原画を残す（KID-18） | [一覧のコピー操作](../../crates/ui-egui/src/tokapen/gallery.rs) → [別IDで保存](../../crates/ui-egui/src/tokapen/store.rs) |
+| 「もっと」と見本（KID-19〜22） | [追加機能と拡大](../../crates/ui-egui/src/tokapen/studio.rs) → [紙と層](../../crates/ui-egui/src/tokapen/studio/sheets.rs) · [色の採取](../../crates/ui-egui/src/tokapen/studio/palette.rs) · [配置と遊び](../../crates/ui-egui/src/tokapen/collage.rs) · [絵本](../../crates/ui-egui/src/tokapen/book.rs) |
+| 入力の検証（BASE-03） | [合成軌跡と遅延](../../crates/ui-egui/src/tokapen/latency.rs) · [安定した操作ID](../../crates/ui-egui/tests/tokapen_ids.rs) |
 | 道具、色、太さ、取り消し（KID-02・03） | [画面](../../crates/ui-egui/src/tokapen/screen.rs) → [配置](../../crates/ui-egui/src/tokapen/screen/layout.rs)・[操作](../../crates/ui-egui/src/tokapen/screen/controls.rs)・[アイコン](../../crates/ui-egui/src/tokapen/screen/icons.rs) → [道具の状態](../../crates/ui-egui/src/tokapen/model.rs) → [命令への変換と履歴](../../crates/ui-egui/src/tokapen/paper.rs)。入力制限は [アプリの入力処理](../../crates/ui-egui/src/app.rs)から [入力フィルター](../../crates/ui-egui/src/tokapen/input.rs)を呼ぶ。 |
 | 「さくひん」と自動保存（KID-04） | [一覧](../../crates/ui-egui/src/tokapen/gallery.rs) → [保存・再読込](../../crates/ui-egui/src/tokapen/store.rs) → [保存のタイミング](../../crates/ui-egui/src/tokapen/store/clock.rs)と[作品フォルダー・世代管理](../../crates/ui-egui/src/tokapen/store/files.rs)。 |
 | 印刷する前の確認と送信（KID-05） | [プレビューと送信](../../crates/ui-egui/src/tokapen/print.rs) → [枚数制限](../../crates/ui-egui/src/tokapen/print/limit.rs) → [印刷命令](../../crates/engine-core/src/cmd/print_cmds.rs)。送信成功と紙への印刷完了は別に確認する。 |
