@@ -152,6 +152,62 @@ fn first_event_after_idle_deadline_returns_to_child() {
 }
 
 #[test]
+fn returning_to_child_stops_save_all_before_another_tab_can_be_written() {
+    use craft::host::{Picked, ScriptedFiles};
+    use std::sync::Arc;
+
+    for timeout in [false, true] {
+        let files = Arc::new(ScriptedFiles::held());
+        let services = crate::Services {
+            files: Some(files.clone()),
+            export: Some(Box::new(|_, _, _| Ok((vec![1], Vec::new())))),
+            write: Some(Box::new(|_, _| panic!("Save All wrote after returning to the child"))),
+            ..Default::default()
+        };
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), services);
+        let dir = tempfile::tempdir().unwrap();
+        app.enable_tokapen();
+        let mut state = app.tokapen.take().unwrap();
+        state.store = store::Store::at(dir.path().join("art"));
+        state.new_paper(&mut app).unwrap();
+        let paper = app.session.active().unwrap().doc.id;
+        app.child_canvas = false;
+        state.scene = Scene::Adult { last_input: 1. };
+        for path in [None, Some("/pics/second.psd")] {
+            app.run("file.new", json!({"width":8,"height":8})).unwrap();
+            app.session.active_mut().unwrap().path = path.map(str::to_owned);
+            app.run("layer.new.layer", json!({})).unwrap();
+        }
+        app.sync_views();
+        let ctx = app.ctx().clone();
+        let reply = crate::dialogs::save_all::start(&mut app, &ctx).unwrap();
+        assert_eq!(reply["documents"], 2);
+        assert_eq!(files.open(), 1);
+        if timeout {
+            app.tokapen = Some(state);
+            ctx.run_ui(egui::RawInput { time: Some(301.), ..Default::default() }, |_| {
+                logic(&mut app, &ctx);
+            })
+            .textures_delta
+            .clear();
+        } else {
+            state.back_to_child(&mut app, &ctx);
+            app.tokapen = Some(state);
+        }
+        assert!(app.child_canvas);
+        assert!(app.save_all.is_none());
+        assert!(!app.file_dialog_open());
+        assert!(files.answer(Picked::Paths(vec!["/pics/late.psd".into()])).is_none());
+        app.child_canvas = false;
+        app.poll_file_dialog();
+        crate::dialogs::save_all::take(&mut app, &ctx);
+        assert_eq!(app.session.active().unwrap().doc.id, paper);
+        assert_eq!(app.session.documents().iter().filter(|tab| tab.is_dirty()).count(), 2);
+        assert_eq!(files.requests().len(), 1);
+    }
+}
+
+#[test]
 fn returning_to_the_child_does_not_publish_a_provisional_placement() {
     let (mut app, _dir) = start();
     let mut state = app.tokapen.take().unwrap();

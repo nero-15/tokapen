@@ -84,11 +84,19 @@ impl State {
 
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
         self.photo_job = None;
-        if let Some((id, reason)) = self.pending_placement(app) {
-            if matches!(self.scene, Scene::Adult { .. }) {
-                self.adult_menu.status = Some(reason);
-                return;
-            }
+        let placement = self.pending_placement(app);
+        if let Some((_, reason)) = placement
+            && matches!(self.scene, Scene::Adult { .. })
+        {
+            self.adult_menu.status = Some(reason);
+            return;
+        }
+        // Cancelling a single dialog normally advances Save All to the next tab.
+        // Stop that queue before dismissing anything. An active write can still finish.
+        if app.save_all.take().is_some() {
+            app.cancel_pending_pick();
+        }
+        if let Some((id, _)) = placement {
             // Idle lock hides the editor immediately. Cancel only provisional work on
             // this paper. Let explicit commits and cancellation events finish before saving.
             app.child_canvas = true;

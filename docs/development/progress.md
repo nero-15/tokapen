@@ -2,6 +2,19 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-18　PhotoCraft の2,500件を統合
+
+WIN-01　tokapen `763c0cee05` の独自履歴44件を維持し、PhotoCraft [f877e58ba2 から 98015d4d96 まで](https://github.com/storytold/photocraft/compare/f877e58ba2...98015d4d96)を[2,124件](https://github.com/nero-15/tokapen/commit/d4fc6a8c7fff42891d19cb2595da1acd50ee8d14)と[376件](https://github.com/nero-15/tokapen/commit/53d3335b7bb8daa108fad2d2d13bca9acf8d4e38)に分けて取り込んだ。上流の言語設定を使い、tokapen の識別子、日本語辞書の固定版、子ども画面からの起動、外部リンクと自動更新の制限を維持。上流の CI と配布設定は有効にしていない。
+
+- UX-07　初見レビューで大人の「すべて保存」が子どもへの復帰後にも待機している問題を発見。合成した未保存の2タブで再現した。手動復帰と5分経過時に次の保存を止め、遅れて届く保存先の返答を無効にする。書き込み中のジョブは中断しない。大人の通常の取消動作も検証した。
+- 保守レビューで「詳しく見る」がブラウザを起動すると期待する上流の試験を確認。外部リンク無効の案内、起動0件、原画と履歴の維持を検査するように変更した。
+- BASE-01　履歴検査で検出した上流7版の73件は、照合済みの Sonar 課題 ID 71件と公開鍵の案内文2件に一致した。独立して照合し、[履歴だけの判定条件](../security/credentials.md)と境界試験を追加した。既存クローンでは差分を確認し、`tools/install-hooks` で検査器を更新する。
+- `python3 -B tools/tokapen_harness.py verify` は終了値0。秘密情報の検査24件、仕様グラフ12件、文書2件、梱包3件、アイコン5件が合格した。
+- Apple Silicon、Rust 1.99.1 で `cargo test --locked --offline -p photocraft-ui-egui --lib` の対象245件が合格。対象は tokapen、配色、Save All、グラデーションのヘルプと Enter、吸着、ミキサーブラシの数字キー。リンク時の例外処理の最適化に関する警告がある。
+- 実機で OS の保存先画面が閉じるかは [Mac #17](https://github.com/nero-15/tokapen/issues/17) と [Windows #7](https://github.com/nero-15/tokapen/issues/7) で確認する。今回の対象に Windows ビルド、実機印刷、配布版作成は含めない。
+
+[親課題 #73](https://github.com/nero-15/tokapen/issues/73) は個別課題23件。次は [未送信の案内 #74](https://github.com/nero-15/tokapen/issues/74) と [文字 #76](https://github.com/nero-15/tokapen/issues/76) から。[乗り物10枚 #96](https://github.com/nero-15/tokapen/issues/96) は [常設の背景20枚 #88](https://github.com/nero-15/tokapen/issues/88) に追加する設計で、今回の同期には未完成の画面を含めていない。
+
 ## 2026-12-17　ホームから印刷までの画面案
 
 DOC-01　[設計レビュー用の15画面](../product/studio/README.md)を作成し、[親課題 #73](https://github.com/nero-15/tokapen/issues/73) に個別課題22件と受入条件を整理した。初見と保守のレビューを反映。実装・ビルド・実機試験は今回の対象外。既存の手順と受入条件は有効。

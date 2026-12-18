@@ -1,6 +1,6 @@
 //! #12584 (with the alerts of #12016): a Classic gradient drag on a Smart Object shows the reference
-//! application's alert with OK and Learn More, in that order; Learn More opens PhotoCraft's own help
-//! page about painting on a Smart Object and closes the alert, and neither button changes the
+//! application's alert with OK and Learn More, in that order. In tokapen, Learn More closes the
+//! alert and explains that external links are disabled. Neither button changes the
 //! document. The type layer's alert has OK only. Shape and fill layers, and the Brush, still ask to
 //! rasterize.
 
@@ -86,7 +86,7 @@ fn the_smart_object_alert_has_ok_and_learn_more_and_ok_changes_nothing() {
 }
 
 #[test]
-fn learn_more_opens_the_smart_object_help_page_and_closes_the_alert() {
+fn learn_more_keeps_tokapen_offline_and_closes_the_alert() {
     let (mut app, opened) = classic_gradient_on(Kind::SmartObject);
     let (steps, rev) = (past(&app), revision(&app));
     drag(&mut app);
@@ -95,11 +95,8 @@ fn learn_more_opens_the_smart_object_help_page_and_closes_the_alert() {
     app.framework.dialogs.set_json_field(&ctx, id, "choice", serde_json::json!("alternate")).unwrap();
     crate::dialogs::confirm(&mut app, &ctx, id).unwrap();
 
-    let opened = opened.lock().unwrap().clone();
-    assert_eq!(opened.len(), 1, "one page opens: {opened:?}");
-    // PhotoCraft's own user guide (docs/user, published under /docs/photocraft), its Smart Object page.
-    assert!(opened[0].starts_with("https://getartcraft.com/docs/photocraft/"), "{opened:?}");
-    assert!(opened[0].contains("smart-object"), "{opened:?}");
+    assert!(opened.lock().unwrap().is_empty(), "tokapen must not launch a browser");
+    assert_eq!(app.ui.status, "外部リンクは無効です。");
     assert!(app.framework.dialogs.is_empty(), "Learn More closes the alert: {:?}", app.framework.dialogs.open_dialogs());
     assert_eq!(active_content(&app), "Smart Object");
     assert_eq!((past(&app), revision(&app)), (steps, rev), "the document is unchanged");

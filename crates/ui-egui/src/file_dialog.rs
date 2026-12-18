@@ -139,6 +139,15 @@ impl PhotocraftApp {
         self.file_dialog.is_some()
     }
 
+    // tokapen: a late native picker answer must not continue a save after the adult leaves.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn cancel_pending_pick(&mut self) {
+        if let Some(pending) = &self.file_dialog {
+            self.framework.files().forget(pending.id);
+            let _ = self.finish_file_dialog(Picked::Cancelled);
+        }
+    }
+
     /// Show a file dialog; `then` continues with the user's choice on a later frame (see the
     /// module docs). Returns at once with `{"fileDialog": "open" | "folder" | "save"}`; `Err` while
     /// one is open. `then` gets [`Picked::Paths`] or [`Picked::Saved`] (every path valid Unicode) or
