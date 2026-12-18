@@ -4,6 +4,9 @@ use serde_json::{Value, json};
 
 use crate::PhotocraftApp;
 
+pub const TUTORIALS: &str = "https://getartcraft.com/tutorials";
+pub const SMART_OBJECT_HELP: &str = "https://getartcraft.com/docs/photocraft/guides/paint-on-a-smart-object";
+
 pub fn url_for(_id: &str) -> Option<&'static str> {
     None
 }
