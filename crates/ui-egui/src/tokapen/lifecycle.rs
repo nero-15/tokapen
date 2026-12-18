@@ -43,7 +43,7 @@ impl State {
         if self.pending_placement(app).is_some() {
             return CloseDecision::Hold;
         }
-        if self.book.busy() || self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
+        if self.exporter.busy() || self.printer.busy() || app.printing() || app.saving() {
             return CloseDecision::Hold;
         }
         // Keep the handoff available even if saving the child's work fails first.
@@ -83,6 +83,7 @@ impl State {
     }
 
     pub(super) fn back_to_child(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
+        let from_album = self.adult_menu.cancel_import(app);
         self.photo_job = None;
         let placement = self.pending_placement(app);
         if let Some((_, reason)) = placement
@@ -137,7 +138,7 @@ impl State {
         } else {
             Ok(())
         };
-        self.scene = Scene::Gallery;
+        self.scene = self.leave_gate(from_album);
         if let Err(error) = result.and_then(|_| self.store.refresh()) {
             self.error = Some(error);
         }

@@ -295,6 +295,16 @@ impl State {
 }
 
 impl Collage {
+    /// Enter placement or tracing only after confirming a child-visible copy.
+    pub(super) fn photo(ctx: &Context, doc: Document, id: Option<u128>, reference: bool) -> Self {
+        let page = if reference {
+            Page::Guide(guides::Guide::reference(ctx, &doc, id.map_or(Item::Sample, Item::Photo)))
+        } else {
+            Page::Place(Box::new(arrange::Placement::new(ctx, doc, true)))
+        };
+        Self { page, ..Default::default() }
+    }
+
     fn show(&mut self, state: &mut State, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<bool, String> {
         let Some(st) = app.session.active() else { return Ok(true) };
         // Different saved copies can carry the same native document ID.
@@ -339,16 +349,7 @@ impl Collage {
                 for (i, name) in names.iter().enumerate() {
                     let r = Rect::from_min_size(l.pane.min + cell * vec2((i % 2) as f32, (i / 2) as f32), cell).shrink(8. * l.s);
                     if button(ui, r, name, WHITE, false).clicked() {
-                        next = Some(match i {
-                            0 => Page::Pick(Picker::new(state, Purpose::Place)?),
-                            1 => Page::Cut(arrange::Cutting::default()),
-                            2 => Page::Pick(Picker::new(state, Purpose::Book)?),
-                            3 => Page::Pick(Picker::new(state, Purpose::Swim)?),
-                            4 => Page::Pick(Picker::new(state, Purpose::Route)?),
-                            5 => Page::Pick(Picker::new(state, Purpose::Reference)?),
-                            6 => Page::Guide(guides::Guide::default()),
-                            _ => Page::Guide(guides::Guide::fish()),
-                        });
+                        next = Some(menu_page(state, i)?);
                     }
                 }
                 next
@@ -374,5 +375,24 @@ impl Collage {
             ui.ctx().request_repaint();
         }
         Ok(false)
+    }
+}
+
+fn menu_page(state: &mut State, i: usize) -> Result<Page, String> {
+    Ok(match i {
+        0 => Page::Pick(Picker::new(state, Purpose::Place)?),
+        1 => Page::Cut(arrange::Cutting::default()),
+        2 => Page::Pick(Picker::new(state, Purpose::Book)?),
+        3 => Page::Pick(Picker::new(state, Purpose::Swim)?),
+        4 => Page::Pick(Picker::new(state, Purpose::Route)?),
+        5 => Page::Pick(Picker::new(state, Purpose::Reference)?),
+        6 => Page::Guide(guides::Guide::default()),
+        _ => Page::Guide(guides::Guide::fish()),
+    })
+}
+impl State {
+    pub(super) fn start_collage(&mut self, index: usize) -> Result<(), String> {
+        self.collage = Collage { page: menu_page(self, index)?, ..Default::default() };
+        Ok(())
     }
 }

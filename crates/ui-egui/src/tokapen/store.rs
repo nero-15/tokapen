@@ -17,6 +17,9 @@ const MAIN: &str = "art.pcraft";
 
 pub(super) struct Entry {
     pub dir: PathBuf,
+    pub title: String,
+    pub created_ms: i64,
+    pub star: bool,
     pub preview: Option<egui::TextureHandle>,
     pub tried: bool,
     pub modified_ms: Option<i64>,
@@ -26,6 +29,7 @@ pub(super) struct Store {
     root: PathBuf,
     pub entries: Vec<Entry>,
     pub page: usize,
+    pub shelf: super::gallery::Shelf,
     clock: Clock,
     owner: Option<DocId>,
     // Keep the folder when a live preview has been checkpointed but not committed yet.
@@ -41,7 +45,7 @@ impl Default for Store {
 
 impl Store {
     pub(super) fn at(root: PathBuf) -> Self {
-        Self { root, entries: Vec::new(), page: 0, clock: Clock::default(), owner: None, pending: None, live_saved: false }
+        Self { root, entries: Vec::new(), page: 0, shelf: Default::default(), clock: Clock::default(), owner: None, pending: None, live_saved: false }
     }
 
     pub fn has_art(&self) -> bool {
@@ -54,6 +58,18 @@ impl Store {
         }
         self.page = 0;
         self.entries = files::list(&self.root).map_err(|_| OPEN_ERROR)?;
+        Ok(())
+    }
+
+    pub(super) fn annotate(&mut self, index: usize, title: String, star: bool) -> Result<(), String> {
+        let entry = self.entries.get_mut(index).ok_or(OPEN_ERROR)?;
+        let title = title.trim();
+        if title.chars().any(char::is_control) || title.chars().count() > 32 || !files::inside(&self.root, &entry.dir) {
+            return Err(SAVE_ERROR.into());
+        }
+        files::annotate(&entry.dir, title, star).map_err(|_| SAVE_ERROR)?;
+        entry.title = title.to_owned();
+        entry.star = star;
         Ok(())
     }
 

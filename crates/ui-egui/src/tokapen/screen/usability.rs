@@ -4,7 +4,7 @@ use crate::{
     PhotocraftApp,
     tokapen::{
         mix::Command,
-        model::{Kit, Pen, TOOLS},
+        model::{Kit, Pen},
     },
 };
 use egui::{Context, Event, PointerButton, Pos2, RawInput, Rect, Ui, pos2, vec2};
@@ -33,12 +33,13 @@ fn measure_visible_controls_and_nearest_gaps() {
         for left in [false, true] {
             let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let l = Layout::new(bounds).handed(left);
-            let mut buttons = vec![l.focus(), l.replay(), l.mix(), l.clear(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
+            let mut buttons =
+                vec![l.focus(), l.replay(), l.picker(), l.mix(), l.start(), l.forward(), l.library(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
             buttons.extend((0..4).map(|i| l.header(i)));
             buttons.extend((0..3).map(|i| l.width(i)));
-            buttons.extend((0..TOOLS.len()).map(|i| l.tool(i)));
+            buttons.extend((0..l.slots()).map(|i| l.tool(i)));
             buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
-            assert_eq!(buttons.len(), 87);
+            assert_eq!(buttons.len(), if l.portrait { 91 } else { 95 });
 
             let mut nearest = f32::INFINITY;
             let mut shortest = f32::INFINITY;
@@ -54,12 +55,10 @@ fn measure_visible_controls_and_nearest_gaps() {
             // The closest neighbours are adjacent paint swatches. Preserve at least their designed gap.
             assert!(nearest + 0.001 >= l.scale, "{w}x{h} {nearest}");
             assert!(shortest + 0.001 >= 40. * l.scale, "{w}x{h} {shortest}");
-            let clear_gap = l.clear().left() - l.tool(14).right();
+            let dust_gap = l.tool(15).left() - l.tool(14).right();
             let print_gap = l.header(3).left() - l.focus().right();
-            assert!(clear_gap + 0.001 >= 2. * l.scale && print_gap + 0.001 >= 6. * l.scale);
-            println!(
-                "{w}x{h} left={left} points, 87 controls, smallest edge {shortest:.2}, nearest gap {nearest:.2}, clear gap {clear_gap:.2}, print gap {print_gap:.2}"
-            );
+            assert!(dust_gap + 0.001 >= 2. * l.scale && print_gap + 0.001 >= 6. * l.scale);
+            println!("{w}x{h} left={left} points, smallest edge {shortest:.2}, nearest gap {nearest:.2}, brush gap {dust_gap:.2}, print gap {print_gap:.2}");
         }
     }
 }
@@ -78,7 +77,7 @@ fn edge_clicks_choose_the_intended_action_on_each_screen() {
             // Stay one logical point inside either edge. egui may resolve clicks in the empty gap to a nearby button.
             let inset = vec2(1., 0.);
             assert!(matches!(press(layout.tool(14).right_center() - inset), Some(Action::Tool(Pen::Confetti))));
-            assert!(matches!(press(layout.clear().left_center() + inset), Some(Action::ConfirmErase)));
+            assert!(matches!(press(layout.tool(15).left_center() + inset), Some(Action::Tool(Pen::Stardust))));
             assert!(matches!(press(layout.focus().right_center() - inset), Some(Action::Focus)));
             assert!(matches!(press(layout.header(3).left_center() + inset), Some(Action::Print)));
             assert!(matches!(press(layout.color(54).center()), Some(Action::Color(54))));
@@ -93,11 +92,11 @@ fn edge_clicks_choose_the_intended_action_on_each_screen() {
             let choose = |pos| click(&ctx, bounds, pos, |ui| controls::show(&app, ui, &mixing, &layout));
             assert!(matches!(choose(layout.mix_choice(false).right_center() - inset), Some(Action::Mix(Command::Cancel))));
             assert!(matches!(choose(layout.mix_choice(true).left_center() + inset), Some(Action::Mix(Command::Accept))));
-            assert!(choose(layout.clear().center()).is_none());
+            assert!(choose(layout.tool(15).center()).is_none());
 
             let confirm = |pos| click(&ctx, bounds, pos, |ui| erase(ui, "ぜんぶ けす？"));
             let center = bounds.center() + vec2(0., 44. * (w / 560.).min(1.));
-            assert_eq!(confirm(layout.clear().center()), None, "second tap on clear at {w}x{h}");
+            assert_eq!(confirm(layout.tool(15).center()), None, "second tap on stardust at {w}x{h}");
             assert_eq!(confirm(center), None);
             for (offset, expected) in [(-24., false), (24., true)] {
                 assert_eq!(confirm(pos2(center.x + offset, center.y)), Some(expected));
@@ -134,11 +133,11 @@ fn tab_arrows_and_accept_follow_visible_palette_rows() {
                 assert!(state.keyboard(ui, &layout).is_none());
             }
             state.studio.key = Some(Enter);
-            assert!(matches!(state.keyboard(ui, &layout), Some(Action::ConfirmErase)));
+            assert!(matches!(state.keyboard(ui, &layout), Some(Action::Print)));
             state.studio.key = Some(ArrowLeft);
             assert!(state.keyboard(ui, &layout).is_none());
             state.studio.key = Some(Space);
-            assert!(matches!(state.keyboard(ui, &layout), Some(Action::Print)));
+            assert!(matches!(state.keyboard(ui, &layout), Some(Action::Recent)));
             assert!(state.keyboard(ui, &layout).is_none());
         })
         .textures_delta
@@ -147,3 +146,60 @@ fn tab_arrows_and_accept_follow_visible_palette_rows() {
 }
 
 mod text;
+
+#[test]
+fn same_frame_navigation_accepts_the_visible_pen_and_never_bypasses_erase_confirmation() {
+    use egui::Key::*;
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    let ctx = app.ctx().clone();
+    let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(1366., 768.)));
+    ctx.run_ui(Default::default(), |ui| {
+        state.studio.focus = None;
+        state.studio.queued.extend([Tab, ArrowRight, ArrowDown, Enter].map(|key| (key, false)));
+        assert!(matches!(state.keyboard(ui, &layout), Some(Action::Tool(Pen::Eraser))));
+        assert!(state.studio.queued.is_empty());
+        state.studio.queued.extend([(Tab, true), (ArrowLeft, false), (Space, false)]);
+        assert!(matches!(state.keyboard(ui, &layout), Some(Action::Print)));
+        for index in 0..16 {
+            state.studio.focus = Some((3, index));
+            state.studio.queued.push_back((Enter, false));
+            assert!(!matches!(state.keyboard(ui, &layout), Some(Action::ConfirmErase)));
+        }
+    })
+    .textures_delta
+    .clear();
+}
+
+#[test]
+fn hidden_shelves_reclaim_only_their_own_space_and_all_recent_colors_remain_reachable() {
+    for (w, h) in SCREENS {
+        let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
+        for left in [false, true] {
+            let layout = Layout::new(bounds).handed(left);
+            let end = layout.clamp_start(usize::MAX);
+            assert!(end + layout.slots() >= crate::tokapen::model::PEN_COUNT);
+            assert_eq!(end % layout.columns(), 0);
+            let mut kit = Kit::default();
+            let paper = layout.workspace(&kit);
+            kit.hide_tools = true;
+            let no_tools = layout.workspace(&kit);
+            assert!(no_tools.contains_rect(paper));
+            kit.hide_tools = false;
+            kit.hide_palette = true;
+            let no_palette = layout.workspace(&kit);
+            assert!(no_palette.contains_rect(paper));
+            assert!(!no_palette.intersects(layout.tool(0)));
+            kit.focused = true;
+            assert_eq!(layout.workspace(&kit), no_palette.union(no_tools));
+            for index in 0..8 {
+                assert!(bounds.contains_rect(layout.recent(index)));
+                assert!(!no_tools.intersects(layout.recent(index)));
+                for previous in 0..index {
+                    assert!(!layout.recent(index).intersects(layout.recent(previous)));
+                }
+            }
+        }
+    }
+}

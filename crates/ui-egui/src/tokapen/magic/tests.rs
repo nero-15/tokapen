@@ -292,3 +292,37 @@ fn roller_and_scratch_strokes_round_trip_as_one_edit_with_visible_pixels_only() 
 
 #[path = "tests/pen.rs"]
 mod pen;
+
+#[test]
+fn shelf_items_cover_the_effect_groups_and_do_not_edit_on_selection() {
+    use crate::tokapen::model::{EFFECTS, TOOLS};
+    assert_eq!(GROUPS.iter().flatten().count(), 30);
+    for pen in EFFECTS {
+        assert_eq!(GROUPS.iter().flatten().filter(|(p, _)| *p == pen).count(), if pen == Snap { 3 } else { 1 });
+    }
+    let (mut app, mut state, _dir) = fixture(Ink);
+    let original = app.session.active().unwrap().doc.clone();
+    let revision = app.session.active().unwrap().revision;
+    for pen in TOOLS.into_iter().chain(EFFECTS) {
+        let old = state.kit.pen;
+        if pen == Cover {
+            assert!(state.select_brush(&mut app, pen).is_err());
+            assert_eq!(state.kit.pen, old);
+        } else {
+            state.select_brush(&mut app, pen).unwrap();
+            if matches!(pen, Spectrum | Sky | Round | CutStar | Leaf | Pull | Swirl | Wave) {
+                assert!(state.kit.magic_open);
+                assert_eq!(state.kit.pad.choice, Some(pen));
+                state.finish_magic(&mut app, false).unwrap();
+                assert_eq!(state.kit.pen, old);
+            } else {
+                assert!(!state.kit.magic_open);
+                assert_eq!(state.kit.pen, pen);
+            }
+        }
+        let doc = app.session.active().unwrap();
+        assert_eq!(doc.revision, revision);
+        assert!(!doc.history.can_undo());
+        assert!(std::sync::Arc::ptr_eq(&doc.doc, &original));
+    }
+}

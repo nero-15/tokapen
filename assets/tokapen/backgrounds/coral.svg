@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1414" height="1000" viewBox="0 0 707 500" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="sky" x2="0" y2="1">
+<stop stop-color="#9eecf3"/>
+<stop offset="1" stop-color="#428ada"/>
+</linearGradient>
+</defs>
+<rect x="-3" y="-3" width="713" height="506" rx="0" fill="url(#sky)" stroke="none" stroke-width="3"/>
+<path d="M-6 423Q97 375 229 447T748 400V514H-6Z" fill="#ffe3a8" stroke="none" stroke-width="3"/>
+<g transform="translate(13 456) rotate(0) scale(1.1)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#3ab49c" stroke-width="17"/>
+</g>
+<g transform="translate(98 471) rotate(0) scale(0.8600000000000001)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#ff8490" stroke-width="17"/>
+</g>
+<g transform="translate(186 456) rotate(0) scale(0.6200000000000001)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#3ab49c" stroke-width="17"/>
+</g>
+<g transform="translate(547 471) rotate(0) scale(1.1)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#ff8490" stroke-width="17"/>
+</g>
+<g transform="translate(651 456) rotate(0) scale(0.8600000000000001)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#3ab49c" stroke-width="17"/>
+</g>
+<g transform="translate(709 471) rotate(0) scale(0.6200000000000001)">
+<path d="M0 0Q-31-64 5-115M0-32Q-45-47-45-78 M-7-67Q27-72 29-100" fill="none" stroke="#ff8490" stroke-width="17"/>
+</g>
+<circle cx="59" cy="352" r="5" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="142" cy="315" r="9" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="225" cy="278" r="13" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="308" cy="241" r="5" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="391" cy="204" r="9" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="474" cy="167" r="13" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="557" cy="130" r="5" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="640" cy="93" r="9" fill="none" stroke="#fff" stroke-width="3"/>
+<circle cx="93" cy="56" r="13" fill="none" stroke="#fff" stroke-width="3"/>
+<g transform="translate(242 462) rotate(13) scale(1.2)">
+<path d="M0-21L6-7 21-6 10 5 13 20 0 13 -13 20 -10 5 -21-6 -6-7Z" fill="#fe9050" stroke="#2a4963" stroke-width="3"/>
+</g>
+</svg>

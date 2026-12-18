@@ -8,7 +8,7 @@ const FAILED: &str = "かみに かけなかったよ";
 type Source = (DocId, LayerId, u64);
 #[derive(Default)]
 pub(super) struct Gesture {
-    source: Option<Source>,
+    pub(super) source: Option<Source>,
     path: Vec<StrokePoint>,
     moved: f64,
     anchor: bool,

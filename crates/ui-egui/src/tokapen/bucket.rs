@@ -20,7 +20,7 @@ fn source(app: &PhotocraftApp) -> Option<Source> {
     (!st.doc.is_background(id)).then_some((st.doc.id, id, st.revision))
 }
 
-fn region(mut pixels: Vec<[u8; 4]>, area: photocraft_doc::Rect, seed: (i32, i32)) -> Option<Region> {
+pub(super) fn region(mut pixels: Vec<[u8; 4]>, area: photocraft_doc::Rect, seed: (i32, i32)) -> Option<Region> {
     if !area.contains(seed.0, seed.1) {
         return None;
     }

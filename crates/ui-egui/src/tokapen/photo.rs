@@ -95,6 +95,10 @@ fn copy(source: &Document, size: Size) -> Option<Document> {
 }
 
 pub(super) fn make_copy(source: &Document, size: Size, mode: Mode) -> Option<Document> {
+    on_paper(source, size, mode, false)
+}
+
+pub(super) fn on_paper(source: &Document, size: Size, mode: Mode, cropped: bool) -> Option<Document> {
     if size.width == 0 || size.height == 0 {
         return None;
     }
@@ -115,9 +119,14 @@ pub(super) fn make_copy(source: &Document, size: Size, mode: Mode) -> Option<Doc
     if sw == 0 || sh == 0 {
         return None;
     }
-    let scale = (size.width as f64 / sw as f64).min(size.height as f64 / sh as f64);
-    let width = ((scale * sw as f64).round() as u32).clamp(1, size.width);
-    let height = ((scale * sh as f64).round() as u32).clamp(1, size.height);
+    let (width, height) = if cropped {
+        // The crop already fills the paper. A second contain pass would add
+        // white strips when its edges were rounded to whole source pixels.
+        (size.width, size.height)
+    } else {
+        let scale = (size.width as f64 / sw as f64).min(size.height as f64 / sh as f64);
+        (((scale * sw as f64).round() as u32).clamp(1, size.width), ((scale * sh as f64).round() as u32).clamp(1, size.height))
+    };
     // Flatten onto white before filtering so transparent pixels cannot tint the edges.
     for [r, g, b, a] in &mut image.px {
         *r = 1. + (*r - 1.) * *a;
@@ -211,7 +220,7 @@ impl State {
         }
         let Phase::Preview(doc, _) = job.phase else { return };
         self.adult_menu.status = Some(if self.album.register(&doc).is_ok() {
-            "登録しました。こどもがめんの「しゃしん」から選べます。"
+            "登録しました。子ども画面の「写真と背景」から選べます。"
         } else {
             "登録できませんでした。保存先と空き容量をご確認ください。"
         });

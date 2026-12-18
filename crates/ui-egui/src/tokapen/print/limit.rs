@@ -3,7 +3,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use web_time::{Duration, Instant};
 
-const LIMIT: &str = "きょうは おしまい";
+const LIMIT: &str = "今日の上限（10枚）に達しました。";
 const DAILY: usize = 10;
 
 #[derive(Default)]
@@ -67,11 +67,16 @@ fn tickets(root: &Path, date: &str) -> std::io::Result<Vec<PathBuf>> {
     Ok(used)
 }
 
-pub(super) fn check(root: &Path, date: &str) -> Result<(), &'static str> {
-    if tickets(root, date).map_err(|_| super::HELP)?.len() == DAILY {
+pub(super) fn remaining(root: &Path, date: &str) -> Result<usize, &'static str> {
+    let used = tickets(root, date).map_err(|_| super::HELP)?.len();
+    if used >= DAILY {
         return Err(LIMIT);
     }
-    Ok(())
+    Ok(DAILY - used)
+}
+
+pub(super) fn check(root: &Path, date: &str) -> Result<(), &'static str> {
+    remaining(root, date).map(|_| ())
 }
 
 // Recheck at confirmation, even after a successful preview. Exclusive creation

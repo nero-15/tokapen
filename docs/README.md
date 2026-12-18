@@ -18,7 +18,7 @@
 | 目的 | 入口 |
 | --- | --- |
 | 体験改善の進み具合と遊びの候補 | [課題一覧](development/issues.md) |
-| 実装前に新しい画面を見比べる | [ホーム・描画・作品・写真・出力の15画面](product/studio/README.md) |
+| 画面の設計と配置を見比べる | [ホーム・描画・作品・写真・乗り物・出力](product/studio/README.md) |
 | 前の作業から再開する | [作業台](development/progress.md) · [開発ガイド](development/README.md) |
 | この機能をどこで直すか知る | [ディレクトリ案内](development/repository-map.md) · [アプリ構成図](architecture/README.md) |
 | 色・ボタン・用紙の仕様を調べる | [画面設計](specs/drawing/design.md) · [仕様一覧](specs/README.md) |

@@ -11,6 +11,9 @@ fn now() -> u64 {
 
 pub(super) fn allocate(root: &Path) -> io::Result<PathBuf> {
     fs::create_dir_all(root)?;
+    if !root.symlink_metadata()?.is_dir() {
+        return Err(ErrorKind::InvalidData.into());
+    }
     let created = now();
     for n in 0..1000 {
         let dir = root.join(format!("{created}-{n:03}"));
@@ -24,7 +27,8 @@ pub(super) fn allocate(root: &Path) -> io::Result<PathBuf> {
 }
 
 pub(super) fn inside(root: &Path, dir: &Path) -> bool {
-    dir.parent() == Some(root)
+    root.symlink_metadata().is_ok_and(|m| m.is_dir())
+        && dir.parent() == Some(root)
         && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.bytes().all(|c| c.is_ascii_digit() || c == b'-'))
         && fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
         && root.canonicalize().is_ok_and(|base| dir.canonicalize().is_ok_and(|p| p.parent() == Some(&base)))
@@ -42,13 +46,28 @@ pub(super) fn list(root: &Path) -> io::Result<Vec<Entry>> {
     if !root.try_exists()? {
         return Ok(Vec::new());
     }
+    if !root.symlink_metadata()?.is_dir() {
+        return Err(ErrorKind::InvalidData.into());
+    }
     let mut entries = Vec::new();
     for dir in fs::read_dir(root)?.flatten().map(|e| e.path()).filter(|d| inside(root, d)) {
         let path = dir.join(MAIN);
         if regular(&path) || (1..=3).any(|n| regular(&previous(&dir, n))) {
             let modified = fs::symlink_metadata(path).and_then(|m| m.modified()).ok();
             let modified_ms = modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).and_then(|d| i64::try_from(d.as_millis()).ok());
-            entries.push((modified, Entry { dir, preview: None, tried: false, modified_ms }));
+            let meta = metadata(&dir);
+            entries.push((
+                modified,
+                Entry {
+                    title: meta.title.chars().filter(|c| !c.is_control()).take(32).collect(),
+                    created_ms: meta.created_ms.min(i64::MAX as u64) as i64,
+                    star: meta.star,
+                    dir,
+                    preview: None,
+                    tried: false,
+                    modified_ms,
+                },
+            ));
         }
     }
     entries.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
@@ -74,6 +93,10 @@ struct Metadata {
     created_ms: u64,
     updated_ms: u64,
     saves: u64,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    star: bool,
 }
 
 fn metadata(dir: &Path) -> Metadata {
@@ -84,7 +107,21 @@ fn metadata(dir: &Path) -> Metadata {
     {
         return meta;
     }
-    Metadata { created_ms: now(), ..Default::default() }
+    let created_ms = dir.file_name().and_then(|s| s.to_str()).and_then(|s| s.split_once('-')).and_then(|(ms, _)| ms.parse().ok()).unwrap_or_else(now);
+    Metadata { created_ms, ..Default::default() }
+}
+
+pub(super) fn annotate(dir: &Path, title: &str, star: bool) -> io::Result<()> {
+    let path = dir.join("meta.json");
+    match path.symlink_metadata() {
+        Ok(m) if m.is_file() => (),
+        Err(e) if e.kind() == ErrorKind::NotFound => (),
+        _ => return Err(ErrorKind::InvalidData.into()),
+    }
+    let mut meta = metadata(dir);
+    meta.title = title.to_owned();
+    meta.star = star;
+    write(&path, &serde_json::to_vec(&meta)?)
 }
 
 fn thumbnail(dir: &Path, bytes: &[u8]) -> io::Result<()> {

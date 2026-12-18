@@ -1,12 +1,14 @@
-# tokapen の次の画面案
+# tokapen の画面設計
 
-**デザインレビュー用・未実装**　[親課題 #73](https://github.com/nero-15/tokapen/issues/73) · [描くときの設計](drawing.md) · [写真・作品・書き出し・印刷](files.md) · [現在の操作](../../manual/README.md)
+**UX-08 の設計と画面見本**　[親課題 #73](https://github.com/nero-15/tokapen/issues/73) · [描くときの設計](drawing.md) · [写真・作品・書き出し・印刷](files.md) · [現在の操作](../../manual/README.md)
 
 最初に見えるのは、ペンギンが描いた線、その先にある新しい紙、そして前に描いた自分の絵。描き始めたら、ペンギンは左上の小さなホームボタンに戻る。次にどんな線が出るか、何を描いたかを、文字を追う前に目で選べるようにする。
 
 ![再開時のホーム。左にペンギン、中央に新しい紙と写真、右に前の作品、下に最近の作品と背景](home.png)
 
-## 15枚の画面見本
+## 画面見本
+
+[ホームの乗り物棚](vehicles-home.png) · [乗り物10枚の一覧](vehicles.png) · [実装と検証の記録](../../development/progress.md)
 
 1366 × 768 の等倍で確認する。見本の絵や写真、作品名、件数、機器名はすべて架空。状態を比べるための静止画で、実機の試験結果は含まない。
 
@@ -50,7 +52,7 @@
 | 渡す | [#91](https://github.com/nero-15/tokapen/issues/91) トリミング、[#92](https://github.com/nero-15/tokapen/issues/92) 形式、[#94](https://github.com/nero-15/tokapen/issues/94) 一括出力、[#75](https://github.com/nero-15/tokapen/issues/75) Mac印刷 | 選んだ見本と出力が一致する。中止でファイルが増えない |
 | 通し | [#95](https://github.com/nero-15/tokapen/issues/95) の合成試験と [#16](https://github.com/nero-15/tokapen/issues/16) 初見評価、[#17](https://github.com/nero-15/tokapen/issues/17) Macファイル選択、[#7](https://github.com/nero-15/tokapen/issues/7) Windows実機 | 操作代行・自動試験・本人の使用・実機印刷を分けて記録する |
 
-[現行の受入条件](../../specs/drawing/requirements.md)と[現行の設計](../../specs/drawing/design.md)は引き続き有効。実装前に各Issueの対象IDについて要件、設計、作業、依存グラフ、画面試験を一緒に見直す。全消去の移動、狭い画面での折り畳み、表示名、入出力の権限変更を暗黙に採用しない。
+[現行の受入条件](../../specs/drawing/requirements.md)と[現行の設計](../../specs/drawing/design.md)は引き続き有効。各Issueの対象IDについて要件、設計、作業、依存グラフ、画面試験を一緒に見直す。全消去の移動、狭い画面での折り畳み、表示名、入出力の権限変更を暗黙に採用しない。
 
 ## 素材
 

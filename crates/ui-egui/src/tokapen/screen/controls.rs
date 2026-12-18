@@ -1,8 +1,8 @@
 use super::super::mix::Command;
-use super::super::model::{Kit, Pen, TOOLS};
+use super::super::model::{Kit, PEN_COUNT, Pen, TOOLS, shelf};
 use super::{
     Action, COLORS, INK, NAMES, PANEL, SELECTED, SUN, WHITE, check_color,
-    icons::{clear_icon, focus_icon, glyph, mix_icon, replay_icon, tool_icon},
+    icons::{focus_icon, glyph, mix_icon, replay_icon, tool_icon},
     layout::Layout,
     state_hit,
 };
@@ -49,20 +49,62 @@ fn control(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, selected: Opt
     response.clicked()
 }
 
+// Pointer, keyboard magnifier and assistive names follow the same setting.
+impl Action {
+    pub(super) fn label(&self, kit: &Kit) -> &'static str {
+        let (name, reading) = match *self {
+            Action::Home => ("ホーム", "トップ"),
+            Action::Gallery => ("作品", "さくひん"),
+            Action::Undo => ("戻す", "もどす"),
+            Action::Redo => ("やり直す", "すすむ"),
+            Action::Focus if kit.focused => ("道具を戻す", "もどる"),
+            Action::Focus => ("広く描く", "ひろく"),
+            Action::Magic => ("調整", "まほう"),
+            Action::More => ("操作一覧", "できること"),
+            Action::Search => ("操作を検索", "さがす"),
+            Action::Shortcuts => ("ショートカット", "キーいちらん"),
+            Action::Picker => ("色を拾う", "ひろう"),
+            Action::Mix(Command::Accept) => return "つかう",
+            Action::Mix(Command::Cancel) => return "やめる",
+            Action::Mix(_) => ("混ぜる", "まぜる"),
+            Action::Replay => ("再生", "みる"),
+            Action::Export => ("書き出し", "かきだす"),
+            Action::Library => ("筆一覧", "ふでいちらん"),
+            Action::Start => ("基本へ", "きほんへ"),
+            Action::Forward => ("次の筆", "つぎへ"),
+            Action::Recent if kit.showing_color => ("色一覧に戻る", "いろにもどる"),
+            Action::Recent => ("最近の色", "さいきんのいろ"),
+            Action::Custom(_) => ("作った色", "つくったいろ"),
+            Action::Print => ("プリント", "ぷりんと"),
+            Action::ConfirmErase => ("すべて消す…", "ぜんぶけす"),
+            Action::Tool(pen) if !kit.studio.available(pen) => ("黒紙専用", "くろいかみで"),
+            Action::Tool(pen) => return pen_name(pen, kit.kana),
+            Action::Color(i) => return NAMES[i],
+            Action::Width(i) => return ["ほそい", "ふつう", "ふとい"][i],
+        };
+        if kit.kana { reading } else { name }
+    }
+}
+
 fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     let s = layout.scale;
     let mut action = None;
-    for (r, id, label, action_id) in [
-        (layout.more(), "draw.more", "もっと", Action::More),
-        (layout.home(), "draw.home", "トップ", Action::Home),
-        (layout.export(), "draw.export", "かきだす", Action::Export),
-    ] {
+    for (r, id, action_id) in
+        [(layout.more(), "draw.more", Action::More), (layout.home(), "draw.home", Action::Home), (layout.export(), "draw.export", Action::Export)]
+    {
+        let label = action_id.label(kit);
         if control(ui, r, id, label, WHITE, None, s) {
             action = Some(action_id);
         }
         let paper = app.session.active().filter(|_| id == "draw.home");
         let offset = if paper.is_some() { 8. * s } else { 0. };
-        ui.painter().text(r.center() - vec2(0., offset), Align2::CENTER_CENTER, label, FontId::proportional(15. * s), INK);
+        ui.painter().text(
+            r.center() - vec2(0., offset),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional((16. * s).min((r.width() - 4.) / label.chars().count() as f32)),
+            INK,
+        );
         if let Some(doc) = paper {
             let dirty = doc.is_dirty() || app.live_stroke.is_some();
             let at = r.center() + vec2(0., 10.) * s;
@@ -70,22 +112,15 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
             let status = if dirty {
                 "まだ"
             } else if doc.path.is_some() {
-                "ほぞん"
+                if kit.kana { "ほぞん" } else { "保存済み" }
             } else {
                 "さら"
             };
             ui.painter().text(at + vec2(5., 0.) * s, Align2::CENTER_CENTER, status, FontId::proportional((10. * s).max(9.)), INK);
         }
     }
-    let magic = layout.magic();
-    if control(ui, magic, "draw.magic", "まほう", Color32::from_rgb(238, 226, 253), Some(kit.pen.is_magic()), s) {
-        action = Some(Action::Magic);
-    }
-    tool_icon(ui.painter(), magic.center() - vec2(22., 0.) * s, 0.28 * s, kit.magic_pen);
-    ui.painter().text(magic.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "まほう", FontId::proportional((13. * s).max(10.)), INK);
-    for (i, (label, command)) in
-        [("さくひん", Action::Gallery), ("もどす", Action::Undo), ("すすむ", Action::Redo), ("ぷりんと", Action::Print)].into_iter().enumerate()
-    {
+    for (i, command) in [Action::Gallery, Action::Undo, Action::Redo, Action::Print].into_iter().enumerate() {
+        let label = command.label(kit);
         let r = layout.header(i);
         let id = ["draw.gallery", "draw.undo", "draw.redo", "draw.print"][i];
         let enabled = app.session.active().is_some_and(|d| match command {
@@ -109,10 +144,12 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         if !enabled {
             p.set_opacity(0.53);
         }
-        if !layout.portrait {
-            glyph(&p, r.center() - vec2(0.31 * r.width(), 0.), 0.46 * s, i);
+        let icon = !layout.portrait && (i != 2 || kit.kana);
+        if icon {
+            glyph(&p, r.center() - vec2(0.34 * r.width(), 0.), 0.38 * s, i);
         }
-        p.text(r.center() + vec2(if layout.portrait { 0. } else { 11. }, 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((13. * s).max(10.)), INK);
+        let size = (15. * s).max(10.).min((r.width() - if icon { 28. * s } else { 5. * s }) / label.chars().count() as f32);
+        p.text(r.center() + vec2(if icon { 10. } else { 0. }, 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
     }
     for (i, label) in ["ほそい", "ふつう", "ふとい"].into_iter().enumerate() {
         let r = layout.width(i);
@@ -123,114 +160,233 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         ui.painter().text(r.center() + vec2(8., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((11. * s).max(9.)), INK);
     }
     let replay = layout.replay();
-    if control(ui, replay, "draw.replay", "もういっかい", WHITE, None, s) {
+    if control(ui, replay, "draw.replay", Action::Replay.label(kit), WHITE, None, s) {
         action = Some(Action::Replay);
     }
-    replay_icon(ui.painter(), replay.center() - vec2(43., 0.) * s, 0.8 * s);
-    ui.painter().text(replay.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, "もういっかい", FontId::proportional((13. * s).max(10.)), INK);
+    replay_icon(ui.painter(), replay.center() - vec2(20., 0.) * s, 0.72 * s);
+    ui.painter().text(replay.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, Action::Replay.label(kit), FontId::proportional((15. * s).max(10.)), INK);
     let r = layout.focus();
-    let label = if kit.focused { "もどる" } else { "ひろく" };
+    let label = Action::Focus.label(kit);
     if control(ui, r, "draw.focus", label, WHITE, Some(kit.focused), s) {
         action = Some(Action::Focus);
     }
-    focus_icon(ui.painter(), r.center() - vec2(26., 0.) * s, 0.85 * s, kit.focused);
-    ui.painter().text(r.center() + vec2(11., 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional((13. * s).max(10.)), INK);
+    if !layout.portrait {
+        focus_icon(ui.painter(), r.center() - vec2(36., 0.) * s, 0.73 * s, kit.focused);
+    }
+    ui.painter().text(
+        r.center() + vec2(if layout.portrait { 0. } else { 11. }, 0.) * s,
+        Align2::CENTER_CENTER,
+        label,
+        FontId::proportional((14. * s).max(10.)),
+        INK,
+    );
     action
 }
 
 pub(super) const TOOL_NAMES: [&str; TOOLS.len()] =
     ["ぺん", "くれよん", "ふで", "けしごむ", "ばけつ", "みずたま", "すぷれー", "まーかー", "にじ", "ほし", "かがみ", "はなび", "はな", "はーと", "かみふぶき"];
 
-fn tools(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
+pub(in crate::tokapen) fn pen_name(pen: Pen, kana: bool) -> &'static str {
+    const LABELS: [&str; PEN_COUNT] = [
+        "ペン",
+        "クレヨン",
+        "筆",
+        "消しゴム",
+        "バケツ",
+        "水玉",
+        "スプレー",
+        "マーカー",
+        "虹",
+        "星",
+        "鏡",
+        "花火",
+        "花",
+        "ハート",
+        "紙ふぶき",
+        "ネオン",
+        "星くず",
+        "真珠",
+        "道路",
+        "線路",
+        "足あと",
+        "帯",
+        "ひらひら",
+        "リボン",
+        "草",
+        "毛並み",
+        "あわ",
+        "万華鏡4",
+        "万華鏡6",
+        "万華鏡8",
+        "虹を削る",
+        "星空",
+        "塗り直し",
+        "水を足す",
+        "水彩",
+        "乾かす",
+        "丸の型",
+        "星の型",
+        "葉の型",
+        "ぴたっ",
+        "伸ばす",
+        "うずまき",
+        "波",
+    ];
+    if kana {
+        if !pen.is_magic() {
+            return TOOL_NAMES[pen as usize];
+        }
+        return super::magic::reading(pen);
+    }
+    LABELS[pen as usize]
+}
+fn tools(ui: &Ui, kit: &Kit, layout: &Layout, color_layer: bool) -> Option<Action> {
     let s = layout.scale;
     let mut action = None;
-    for (i, pen) in TOOLS.into_iter().enumerate() {
-        let name = TOOL_NAMES[pen as usize];
-        let id = [
-            "tool.ink",
-            "tool.chalk",
-            "tool.soft",
-            "tool.eraser",
-            "tool.bucket",
-            "tool.dots",
-            "tool.spray",
-            "tool.marker",
-            "tool.rainbow",
-            "tool.star",
-            "tool.mirror",
-            "tool.firework",
-            "tool.flower",
-            "tool.heart",
-            "tool.confetti",
-        ][pen as usize];
-        let r = layout.tool(i);
-        if control(ui, r, id, name, WHITE, Some(kit.pen == pen), s) {
+    for (r, id, command) in [
+        (layout.library(), "draw.library", Action::Library),
+        (layout.magic(), "draw.magic", Action::Magic),
+        (layout.start(), "draw.basic", Action::Start),
+        (layout.forward(), "draw.next", Action::Forward),
+    ] {
+        let label = command.label(kit);
+        if control(ui, r, id, label, if id == "draw.library" { SELECTED } else { WHITE }, None, s) {
+            action = Some(command);
+        }
+        let size = (15. * s).max(10.).min((r.width() - 3. * s) / label.chars().count() as f32);
+        let mut center = r.center();
+        if matches!(id, "draw.basic" | "draw.next") {
+            let pen = if id == "draw.basic" {
+                pen_name(kit.pen, kit.kana)
+            } else {
+                match (kit.kana, color_layer) {
+                    (true, true) => "いろぬり",
+                    (true, false) => "せん",
+                    (false, true) => "色ぬり",
+                    (false, false) => "線画",
+                }
+            };
+            center.y += 8. * s;
+            ui.painter().text(
+                r.center() - vec2(0., 10.) * s,
+                Align2::CENTER_CENTER,
+                pen,
+                FontId::proportional((11. * s).min((r.width() - 4. * s) / pen.chars().count() as f32)),
+                INK,
+            );
+        }
+        ui.painter().text(center, Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
+    }
+    for slot in 0..layout.slots() {
+        let Some(pen) = shelf(kit.first_pen + slot) else { break };
+        let name = pen_name(pen, kit.kana);
+        let id = format!("tool.{pen:?}").to_ascii_lowercase();
+        let r = layout.tool(slot);
+        let selected = kit.pen == pen || kit.studio.stencil == Some(pen);
+        let enabled = kit.studio.available(pen);
+        if !enabled {
+            state_hit(ui, r, &id, "塗り直し、先に黒い紙を選ぶ", false, None);
+        } else if control(ui, r, &id, name, if selected { SELECTED } else { WHITE }, Some(selected), s) {
             action = Some(Action::Tool(pen));
         }
-        tool_icon(ui.painter(), r.center() - vec2(0., 10.) * s, 0.54 * s, pen);
-        let short = if r.width() < 55. && name == "かみふぶき" { "ふぶき" } else { name };
-        let font = (12. * s).max(10.).min((r.width() - 2.) / short.chars().count() as f32);
-        ui.painter().text(r.center() + vec2(0., 19.) * s, Align2::CENTER_CENTER, short, FontId::proportional(font), INK);
+        let c = r.center() - vec2(0., 8.) * s;
+        if pen.is_magic() {
+            let width = (r.width() - 10. * s).min(62. * s);
+            super::magic::thumbnail(ui, pen, Rect::from_center_size(c, vec2(width, width / 3.)));
+        } else {
+            tool_icon(ui.painter(), c, 0.42 * s, pen);
+        }
+        let name = if !enabled {
+            "黒紙専用"
+        } else if name == "かみふぶき" && r.width() < 55. {
+            "ふぶき"
+        } else {
+            name
+        };
+        let font = (14. * s).max(10.).min((r.width() - 3. * s) / name.chars().count() as f32);
+        ui.painter().text(r.center_bottom() - vec2(0., 13.) * s, Align2::CENTER_CENTER, name, FontId::proportional(font), INK);
     }
-    let clear = layout.clear();
-    if control(ui, clear, "draw.clear", "ぜんぶけす", WHITE, None, s) {
-        action = Some(Action::ConfirmErase);
-    }
-    clear_icon(ui.painter(), clear.center() - vec2(0., 10.) * s, s);
-    ui.painter().text(
-        clear.center() + vec2(0., 19.) * s,
-        Align2::CENTER_CENTER,
-        if clear.width() < 55. { "ぜんけし" } else { "ぜんぶけす" },
-        FontId::proportional(10.),
-        INK,
-    );
     action
 }
 
-fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
+fn brightness([r, g, b]: [u8; 3]) -> &'static str {
+    match (299 * r as u32 + 587 * g as u32 + 114 * b as u32) / 1000 {
+        0..=84 => "くらい",
+        85..=169 => "なか",
+        _ => "あかるい",
+    }
+}
+
+fn palette(ui: &Ui, kit: &Kit, layout: &Layout, recent: &[[u8; 3]]) -> Option<Action> {
     let s = layout.scale;
     let p = ui.painter();
     let sample = layout.sample();
     let [r, g, b] = kit.rgb();
     let edge = Stroke::new(s, INK.gamma_multiply(0.42));
     p.rect_filled(sample, (10. * s) as u8, WHITE);
-    p.circle(sample.center() - vec2(55., 0.) * s, 14. * s, Color32::from_rgb(r, g, b), edge);
-    p.text(
-        sample.center() + vec2(12., -9.) * s,
-        Align2::CENTER_CENTER,
-        if kit.mixed.is_some() { "まぜたいろ" } else { NAMES[kit.shade] },
-        FontId::proportional(15. * s),
-        INK,
-    );
-
-    let light = (299 * r as u32 + 587 * g as u32 + 114 * b as u32) / 1000;
-    let level = if light < 85 {
-        "くらい"
-    } else if light < 170 {
-        "なか"
-    } else {
-        "あかるい"
-    };
-    p.text(sample.center() + vec2(12., 10.) * s, Align2::CENTER_CENTER, format!("{level} ・ ひろう"), FontId::proportional((12. * s).max(10.)), INK);
     let mut action = None;
-    if !kit.mixing() && state_hit(ui, sample, "draw.picker", "いろをひろう", true, None).clicked() {
-        action = Some(Action::Picker);
-    }
-    let mix = layout.mix();
     if kit.mixing() {
-        p.text(mix.center(), Align2::CENTER_CENTER, "いろを えらぼう", FontId::proportional(15. * s), INK);
+        action = mixing(ui, kit, layout);
     } else {
-        if control(ui, mix, "draw.mix", "まぜまぜ", WHITE, None, s) {
+        p.circle(sample.center() - vec2(55., 0.) * s, 14. * s, Color32::from_rgb(r, g, b), edge);
+        p.text(
+            sample.center() + vec2(12., -9.) * s,
+            Align2::CENTER_CENTER,
+            if kit.mixed.is_some() { "まぜたいろ" } else { NAMES[kit.shade] },
+            FontId::proportional(15. * s),
+            INK,
+        );
+
+        let level = brightness([r, g, b]);
+        p.text(
+            sample.center() + vec2(12., 10.) * s,
+            Align2::CENTER_CENTER,
+            if kit.showing_color { Action::Recent.label(kit).to_owned() } else { format!("{level} ・ {}", Action::Recent.label(kit)) },
+            FontId::proportional((12. * s).max(10.)),
+            INK,
+        );
+        let recent_hit = state_hit(ui, sample, "draw.recent", Action::Recent.label(kit), true, Some(kit.showing_color));
+        ui.ctx().accesskit_node_builder(recent_hit.id, |node| {
+            node.set_description(format!("{}、{level}", if kit.mixed.is_some() { "作った色" } else { NAMES[kit.shade] }))
+        });
+        if recent_hit.clicked() {
+            action = Some(Action::Recent);
+        }
+        let mix = layout.mix();
+        let picker = layout.picker();
+        if control(ui, mix, "draw.mix", Action::Mix(Command::Start).label(kit), WHITE, None, s) {
             action = Some(Action::Mix(Command::Start));
         }
-        mix_icon(p, mix.center() - vec2(45., 0.) * s, s);
-        p.text(mix.center() + vec2(13., 0.) * s, Align2::CENTER_CENTER, "まぜまぜ", FontId::proportional(16. * s), INK);
+        if control(ui, picker, "draw.picker", Action::Picker.label(kit), WHITE, None, s) {
+            action = Some(Action::Picker);
+        }
+        mix_icon(p, mix.center() - vec2(23., 0.) * s, 0.55 * s);
+        p.text(mix.center() + vec2(10., 0.) * s, Align2::CENTER_CENTER, Action::Mix(Command::Start).label(kit), FontId::proportional(13. * s), INK);
+        p.text(picker.center(), Align2::CENTER_CENTER, Action::Picker.label(kit), FontId::proportional(14. * s), INK);
+        if kit.showing_color {
+            let panel = layout.color(0).union(layout.color(55));
+            if recent.is_empty() {
+                p.text(panel.center(), Align2::CENTER_CENTER, "まだ使った色がありません", FontId::proportional(12. * s), INK);
+            }
+            for (i, &rgb) in recent.iter().take(8).enumerate() {
+                let [r, g, b] = rgb;
+                let rect = layout.recent(i);
+                let center = rect.center();
+                let name = COLORS.iter().position(|c| *c == rgb).map_or("作った色", |n| NAMES[n]);
+                if control(ui, rect, &format!("recent.{i}"), &format!("最近の色 {} {name}", i + 1), WHITE, Some(kit.rgb() == rgb), s) {
+                    action = Some(Action::Custom(rgb));
+                }
+                p.circle(center, (rect.width().min(rect.height()) * 0.34).min(21. * s), Color32::from_rgb(r, g, b), edge);
+            }
+            return action;
+        }
     }
     for (i, [r, g, b]) in COLORS.into_iter().enumerate() {
         let rect = layout.color(i);
         let center = rect.center();
         let selected = if kit.mixing() { kit.mixer.picks().contains(&Some(i)) } else { kit.mixed.is_none() && i == kit.shade && kit.pen != Pen::Eraser };
         let response = state_hit(ui, rect, &format!("color.{r:02x}{g:02x}{b:02x}"), NAMES[i], true, Some(selected));
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(brightness([r, g, b])));
         if response.clicked() {
             action = Some(if kit.mixing() { Action::Mix(Command::Pick(i)) } else { Action::Color(i) });
         }
@@ -257,64 +413,57 @@ fn palette(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
 fn mixing(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
     let p = ui.painter();
     let s = layout.scale;
-    let c = layout.paper.center();
-    let at = |x, y| c + vec2(x, y) * s;
+    let c = layout.sample().center();
     let picks = kit.mixer.picks();
     let result = kit.mixer.preview();
-    let message = match picks {
-        [None, _] => "いろを ふたつ えらんでね",
-        [Some(_), None] => "もう ひとつ えらんでね",
-        _ => "この いろに する？",
-    };
-    let text = |x, y, size, label: &str| {
-        p.text(at(x, y), Align2::CENTER_CENTER, label, FontId::proportional(size * s), INK);
-    };
-    p.rect_filled(Rect::from_center_size(c, vec2(620., 460.) * s), (32. * s) as u8, WHITE);
-    text(0., -154., 32., message);
-    let swatch = |x, radius, color: Option<[u8; 3]>, label: &str| {
+    for (i, color) in [picks[0].map(|n| COLORS[n]), picks[1].map(|n| COLORS[n]), result].into_iter().enumerate() {
+        let center = c + vec2((i as f32 - 1.) * 55., 0.) * s;
         let fill = color.map_or(PANEL, |[r, g, b]| Color32::from_rgb(r, g, b));
-        p.circle(at(x, -32.), radius * s, fill, Stroke::new(2. * s, INK));
+        p.circle(center, (if i == 2 { 17. } else { 14. }) * s, fill, (1.5 * s, INK));
         if color.is_none() {
-            text(x, -32., 30., "？");
+            p.text(center, Align2::CENTER_CENTER, "？", FontId::proportional(14. * s), INK);
         }
-        text(x, 56., 18., label);
-    };
-    for (i, pick) in picks.into_iter().enumerate() {
-        swatch(-198. + 183. * i as f32, 55., pick.map(|i| COLORS[i]), pick.map_or("", |i| NAMES[i]));
+        if i < 2 {
+            p.text(center + vec2(27., 0.) * s, Align2::CENTER_CENTER, if i == 0 { "＋" } else { "＝" }, FontId::proportional(15. * s), INK);
+        }
     }
-    text(-106., -32., 36., "＋");
-    text(80., -32., 36., "＝");
-    swatch(190., 70., result, "まぜたいろ");
     let cancel = layout.mix_choice(false);
     let accept = layout.mix_choice(true);
-    let stop = control(ui, cancel, "mix.cancel", "やめる", PANEL, None, s);
-    text(-110., 140., 24., "やめる");
-    let apply = if result.is_some() {
-        let clicked = control(ui, accept, "mix.accept", "つかう", SELECTED, None, s);
-        text(110., 140., 24., "つかう");
-        clicked
-    } else {
-        false
+    let stop = control(ui, cancel, "mix.cancel", "やめる", WHITE, None, s);
+    p.text(cancel.center(), Align2::CENTER_CENTER, "やめる", FontId::proportional(14. * s), INK);
+    let apply = result.is_some() && control(ui, accept, "mix.accept", "つかう", SELECTED, None, s);
+    let label = match picks {
+        [None, _] => "2色選ぶ",
+        [_, None] => "あと1色",
+        _ => "つかう",
     };
-    let selected = palette(ui, kit, layout);
+    p.text(accept.center(), Align2::CENTER_CENTER, label, FontId::proportional(14. * s), INK);
     if stop {
         Some(Action::Mix(Command::Cancel))
     } else if apply {
         Some(Action::Mix(Command::Accept))
     } else {
-        selected
+        None
     }
 }
 
+#[cfg(test)]
 pub(super) fn show(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
+    show_recent(app, ui, kit, layout, &[])
+}
+pub(super) fn show_recent(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout, recent: &[[u8; 3]]) -> Option<Action> {
     if kit.mixing() {
-        return mixing(ui, kit, layout);
+        return palette(ui, kit, layout, recent);
     }
     let top = header(app, ui, kit, layout);
     if kit.focused {
         return top;
     }
-    top.or(tools(ui, kit, layout)).or(palette(ui, kit, layout))
+    let color_layer =
+        app.session.active().and_then(|st| st.active_layer.and_then(|id| st.doc.layer(id))).is_some_and(|layer| layer.name == crate::tokapen::paper::COLOR);
+    let pens = if kit.hide_tools { None } else { tools(ui, kit, layout, color_layer) };
+    let colors = if kit.hide_palette { None } else { palette(ui, kit, layout, recent) };
+    top.or(pens).or(colors)
 }
 
 #[cfg(test)]
@@ -357,14 +506,18 @@ mod tests {
         assert!(matches!(click(layout.header(1).center(), &state.kit), Some(Action::Undo)));
         assert!(matches!(click(layout.header(2).center(), &state.kit), Some(Action::Redo)));
         assert!(matches!(click(layout.header(3).center(), &state.kit), Some(Action::Print)));
-        assert!(matches!(click(layout.clear().center(), &state.kit), Some(Action::ConfirmErase)));
+        for (slot, pen) in [(15, Pen::Stardust), (16, Pen::Feet), (17, Pen::Neon), (18, Pen::Foam), (19, Pen::Ribbon)] {
+            assert!(matches!(click(layout.tool(slot).center(), &state.kit), Some(Action::Tool(p)) if p==pen));
+        }
+        assert!(matches!(click(layout.library().center(), &state.kit), Some(Action::Library)));
+        assert!(matches!(click(layout.more().center(), &state.kit), Some(Action::More)));
         assert!(matches!(click(layout.focus().center(), &state.kit), Some(Action::Focus)));
         assert!(matches!(click(layout.replay().center(), &state.kit), Some(Action::Replay)));
         assert!(matches!(click(layout.mix().center(), &state.kit), Some(Action::Mix(Command::Start))));
         let mut mixing = Kit::default();
         mixing.mix(Command::Start);
         assert!(click(layout.replay().center(), &mixing).is_none());
-        assert!(click(layout.clear().center(), &mixing).is_none());
+        assert!(click(layout.tool(15).center(), &mixing).is_none());
         assert!(matches!(click(layout.color(55).center(), &mixing), Some(Action::Mix(Command::Pick(55)))));
         assert!(click(layout.mix_choice(true).center(), &mixing).is_none());
         assert!(matches!(click(layout.mix_choice(false).center(), &mixing), Some(Action::Mix(Command::Cancel))));
@@ -376,7 +529,7 @@ mod tests {
         assert!(matches!(click(layout.focus().center(), &focused), Some(Action::Focus)));
         assert!(click(layout.tool(0).center(), &focused).is_none());
         assert!(click(layout.color(55).center(), &focused).is_none());
-        assert!(click(layout.clear().center(), &focused).is_none());
+        assert!(click(layout.tool(15).center(), &focused).is_none());
         assert_eq!(TOOLS.len(), 15);
         assert_eq!(COLORS.len(), 56);
         for (slot, expected) in TOOLS.into_iter().enumerate() {

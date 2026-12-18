@@ -1,6 +1,6 @@
 # tokapen でどんな一枚を作れるようにするか
 
-**実装前のレビュー**　[次の画面案15枚](studio/README.md) · [設計と受入条件をまとめた親課題 #73](https://github.com/nero-15/tokapen/issues/73)
+**UX-08**　[画面見本と設計](studio/README.md) · [設計と受入条件をまとめた親課題 #73](https://github.com/nero-15/tokapen/issues/73)
 
 [文書一覧](../README.md) · [現行の操作](../manual/README.md) · [開発課題](../development/issues.md) · [検証シナリオ](../verification/experience.md)
 

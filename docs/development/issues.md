@@ -1,6 +1,6 @@
 # 開発課題を探す
 
-**次の画面設計**　[親課題 #73 と個別22件](https://github.com/nero-15/tokapen/issues/73) · [画面見本と実装順](../product/studio/README.md)。実装・試験前の課題は開いたまま管理する。
+**UX-08 の画面設計**　[親課題 #73 と個別23件](https://github.com/nero-15/tokapen/issues/73) · [画面見本と実装順](../product/studio/README.md)。実装・試験前の課題は開いたまま管理する。
 
 [体験設計](../product/README.md) · [検証シナリオ](../verification/experience.md) · [作業台](progress.md) · [GitHubの未完了一覧](https://github.com/nero-15/tokapen/issues?q=is%3Aissue%20is%3Aopen)
 
@@ -10,7 +10,8 @@
 
 | 何を確かめるか | 受入条件 | 主な検証先 |
 | --- | --- | --- |
-| まほう・模様・ヒント | [KID-19](../specs/drawing/tasks.md#kid-19) | `magic/tests.rs`、`brushes/tests.rs` |
+| ホームから出力まで | [UX-08](../specs/drawing/tasks.md#ux-08) | `home.rs`、`gallery/tests.rs`、`backgrounds.rs`、`tokapen_ids.rs`、`tokapen_workflow.rs` |
+| 筆と効果・模様・ヒント | [KID-19](../specs/drawing/tasks.md#kid-19) | `magic/tests.rs`、`brushes/tests.rs` |
 | 写真・シール・なぞり絵・水族館 | [KID-20](../specs/drawing/tasks.md#kid-20) | `album/tests.rs`、`collage/tests.rs` |
 | 書き出し・絵本・額・展示 | [KID-21](../specs/drawing/tasks.md#kid-21) | `export/tests.rs`、`book/tests.rs` |
 | 拡大・線と色・紙・複製 | [KID-22](../specs/drawing/tasks.md#kid-22) | `studio/tests/zoom_and_layers.rs`、`store/tests/copy.rs` |

@@ -62,13 +62,12 @@ fn links_cannot_expose_or_remove_files_outside_the_album() {
 }
 
 #[test]
-fn the_sample_is_local_and_only_the_current_page_uses_textures() {
+fn the_photo_tab_excludes_samples_and_only_the_current_page_uses_textures() {
     let tmp = tempfile::tempdir().unwrap();
     let mut album = Album { root: tmp.path().join("album"), ..Default::default() };
     let ctx = egui::Context::default();
     album.load(&ctx).unwrap();
-    assert_eq!(album.previews.len(), 1);
-    assert!(album.previews[0].is_some());
+    assert!(album.previews.is_empty());
     assert!(!album.root.exists());
     let source = test_photo();
     for _ in 0..PAGE + 1 {
@@ -95,10 +94,14 @@ fn child_selection_keeps_the_existing_paper_and_paints_on_a_new_layer() {
     state.album.register(&test_photo()).unwrap();
     let id = files::list(&state.album.root).unwrap()[0];
     state.scene = Scene::Album;
-    state.choose_photo(&mut app, Some(id)).unwrap();
+    let ctx = egui::Context::default();
+    state.album.choice = Some(Choice::new(&ctx, &state.album, Subject::Photo(id), "写真 1".into()).unwrap());
+    state.confirm_choice(&mut app, &ctx).unwrap();
     let original = app.session.active().unwrap().doc.id;
     state.scene = Scene::Album;
-    state.choose_photo(&mut app, Some(id)).unwrap();
+    let ctx = egui::Context::default();
+    state.album.choice = Some(Choice::new(&ctx, &state.album, Subject::Photo(id), "写真 1".into()).unwrap());
+    state.confirm_choice(&mut app, &ctx).unwrap();
     let st = app.session.active().unwrap();
     assert_ne!(st.doc.id, original);
     assert_eq!(st.active_layer, Some(st.doc.layers[1].id));
@@ -108,7 +111,7 @@ fn child_selection_keeps_the_existing_paper_and_paints_on_a_new_layer() {
     assert_eq!(state.store.entries.len(), 2);
     let saved = std::path::Path::new(st.path.as_deref().unwrap()).parent().unwrap().to_owned();
     let photo = photocraft_compose::thumbnail(&st.doc, 256);
-    app.run("paint.stroke", serde_json::json!({"points":[[2,1,1],[5,2,1]],"size":3,"color":"#0000ff"})).unwrap();
+    app.run("paint.stroke", serde_json::json!({"points":[[200,100,1],[500,200,1]],"size":50,"color":"#0000ff"})).unwrap();
     assert_ne!(photocraft_compose::thumbnail(&app.session.active().unwrap().doc, 256), photo);
     state.clear_paper(&mut app).unwrap();
     state.store.flush(&mut app).unwrap();
@@ -132,11 +135,102 @@ fn invalid_and_oversized_album_images_never_create_a_blank_paper() {
     let bytes = std::fs::read(&path).unwrap();
     assert!(!bytes.windows(b"private-source".len()).any(|s| s == b"private-source"));
     std::fs::write(&path, b"invalid").unwrap();
-    assert!(state.choose_photo(&mut app, Some(id)).is_err());
+    assert!(Choice::new(&egui::Context::default(), &state.album, Subject::Photo(id), "写真 1".into()).is_err());
     let wide = Document::with_background("synthetic", Size::new(3509, 8), ColorMode::Rgb, SampleType::U8, Color::BLACK);
     let too_big = files::register(&state.album.root, &wide).unwrap();
-    assert!(state.choose_photo(&mut app, Some(too_big)).is_err());
+    assert!(Choice::new(&egui::Context::default(), &state.album, Subject::Photo(too_big), "写真 2".into()).is_err());
     assert!(app.session.active().is_none());
     state.store.refresh().unwrap();
     assert!(state.store.entries.is_empty());
+}
+
+#[test]
+fn use_as_paper_rotation_crop_and_tracing_share_a_single_non_destructive_plan() {
+    let size = Size::new(160, 110);
+    let mut photo = Document::with_background("synthetic", Size::new(40, 80), ColorMode::Rgb, SampleType::U8, Color::BLACK);
+    photo.layers[0].surface_mut().unwrap().write_pixel(0, 0, &[1., 0., 0., 1.]);
+    let mut plan = choice::Plan { use_as: Use::Paper, crop: false, turns: 0 };
+    let with_margins = plan.render(photo.clone(), size).unwrap();
+    assert_eq!(with_margins.layers[0].surface().unwrap().pixel(0, 0), [1.; 4]);
+    assert_eq!(with_margins.layers[0].surface().unwrap().pixel(80, 55), [0., 0., 0., 1.]);
+    plan.crop = true;
+    let cropped = plan.render(photo.clone(), size).unwrap();
+    assert_eq!(cropped.layers[0].surface().unwrap().pixel(0, 0), [0., 0., 0., 1.]);
+    assert!(cropped.is_background(cropped.layers[0].id));
+    assert_eq!(cropped.layers[1].surface().unwrap().pixel(80, 55)[3], 0.);
+    plan.crop = false;
+    plan.turns = 1;
+    for mode in [Use::Sticker, Use::Reference] {
+        plan.use_as = mode;
+        let rotated = plan.render(photo.clone(), size).unwrap();
+        assert_eq!(rotated.size, Size::new(80, 40));
+        assert_eq!(rotated.layers[0].surface().unwrap().pixel(79, 0), [1., 0., 0., 1.]);
+    }
+    plan.use_as = Use::Coloring;
+    let line_art = plan.render(photo.clone(), size).unwrap();
+    assert!(line_art.is_background(line_art.layers[0].id));
+    assert_eq!(line_art.size, size);
+    assert_eq!(line_art.layers.len(), 2);
+    assert_eq!(photo.layers[0].surface().unwrap().pixel(0, 0), [1., 0., 0., 1.]);
+}
+
+#[test]
+fn switching_tabs_and_cancelling_from_drawing_restores_the_current_paper() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    let ctx = egui::Context::default();
+    state.store = crate::tokapen::store::Store::at(tmp.path().join("art"));
+    state.album.root = tmp.path().join("album");
+    let id = files::register(&state.album.root, &test_photo()).unwrap();
+    let photo = |album: &Album| Choice::new(&ctx, album, Subject::Photo(id), "写真 1".into()).unwrap();
+    assert!(photo(&state.album).plan.use_as == Use::Paper);
+    state.new_paper(&mut app).unwrap();
+    let original = app.session.active().unwrap().doc.id;
+    state.browse_photos(&mut app).unwrap();
+    assert!(photo(&state.album).plan.use_as == Use::Sticker);
+    state.album.choose_background(&ctx, 29).unwrap();
+    assert!(state.album.tab == Tab::Vehicles);
+    assert!(state.album.choice.as_ref().unwrap().plan.use_as == Use::Paper);
+    state.leave_album();
+    assert!(matches!(state.scene, Scene::Drawing));
+    assert_eq!(app.session.active().unwrap().doc.id, original);
+    state.album.browse(true);
+    assert_eq!(state.album.last_vehicle, 29);
+    assert!(state.album.choose_background(&ctx, 30).is_err());
+    state.browse_photos(&mut app).unwrap();
+    let mut guide = photo(&state.album);
+    guide.plan.use_as = Use::Reference;
+    state.album.choice = Some(guide);
+    let before = photocraft_compose::thumbnail(&app.session.active().unwrap().doc, 100);
+    state.confirm_choice(&mut app, &ctx).unwrap();
+    assert!(matches!(state.studio.page, studio::Page::Collage));
+    assert_eq!(app.session.active().unwrap().doc.id, original);
+    assert_eq!(photocraft_compose::thumbnail(&app.session.active().unwrap().doc, 100), before);
+    state.browse_photos(&mut app).unwrap();
+    state.album.choice = Some(photo(&state.album));
+    files::remove(&state.album.root, id).unwrap();
+    assert!(state.confirm_choice(&mut app, &ctx).is_err());
+    assert_eq!(app.session.active().unwrap().doc.id, original);
+}
+
+#[test]
+fn only_a_successful_adult_gate_can_start_an_import() {
+    let tmp = tempfile::tempdir().unwrap();
+    let service = std::sync::Arc::new(craft::host::ScriptedFiles::held());
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services { files: Some(service.clone()), ..Default::default() });
+    app.enable_tokapen();
+    let mut state = app.tokapen.take().unwrap();
+    state.store = crate::tokapen::store::Store::at(tmp.path().join("art"));
+    state.album.root = tmp.path().join("album");
+    for source in [Scene::Home, Scene::Album] {
+        let home = matches!(source, Scene::Home);
+        state.scene = source;
+        state.request_import(&mut app, &egui::Context::default()).unwrap();
+        assert!(state.import_requested && matches!(state.scene, Scene::Gate(_)));
+        assert_eq!(matches!(state.album.return_scene(), Scene::Home), home);
+        assert!(service.requests().is_empty());
+        assert!(!state.album.root.exists());
+    }
 }

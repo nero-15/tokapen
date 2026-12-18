@@ -2,6 +2,28 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-18　UX-08　ホーム、描画、写真、作品と出力
+
+PhotoCraft `98015d4d96` を含む tokapen `35bcf06a20` からの変更。[操作ガイド](../manual/README.md) · [素材30枚とお手本](../../ATTRIBUTION-tokapen.md) · [画面設計](../product/studio/README.md) · [親課題 #73](https://github.com/nero-15/tokapen/issues/73)
+
+- 初回はペンギン・ロゴ・筆・クジラ、再開時は自分の絵を表示。作品は中32枚・小60枚・大18枚とリスト、星・名前・並べ替えに対応。選択順は絞り込み後も維持する。
+- 左の棚から効果を直接選べる。筆一覧で見本やお気に入り、操作一覧で旧かな名からの検索とキー操作を案内。右で色を混ぜ、作品から色を拾える。
+- 写真の登録は大人が確定。JPEG・PNG のフォルダ直下または複数ファイルに対応。実ファイル選択を模擬し、向き、候補の除外、キャンセル、履歴、重複、再試行、差し替え対策を検証した。
+- PNG・JPEG・WebP・TIFF・PDF の寸法、切り抜き、保存先、画像一括出力と絵本 PDF。結果不明の印刷は再送を促さない。
+- 初見レビューで初回のお手本と再開の操作領域を分離し、星と名前、長押しの説明を常時表示。保守レビューで作品保存先がリンクに差し替わった場合を検出し、一覧、作成とメタデータの更新を止める試験を追加した。
+- 再現した不具合は、写真を切り抜いた後の丸め誤差で端に余白が生じるケース。切り抜き済み画像の二重の余白計算を解消し、元の四隅の検査を維持した。
+
+Apple Silicon、Rust 1.99.1、隔離した設定フォルダ、印刷無効での結果。リンク時の警告は残る。
+
+| 検証 | 結果 |
+| --- | --- |
+| `python3 -B tools/tokapen_harness.py verify` | 秘密情報24件、仕様グラフ12件、文書2件、梱包3件、アイコン5件が成功。実機項目は対象外 |
+| `cargo test --locked --offline -p photocraft-ui-egui --lib -- tokapen theme::tests::every_palette_holds_text_contrast --test-threads=1` | 対象250件が成功。全クレートの全試験は対象外 |
+| `cargo test --locked --offline -p photocraft-ui-egui --test tokapen_ids --test tokapen_workflow -- --test-threads=1` | 操作 ID 1件と通し試験2件が成功。合成の写真2点からPDFの保存、保存先の中止、乗り物からぬりえを再開する操作を含む |
+| 変更した Rust ファイルの整形と `git diff --cached --check` | 成功 |
+
+次は [#75 Mac での印刷](https://github.com/nero-15/tokapen/issues/75)、[#76 文字](https://github.com/nero-15/tokapen/issues/76)、[#95 通し試験](https://github.com/nero-15/tokapen/issues/95) と、[#7 Windows](https://github.com/nero-15/tokapen/issues/7)、[#16 初見](https://github.com/nero-15/tokapen/issues/16)、[#17 Mac の OS 画面](https://github.com/nero-15/tokapen/issues/17)。今回の変更を含む配布版は未作成。実写真や印刷機は使用していない。
+
 ## 2026-12-18　PhotoCraft の2,500件を統合
 
 WIN-01　tokapen `763c0cee05` の独自履歴44件を維持し、PhotoCraft [f877e58ba2 から 98015d4d96 まで](https://github.com/storytold/photocraft/compare/f877e58ba2...98015d4d96)を[2,124件](https://github.com/nero-15/tokapen/commit/d4fc6a8c7fff42891d19cb2595da1acd50ee8d14)と[376件](https://github.com/nero-15/tokapen/commit/53d3335b7bb8daa108fad2d2d13bca9acf8d4e38)に分けて取り込んだ。上流の言語設定を使い、tokapen の識別子、日本語辞書の固定版、子ども画面からの起動、外部リンクと自動更新の制限を維持。上流の CI と配布設定は有効にしていない。

@@ -7,3 +7,44 @@
 [PhotoCraft の分岐元](https://github.com/storytold/photocraft/commit/85bd4c8947ae0dcaa06496c4905567deff99a659) のライセンス、NOTICE、ATTRIBUTION.md、個別素材の条件を保持する。上流用の商標画像は削除し、[利用条件](docs/brand/LICENSE-brand.txt)を残した。tokapen は独立したプロジェクトで、上流の公式配布ではない。
 
 翻訳は [craft-i18n のカタログと訳者一覧](https://github.com/storytold/craft-i18n/blob/e56d26244bbac099bfd42e23fb12f78a4be418a7/ATTRIBUTION.md) を参照。[MIT 条件](licenses/craft-i18n/LICENSE-MIT)を配布物に含める。
+
+## 背景とお手本
+
+すべて tokapen 用の新作です。版は v1。素材 ID はファイル名から拡張子を除いたものです。[アプリ内の対応表](crates/ui-egui/src/tokapen/backgrounds.rs)と同じ順で並べています。制作方法と扱いは以下の各行に適用します。
+
+- SVG 20点は図形とパスで構成したオリジナルのベクター画です。AI の支援で作図しました。
+- 乗り物 PNG 10点と[クジラのお手本](assets/tokapen/whale.png)（ID `whale`）は画像生成 AI で描いたイラストです。車種名と路線名は題材の識別に使います。各社の公式画像やロゴを提供するものではなく、各社との提携・監修はありません。
+- [アプリアイコンと同じ扱い](assets/app-icon/LICENSE.txt)で、tokapen の一部として同梱します。素材単独の再利用や第三者の商標・意匠等に関する権利はここで新たに許諾しません。
+
+| ID（v1） | 表示名 | 制作形式 |
+| --- | --- | --- |
+| [coral](assets/tokapen/backgrounds/coral.svg) | 海の中 | SVG |
+| [kite](assets/tokapen/backgrounds/kite.svg) | たこあげ | SVG |
+| [crescent](assets/tokapen/backgrounds/crescent.svg) | 三日月の夜 | SVG |
+| [ice](assets/tokapen/backgrounds/ice.svg) | 氷の国 | SVG |
+| [sunset](assets/tokapen/backgrounds/sunset.svg) | 夕焼けの海 | SVG |
+| [mushrooms](assets/tokapen/backgrounds/mushrooms.svg) | きのこの森 | SVG |
+| [flowers](assets/tokapen/backgrounds/flowers.svg) | 花ばたけ | SVG |
+| [sakura](assets/tokapen/backgrounds/sakura.svg) | 桜の公園 | SVG |
+| [maple](assets/tokapen/backgrounds/maple.svg) | もみじの道 | SVG |
+| [pond](assets/tokapen/backgrounds/pond.svg) | すいれんの池 | SVG |
+| [street](assets/tokapen/backgrounds/street.svg) | お店の通り | SVG |
+| [railway](assets/tokapen/backgrounds/railway.svg) | 高原の線路 | SVG |
+| [harbor](assets/tokapen/backgrounds/harbor.svg) | ヨットの港 | SVG |
+| [balloon](assets/tokapen/backgrounds/balloon.svg) | 気球の丘 | SVG |
+| [orbit](assets/tokapen/backgrounds/orbit.svg) | 宇宙旅行 | SVG |
+| [bakery](assets/tokapen/backgrounds/bakery.svg) | ケーキ屋さん | SVG |
+| [dinosaur](assets/tokapen/backgrounds/dinosaur.svg) | 恐竜の島 | SVG |
+| [castle](assets/tokapen/backgrounds/castle.svg) | 虹のお城 | SVG |
+| [treasure](assets/tokapen/backgrounds/treasure.svg) | 宝島 | SVG |
+| [festival](assets/tokapen/backgrounds/festival.svg) | 夏祭り | SVG |
+| [keikyu-coast](assets/tokapen/backgrounds/keikyu-coast.png) | 京急 2100形と海 | PNG |
+| [keikyu-bridge](assets/tokapen/backgrounds/keikyu-bridge.png) | 京急 ブルースカイの鉄橋 | PNG |
+| [keikyu-station](assets/tokapen/backgrounds/keikyu-station.png) | 京急 イエローハッピーと駅 | PNG |
+| [keikyu-night](assets/tokapen/backgrounds/keikyu-night.png) | 京急 1000形の夕焼け | PNG |
+| [nissan-gtr](assets/tokapen/backgrounds/nissan-gtr.png) | 日産 GT-R とサーキット | PNG |
+| [nissan-z](assets/tokapen/backgrounds/nissan-z.png) | 日産 フェアレディZと海岸 | PNG |
+| [nissan-serena](assets/tokapen/backgrounds/nissan-serena.png) | 日産 セレナでキャンプ | PNG |
+| [toyota-supra](assets/tokapen/backgrounds/toyota-supra.png) | トヨタ GRスープラと山道 | PNG |
+| [toyota-land](assets/tokapen/backgrounds/toyota-land.png) | トヨタ ランドクルーザーの冒険 | PNG |
+| [toyota-prius](assets/tokapen/backgrounds/toyota-prius.png) | トヨタ プリウスと未来の街 | PNG |

@@ -4,6 +4,20 @@ use crate::PhotocraftApp;
 use egui::{Context, Ui};
 
 impl State {
+    pub(super) fn leave_gate(&mut self, from_album: bool) -> Scene {
+        if std::mem::take(&mut self.gate_home) {
+            Scene::Home
+        } else if from_album {
+            self.album.return_scene()
+        } else {
+            Scene::Gallery
+        }
+    }
+    pub(super) fn cancel_gate(&mut self) {
+        let requested = std::mem::take(&mut self.import_requested);
+        self.scene = self.leave_gate(requested);
+    }
+
     pub(super) fn go_gallery(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
         // Keep the current tab even on failure so the adult gate and "back"
         // stay reachable. Opening, replacing or copying still requires a save.
@@ -48,7 +62,9 @@ impl State {
 
     pub(super) fn show_home(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
         let current = app.session.active().is_some();
-        let Some(action) = home::show(ui, current || self.store.has_art()) else { return Ok(()) };
+        let path = app.session.active().and_then(|st| st.path.as_deref()).and_then(|p| std::path::Path::new(p).parent());
+        let can_resume = current || self.store.has_art();
+        let Some(action) = home::show(ui, &mut self.store, path, can_resume) else { return Ok(()) };
         self.error = None;
         ui.ctx().request_repaint();
         match action {
@@ -62,7 +78,27 @@ impl State {
                 }
             }
             home::Action::Gallery => self.go_gallery(app)?,
-            home::Action::Album => self.scene = Scene::Album,
+            home::Action::Album | home::Action::Vehicles => {
+                self.album.browse(action == home::Action::Vehicles);
+                self.scene = Scene::Album;
+            }
+            home::Action::Background(i) => {
+                self.album.browse(i >= 20);
+                self.album.choose_background(ui.ctx(), i)?;
+                self.scene = Scene::Album
+            }
+            home::Action::Reference => self.start_reference(app, ui.ctx(), super::backgrounds::reference().ok_or("お手本を開けません")?)?,
+            home::Action::Adult => {
+                self.gate_home = true;
+                self.scene = Scene::Gate(Gate::new((ui.input(|i| i.time) * 1000.) as u64));
+            }
+            home::Action::Import => self.request_import(app, ui.ctx())?,
+            home::Action::Pen(pen) => {
+                self.new_paper(app)?;
+                self.kit.select(pen);
+                self.kit.apply(app)?;
+            }
+            home::Action::Open(path) => self.open_sheet(app, &path)?,
         }
         Ok(())
     }
@@ -74,6 +110,10 @@ impl State {
         ui.ctx().request_repaint();
         match action {
             gallery::Action::Adult => self.scene = Scene::Gate(Gate::new((ui.input(|i| i.time) * 1000.) as u64)),
+            gallery::Action::Export(path) => self.exporter.open_doc(self.store.snapshot(&path)?.into(), ui.ctx())?,
+            gallery::Action::Copy(path) => self.open_copy(path, ui.ctx())?,
+            gallery::Action::Batch(paths) => self.exporter.open_batch(paths, ui.ctx())?,
+            gallery::Action::Edit(i, title, star) => self.store.annotate(i, title, star)?,
             gallery::Action::Home => self.go_home(app)?,
             gallery::Action::New => self.new_paper(app)?,
             gallery::Action::Back => self.resume(app)?,

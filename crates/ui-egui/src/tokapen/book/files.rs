@@ -1,8 +1,5 @@
 //! Artwork IDs only. Nothing in the saved project can name an arbitrary path.
-use super::super::{
-    export::{self, Kind},
-    store::Store,
-};
+use super::super::{export, store::Store};
 use super::{
     FAILED, Page, Project, ResultOf,
     art::{self, Raster},
@@ -19,6 +16,7 @@ use std::{
 pub(super) struct Paths {
     pub root: PathBuf,
     pub art: PathBuf,
+    #[cfg(test)]
     pub out: PathBuf,
 }
 
@@ -81,7 +79,7 @@ fn asset(dir: &Path, key: &str) -> ResultOf<PathBuf> {
 
 pub(super) fn store_image(dir: &Path, image: &Raster) -> ResultOf<String> {
     private_dir(dir)?;
-    let bytes = export::image::encode(image.clone(), Kind::Png)?;
+    let bytes = export::image::encode(image.clone(), export::Kind::Png)?;
     let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|_| FAILED)?.as_nanos();
     for n in 0..1000 {
         let key = format!("{time}-{n:03}");
@@ -130,7 +128,7 @@ impl Paths {
     }
 }
 
-fn pdf(paths: &Paths, pages: &[Page], cancel: &AtomicBool) -> ResultOf<Vec<u8>> {
+pub(super) fn pdf(paths: &Paths, pages: &[Page], cancel: &AtomicBool) -> ResultOf<Vec<u8>> {
     use craft_pdf::write_raster::print::{Limits, PdfInfo, RgbaSheet, write_rgba_sheets_with_limits};
     let sheets = pages.iter().map(|page| {
         if cancel.load(Ordering::Acquire) {
@@ -150,6 +148,7 @@ fn pdf(paths: &Paths, pages: &[Page], cancel: &AtomicBool) -> ResultOf<Vec<u8>> 
     write_rgba_sheets_with_limits(sheets, false, &PdfInfo::default(), limits).map_err(|_| FAILED)
 }
 
+#[cfg(test)]
 pub(super) fn publish(paths: &Paths, pages: &[Page], cancel: &AtomicBool) -> ResultOf<String> {
     if pages.is_empty() {
         return Err(FAILED);
@@ -159,5 +158,5 @@ pub(super) fn publish(paths: &Paths, pages: &[Page], cancel: &AtomicBool) -> Res
         return Err(FAILED);
     }
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-    export::files::publish(&paths.out, Kind::Pdf, &stamp, &bytes)
+    export::files::publish(&paths.out, export::Kind::Pdf, &stamp, &bytes)
 }

@@ -68,6 +68,12 @@ impl Default for Studio {
     }
 }
 impl Studio {
+    pub(in crate::tokapen) fn active(&self) -> bool {
+        self.gesture.source.is_some() || self.pending_warp.is_some()
+    }
+    pub(in crate::tokapen) fn available(&self, pen: Pen) -> bool {
+        pen != Cover || self.sheet.is_some()
+    }
     fn set_stencil(&mut self, shape: Pen, width: usize) {
         self.stencil = Some(shape);
         self.radius = [0.12, 0.25, 0.42][width];
@@ -105,6 +111,9 @@ fn texture(ui: &Ui, surface: &Surface, area: Area) -> TextureHandle {
 fn tab_for(pen: Pen) -> usize {
     GROUPS.iter().position(|g| g.iter().any(|item| item.0 == pen)).unwrap_or(0)
 }
+pub(super) fn reading(pen: Pen) -> &'static str {
+    GROUPS.iter().flatten().find(|item| item.0 == pen).map_or("", |item| item.1)
+}
 fn sample(index: usize) -> Vec<StrokePoint> {
     (0..=48)
         .map(|i| {
@@ -118,6 +127,25 @@ fn sample(index: usize) -> Vec<StrokePoint> {
         })
         .collect()
 }
+/// A visual index uses a fixed swatch, independent of paper / undo / current colour.
+/// Cache the real brush rendering per context rather than rasterizing every frame.
+pub(in crate::tokapen) fn thumbnail(ui: &Ui, pen: Pen, r: Rect) {
+    if !ui.is_rect_visible(r) {
+        return;
+    }
+    let id = egui::Id::unique(("tokapen.shelf", pen as usize));
+    let existing = ui.ctx().data_mut(|d| d.get_temp::<TextureHandle>(id));
+    let tex = existing.unwrap_or_else(|| {
+        let mut kit = Kit::default();
+        kit.mixed = Some([42, 126, 181]);
+        let points = if pen == Bucket { vec![StrokePoint::new(240., 80., 1.)] } else { sample(0) };
+        let image = preview(ui, &kit, pen, &points);
+        ui.ctx().data_mut(|d| d.insert_temp(id, image.clone()));
+        image
+    });
+    ui.painter().image(tex.id(), r, uv(), WHITE);
+}
+
 fn preview(ui: &Ui, kit: &Kit, pen: Pen, points: &[StrokePoint]) -> TextureHandle {
     let area = Area::new(0, 0, 480, 160);
     let mut surface = Surface::new(PixelFormat::RGBA8);
@@ -128,6 +156,24 @@ fn preview(ui: &Ui, kit: &Kit, pen: Pen, points: &[StrokePoint]) -> TextureHandl
     let [r, g, b] = kit.rgb().map(|v| v as f32 / 255.);
     brush.color = [r, g, b, 1.];
     match pen {
+        Bucket => {
+            // Use the same region solver and fill as the document on a small
+            // enclosed sample. A tap either side of the line fills that side.
+            let mut border = kit.adjusted(Ink);
+            border.color = [0.12, 0.24, 0.36, 1.];
+            border.size = 6.;
+            engine::draw(&mut surface, &studio, Ink, &border, &sample(1), area);
+            let mut pixels = vec![[0; 4]; (area.width() * area.height()) as usize];
+            surface.read_rgba8_into(area, &mut pixels);
+            let seed = points.last().map_or((240, 80), |point| (point.x as i32, point.y as i32));
+            if let Some(region) = crate::tokapen::bucket::region(pixels, area, seed) {
+                photocraft_algo::paint::bucket_fill_region_src(&mut surface, &region, 1., None, false, |_, _| brush.color);
+            }
+        }
+        Eraser => {
+            surface.fill_rect(area, &[0.2, 0.58, 0.8, 1.]);
+            engine::draw(&mut surface, &studio, pen, &brush, points, area);
+        }
         Spectrum | Sky | Cover | Water | Wash | Dry => {
             let mut wet = Surface::new(PixelFormat::GRAY8);
             if matches!(pen, Spectrum | Sky) {
@@ -171,7 +217,7 @@ fn preview(ui: &Ui, kit: &Kit, pen: Pen, points: &[StrokePoint]) -> TextureHandl
 // A bucket press owns custom gestures, so the host's brush drag never updates
 // the stylus pose. Use its current tablet or touch sample on the pad and paper.
 // A mouse pass must also clear the preceding pen contact.
-pub(super) fn record_pressure(app: &mut crate::PhotocraftApp, ui: &Ui, enabled: bool) -> f32 {
+pub(in crate::tokapen) fn record_pressure(app: &mut crate::PhotocraftApp, ui: &Ui, enabled: bool) -> f32 {
     let frame = craft::ui::runtime::pointer::frame(ui.ctx());
     app.stylus.use_pressure = enabled;
     app.stylus.set_pressure_curve(&app.session.prefs().tools.pressure_curve);
@@ -179,7 +225,7 @@ pub(super) fn record_pressure(app: &mut crate::PhotocraftApp, ui: &Ui, enabled: 
     app.stylus.pressure()
 }
 
-fn trial(ui: &Ui, r: Rect, kit: &mut Kit, pen: Pen, pressure: f32) {
+pub(in crate::tokapen) fn trial(ui: &Ui, r: Rect, kit: &mut Kit, pen: Pen, pressure: f32) {
     let response = ui.interact(r, ui.make_persistent_id("tokapen-magic-pad"), Sense::click_and_drag());
     let pad = &mut kit.pad;
     if pad.points.is_empty() {
@@ -245,7 +291,13 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
         kit.pad.cards = group.iter().enumerate().map(|(i, item)| preview(ui, kit, item.0, &sample(if tab == 9 { i } else { 0 }))).collect();
     }
     for (i, (pen, name)) in group.into_iter().enumerate() {
-        let label = if tab == 9 { ["とめる", "まるく", "まっすぐ"][i] } else { name };
+        let label = if tab == 9 {
+            ["とめる", "まるく", "まっすぐ"][i]
+        } else if kit.kana {
+            name
+        } else {
+            super::pen_name(pen, false)
+        };
         let c = at((i as f32 - 1.) * 270., -137.);
         let r = Rect::from_center_size(c, vec2(254., 108.) * s);
         let active = chosen == pen && tab != 9;
@@ -280,8 +332,8 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
         5 if chosen != Cover => "あたらしい くろいかみで はじめるよ",
         5 => "くろく もどすよ",
         6 => "みずの ところに いろを ぬろう",
-        7 => "てんを うごかして すきな ぺんで ぬろう",
-        8 => "かみに さわって コピーで ためしてね",
+        7 => "かたの なかだけに かけるよ",
+        8 => "えの コピーを へんけいするよ",
         9 => "かいたら そのまま すこし とめよう",
         _ => "ここに かいて みてね",
     };
@@ -331,7 +383,18 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
         kit.pad.resume = true;
         return Some(true);
     }
-    for (accept, label) in [(false, "やめる"), (true, if tab == 5 && chosen != Cover { "あたらしいかみ" } else { "つかう" })] {
+    for (accept, label) in [
+        (false, "やめる"),
+        (
+            true,
+            match tab {
+                5 if chosen != Cover => "あたらしいかみ",
+                7 => "かたをつかう",
+                8 => "へんけいする",
+                _ => "つかう",
+            },
+        ),
+    ] {
         let r = Rect::from_center_size(at(if accept { 130. } else { -130. }, 211.), vec2(228., 76.) * s);
         if super::named_button(ui, r, label, if accept { SELECTED } else { PANEL }, accept, if accept { "magic.apply" } else { "magic.cancel" }).clicked() {
             if accept {
@@ -344,6 +407,25 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
 }
 
 impl State {
+    pub(in crate::tokapen) fn prepare_trial(&mut self, pen: Pen) {
+        self.kit.pad = Pad { choice: Some(pen), tab: Some(tab_for(pen)), ..Default::default() };
+    }
+    pub(in crate::tokapen) fn special_tab(&mut self, pattern: bool) {
+        self.kit.pad = Pad { tab: Some(if pattern { 10 } else { 11 }), ..Default::default() };
+        self.kit.magic_open = true;
+    }
+    pub(in crate::tokapen) fn select_brush(&mut self, app: &mut crate::PhotocraftApp, pen: Pen) -> Result<(), String> {
+        if !self.kit.studio.available(pen) {
+            return Err("先に黒い紙を選んでね".into());
+        }
+        self.prepare_trial(pen);
+        if matches!(pen, Spectrum | Sky | Round | CutStar | Leaf | Pull | Swirl | Wave) {
+            // Explain new sheets, stencils and copy-based transforms before applying them.
+            self.kit.magic_open = true;
+            return Ok(());
+        }
+        self.finish_magic(app, true)
+    }
     pub(crate) fn finish_magic(&mut self, app: &mut crate::PhotocraftApp, accept: bool) -> Result<(), String> {
         let pad = std::mem::take(&mut self.kit.pad);
         self.kit.magic_open = false;
@@ -356,6 +438,9 @@ impl State {
             return self.kit.apply(app);
         }
         let chosen = pad.choice.unwrap_or(self.kit.magic_pen);
+        if !self.kit.studio.available(chosen) && pad.tab != Some(10) {
+            return Err("先に黒い紙を選んでね".into());
+        }
         let width = pad.width.unwrap_or(self.kit.magic_width(chosen));
         if pad.tab == Some(10) || (matches!(chosen, Spectrum | Sky) && !pad.resume) {
             let pattern = pad.tile.map(|e| e.tile).unwrap_or_else(|| self.kit.studio.pattern.clone());
@@ -407,7 +492,9 @@ impl State {
             kit.select(chosen);
             kit.set_width(width);
         }
-        kit.apply(app)
+        kit.apply(app)?;
+        self.studio.remember_pen(chosen);
+        Ok(())
     }
 }
 

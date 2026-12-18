@@ -74,9 +74,9 @@ fn assistive_click(h: &mut App, id: &str) {
 
 fn workflow(width: f32) {
     let mut h = desktop(width);
-    assert_eq!(target(&h, "home.new").label.as_deref(), Some("かく"));
-    assert!(target(&h, "home.resume").disabled);
-    assistive_click(&mut h, "home.resume");
+    assert_eq!(target(&h, "home.new").label.as_deref(), Some("新しく描く"));
+    assert!(h.query_all_by(|n| n.author_id() == Some("home.resume")).next().is_none());
+    assert_eq!(target(&h, "home.reference").label.as_deref(), Some("お手本を見て描く"));
     assert!(h.state().session.active().is_none());
     assistive_click(&mut h, "home.new");
     assert!(h.state().session.active().is_some(), "assistive click did not open a new sheet");
@@ -90,7 +90,7 @@ fn workflow(width: f32) {
     click(&mut h, "tool.eraser");
     assert_eq!(target(&h, "tool.eraser").selected, Some(Toggled::True));
     click(&mut h, "color.e73343");
-    for (id, label, selected) in [("tool.ink", "ぺん", Toggled::True), ("tool.eraser", "けしごむ", Toggled::False), ("color.e73343", "あか", Toggled::True)]
+    for (id, label, selected) in [("tool.ink", "ペン", Toggled::True), ("tool.eraser", "消しゴム", Toggled::False), ("color.e73343", "あか", Toggled::True)]
     {
         let t = target(&h, id);
         assert_eq!(t.label.as_deref(), Some(label));
@@ -100,6 +100,21 @@ fn workflow(width: f32) {
     assert_eq!(target(&h, "draw.focus").selected, Some(Toggled::True));
     click(&mut h, "draw.focus");
     assert_eq!(target(&h, "draw.focus").selected, Some(Toggled::False));
+    assert!(h.query_all_by(|node| node.author_id() == Some("draw.clear")).next().is_none());
+    // Trial, pinning and direct selection are three separate controls.
+    click(&mut h, "draw.library");
+    click(&mut h, "library.trial.Chalk");
+    click(&mut h, "library.star.Chalk");
+    assert_eq!(target(&h, "library.star.Chalk").selected, Some(Toggled::True));
+    click(&mut h, "library.back");
+    assert_eq!(target(&h, "tool.ink").selected, Some(Toggled::True));
+    click(&mut h, "draw.library");
+    click(&mut h, "library.star.Chalk");
+    assert_eq!(target(&h, "library.star.Chalk").selected, Some(Toggled::False));
+    click(&mut h, "library.pen.Chalk");
+    assert_eq!(target(&h, "tool.chalk").selected, Some(Toggled::True));
+    click(&mut h, "tool.ink");
+    history(&h, false, false);
     click(&mut h, "draw.magic");
     click(&mut h, "magic.tab.11");
     key(&mut h, egui::Key::Escape);
@@ -116,18 +131,23 @@ fn workflow(width: f32) {
     click(&mut h, "draw.redo");
     history(&h, true, false);
     assert_eq!(pixel(&h), red);
+    click(&mut h, "draw.more");
+    click(&mut h, "commands.group.0");
+    assert!(target(&h, "command.trace").rect.is_positive());
+    key(&mut h, egui::Key::Escape);
     click(&mut h, "draw.clear");
     assert_eq!(target(&h, "erase.accept").label.as_deref(), Some("けす"));
     assert!(h.query_all_by(|n| n.author_id() == Some("erase.accept")).any(|n| n.accesskit_node().description().as_deref() == Some("ぜんぶ けす？")));
     assistive_click(&mut h, "erase.cancel");
     assert_eq!(pixel(&h), red);
-    // Enter only opens the confirmation. Escape dismisses it and restores
-    // keyboard focus to the same command, without erasing the drawing.
-    use egui::Key::{ArrowLeft, Enter, Escape, Tab};
-    for k in [Tab, Tab, Tab, Tab, ArrowLeft, Enter] {
+    // Clear is only available inside the command list. Closing the
+    // confirmation restores keyboard focus to the command list trigger.
+    use egui::Key::{ArrowRight, Enter, Escape, Tab};
+    for k in [Tab, Tab, Tab, Tab, ArrowRight, ArrowRight, ArrowRight, ArrowRight, ArrowRight, ArrowRight, Enter] {
         key(&mut h, k);
     }
     for _ in 0..2 {
+        click(&mut h, "draw.clear");
         assert!(target(&h, "erase.cancel").rect.is_positive());
         key(&mut h, Escape);
         assert_eq!(pixel(&h), red);

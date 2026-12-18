@@ -16,14 +16,12 @@ use crate::PhotocraftApp;
 use egui::{Color32, Context, Rect, RichText, TextureHandle, Ui, Vec2, vec2};
 use files::Paths;
 use serde::{Deserialize, Serialize};
+#[cfg(test)]
+use std::sync::atomic::Ordering;
 use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    thread::JoinHandle,
+    path::{Path, PathBuf},
+    sync::atomic::AtomicBool,
 };
-
 const FAILED: &str = "ひらけなかったよ。おとなを よんでね";
 type ResultOf<T> = Result<T, &'static str>;
 const LIMIT: usize = 48;
@@ -80,9 +78,31 @@ enum Tab {
     Shelf,
 }
 
-struct Work {
-    cancel: Arc<AtomicBool>,
-    worker: JoinHandle<ResultOf<String>>,
+/// Validate the entire selection before showing thumbnails or preparing any pages.
+pub(super) fn gallery_pdf(root: &Path, items: &[PathBuf]) -> ResultOf<impl Fn(&AtomicBool) -> ResultOf<Vec<u8>> + use<>> {
+    if items.is_empty() || items.len() > LIMIT {
+        return Err("1回に選べる作品は1〜48点です。");
+    }
+    let paths = Paths {
+        art: root.join("art"),
+        root: root.join("tokapenData/book"),
+        #[cfg(test)]
+        out: root.join("exports"),
+    };
+    if !paths.art.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Err(FAILED);
+    }
+    let pages = items
+        .iter()
+        .map(|path| {
+            let id = path.file_name().and_then(|n| n.to_str()).filter(|id| valid_id(id)).ok_or(FAILED)?;
+            if path.parent() != Some(paths.art.as_path()) {
+                return Err(FAILED);
+            }
+            Ok(Page::new(id))
+        })
+        .collect::<ResultOf<Vec<_>>>()?;
+    Ok(move |cancel: &AtomicBool| files::pdf(&paths, &pages, cancel))
 }
 
 #[derive(Default)]
@@ -104,7 +124,6 @@ pub(super) struct Book {
     player: Option<view::Player>,
     edit: Option<edit::Editor>,
     folded: bool,
-    worker: Option<Work>,
     confirm: bool,
     message: Option<&'static str>,
 }
@@ -116,7 +135,12 @@ impl State {
             ui.label(FAILED);
             return Ok(button(ui, "もどる", false));
         };
-        let paths = Paths { art: base.join("art"), root: base.join("tokapenData/book"), out: base.join("exports") };
+        let paths = Paths {
+            art: base.join("art"),
+            root: base.join("tokapenData/book"),
+            #[cfg(test)]
+            out: base.join("exports"),
+        };
         if !self.book.loaded {
             if self.has_active_paper(app) {
                 self.store.flush(app)?;
@@ -174,9 +198,6 @@ fn paint(ui: &Ui, texture: &TextureHandle, bounds: Rect, tint: Color32) -> Rect 
 }
 
 impl Book {
-    pub(super) fn busy(&self) -> bool {
-        self.worker.is_some()
-    }
     pub(super) fn typing(&self) -> bool {
         self.edit.as_ref().is_some_and(edit::Editor::typing)
     }
@@ -291,5 +312,18 @@ impl Book {
             }
         }
         self.commit(paths, next, self.index)
+    }
+}
+
+impl Book {
+    pub(super) fn start_movie(&mut self) {
+        self.tab = Tab::Movie;
+        self.index = 0;
+        self.preview = None;
+    }
+    pub(super) fn start_shelf(&mut self) {
+        self.tab = Tab::Shelf;
+        self.index = 0;
+        self.preview = None;
     }
 }

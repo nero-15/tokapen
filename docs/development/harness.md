@@ -92,4 +92,4 @@ cargo build --locked -p photocraft
 
 [Windows 検証版のビルドと ZIP 作成](build-windows.md) · [検証一覧](../verification/README.md)
 
-[写真の通し試験](../../crates/ui-egui/tests/tokapen_workflow.rs) は一時保存先を使い、選択した合成 PNG をメモリから渡す。OS のファイル選択と日本語フォントの表示は [Mac で別途確認](../manual/mac.md)する。
+[写真の通し試験](../../crates/ui-egui/tests/tokapen_workflow.rs) は一時保存先を使い、合成 PNG の受け渡し、フォルダ取込、乗り物のぬりえ、保存再開と PDF を確認する。印刷禁止時の PDF 確認には `PHOTOCRAFT_NO_PRINT=1` を指定する。OS のファイル選択と日本語フォントの表示は [Mac で別途確認](../manual/mac.md)する。

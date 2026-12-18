@@ -334,3 +334,49 @@ fn duplicating_saved_sheet_does_not_close_the_unsaved_adult_tab() {
 }
 
 mod copy;
+
+#[test]
+fn names_and_stars_survive_real_saves_without_touching_the_picture() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = Store::at(tmp.path().to_owned());
+    let mut app = paper();
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    let dir = store.entries[0].dir.clone();
+    let original = fs::read(dir.join(super::MAIN)).unwrap();
+    let created = store.entries[0].created_ms;
+    store.annotate(0, "  海と空  ".into(), true).unwrap();
+    assert_eq!(fs::read(dir.join(super::MAIN)).unwrap(), original);
+    assert!(store.annotate(0, "a\nb".into(), false).is_err());
+    assert!(store.annotate(0, "空".repeat(33), false).is_err());
+    super::files::publish(&dir, &original).unwrap();
+    store.refresh().unwrap();
+    assert_eq!(store.entries[0].title, "海と空");
+    assert_eq!(store.entries[0].created_ms, created);
+    assert!(store.entries[0].star);
+    store.annotate(0, String::new(), false).unwrap();
+    store.refresh().unwrap();
+    assert!(!store.entries[0].star && store.entries[0].title.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_gallery_or_metadata_do_not_redirect_writes() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("art");
+    symlink(outside.path(), &root).unwrap();
+    assert!(super::files::allocate(&root).is_err());
+    assert!(super::files::list(&root).is_err());
+    let dir = outside.path().join("123-000");
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join(super::MAIN), b"original").unwrap();
+    assert!(!super::files::inside(&root, &root.join("123-000")));
+    let mut store = Store::at(outside.path().to_owned());
+    store.refresh().unwrap();
+    symlink(dir.join(super::MAIN), dir.join("meta.json")).unwrap();
+    assert!(store.annotate(0, "test".into(), true).is_err());
+    assert!(!store.entries[0].star);
+    assert_eq!(fs::read(dir.join(super::MAIN)).unwrap(), b"original");
+}

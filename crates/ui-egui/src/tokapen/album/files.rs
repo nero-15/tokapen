@@ -51,6 +51,55 @@ fn png(w: u32, h: u32, pixels: Vec<u8>) -> io::Result<Vec<u8>> {
 }
 
 pub(crate) fn register(root: &Path, doc: &Document) -> io::Result<u128> {
+    let surface = doc.layers.first().and_then(Layer::surface).ok_or(ErrorKind::InvalidData)?;
+    let pixels = surface.try_to_interleaved(doc.bounds()).map_err(|_| ErrorKind::InvalidData)?;
+    let bytes = png(doc.size.width, doc.size.height, pixels)?;
+    let thumb = photocraft_compose::thumbnail(doc, 320);
+    let preview = png(thumb.width, thumb.height, thumb.pixels)?;
+    Prepared { bytes, preview }.publish(root)
+}
+
+/// The only payload allowed past an adult's selection. A worker can prepare it
+/// off-thread but cannot publish after its owning screen has gone away.
+pub(in crate::tokapen) struct Prepared {
+    bytes: Vec<u8>,
+    preview: Vec<u8>,
+}
+
+impl Prepared {
+    pub(in crate::tokapen) fn from_paper(paper: image::RgbaImage) -> io::Result<Self> {
+        let (w, h) = paper.dimensions();
+        if !(1..=3508).contains(&w) || !(1..=2480).contains(&h) {
+            return Err(ErrorKind::InvalidInput.into());
+        }
+        let thumb = image::DynamicImage::ImageRgba8(paper);
+        let mini = thumb.thumbnail(320, 320).into_rgba8();
+        let preview = png(mini.width(), mini.height(), mini.into_raw())?;
+        let bytes = png(w, h, thumb.into_rgba8().into_raw())?;
+        Ok(Self { bytes, preview })
+    }
+
+    // A thumbnail is a cheap shortlist, never proof that two photos are equal.
+    pub(in crate::tokapen) fn exists_in(&self, root: &Path) -> io::Result<bool> {
+        let matches = |path: &Path, expected: &[u8]| {
+            let size = expected.len() as u64;
+            path.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() == size) && read_file_limited(path, size).is_ok_and(|bytes| bytes == expected)
+        };
+        Ok(list(root)?.into_iter().any(|id| {
+            let dir = root.join(id.to_string());
+            matches(&dir.join("thumb.png"), &self.preview) && matches(&dir.join("photo.png"), &self.bytes)
+        }))
+    }
+
+    pub(in crate::tokapen) fn publish(&self, root: &Path) -> io::Result<u128> {
+        if self.bytes.len() > 40 << 20 || self.preview.len() > 1 << 20 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        write_pair(root, &self.bytes, &self.preview)
+    }
+}
+
+fn write_pair(root: &Path, bytes: &[u8], preview: &[u8]) -> io::Result<u128> {
     if !root.is_absolute() {
         return Err(ErrorKind::InvalidInput.into());
     }
@@ -61,11 +110,6 @@ pub(crate) fn register(root: &Path, doc: &Document) -> io::Result<u128> {
     if !directory(root) {
         return Err(ErrorKind::InvalidInput.into());
     }
-    let surface = doc.layers.first().and_then(Layer::surface).ok_or(ErrorKind::InvalidData)?;
-    let pixels = surface.try_to_interleaved(doc.bounds()).map_err(|_| ErrorKind::InvalidData)?;
-    let bytes = png(doc.size.width, doc.size.height, pixels)?;
-    let thumb = photocraft_compose::thumbnail(doc, 320);
-    let preview = png(thumb.width, thumb.height, thumb.pixels)?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
     for id in now..now + 1000 {
         let dir = root.join(id.to_string());
@@ -76,7 +120,7 @@ pub(crate) fn register(root: &Path, doc: &Document) -> io::Result<u128> {
         check(root, &dir)?;
         // Publish the full photo last. An interrupted write cannot create a selectable tile.
         let thumb = dir.join("thumb.png");
-        if let Err(e) = atomic_write_no_follow(&thumb, &preview).and_then(|_| atomic_write_no_follow(&dir.join("photo.png"), &bytes)) {
+        if let Err(e) = atomic_write_no_follow(&thumb, preview).and_then(|_| atomic_write_no_follow(&dir.join("photo.png"), bytes)) {
             let _ = fs::remove_file(&thumb);
             let _ = fs::remove_dir(&dir);
             return Err(e);

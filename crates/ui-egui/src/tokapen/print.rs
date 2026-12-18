@@ -16,9 +16,15 @@ mod limit;
 #[cfg(test)]
 mod tests;
 
-const HELP: &str = "おとなを よんでね";
-const SENT: &str = "ぷりんたーに おくったよ";
-const WAIT: &str = "ちょっと まってね";
+const HELP: &str = "プリンターの情報を確認できませんでした。";
+const SENT: &str = "プリンターに送りました。";
+const WAIT: &str = "プリントの準備中です。";
+const DISABLED: &str = "このアプリでは印刷が無効になっています。";
+const UNSUPPORTED: &str = "この環境では直接プリントに対応していません。";
+const NO_DEVICE: &str = "通常使うプリンターが設定されていません。";
+const PAPER: &str = "プリンターの用紙を A4 横に合わせてください。";
+const UNKNOWN: &str = "プリンターが受け取ったか確認できません。";
+const CHANGED: &str = "印刷先か用紙の設定が変わりました。もう一度確認してください。";
 const INK: Color32 = Color32::from_rgb(30, 59, 87);
 type Outcome<T> = Result<T, &'static str>;
 
@@ -27,6 +33,7 @@ struct Preview {
     args: Value,
     layout: print_cmds::PrintLayout,
     texture: egui::TextureHandle,
+    remaining: usize,
 }
 
 #[derive(Default)]
@@ -66,7 +73,13 @@ fn placement(doc: &Document, page: &Value) -> Outcome<(Value, print_cmds::PrintL
     let name = page["printer"].as_str().ok_or(HELP)?.trim();
     // Common Windows virtual printers prompt for a filename or recipient.
     let lower = name.to_lowercase();
-    if name.is_empty() || ["pdf", "xps", "onenote", "fax"].iter().any(|s| lower.contains(s)) || page["printable"].is_null() {
+    if name.is_empty() {
+        return Err(NO_DEVICE);
+    }
+    if ["pdf", "xps", "onenote", "fax"].iter().any(|s| lower.contains(s)) {
+        return Err(UNSUPPORTED);
+    }
+    if page["printable"].is_null() {
         return Err(HELP);
     }
     let mut args = json!({
@@ -81,9 +94,38 @@ fn placement(doc: &Document, page: &Value) -> Outcome<(Value, print_cmds::PrintL
     let w = page["paper"][0].as_f64().ok_or(HELP)?;
     let h = page["paper"][1].as_f64().ok_or(HELP)?;
     if (layout.paper.0 - w).abs() > 2.0 || (layout.paper.1 - h).abs() > 2.0 {
-        return Err(HELP);
+        return Err(PAPER);
     }
     Ok((args, layout))
+}
+
+fn available(supported: bool, disabled: bool) -> Outcome<()> {
+    if disabled {
+        Err(DISABLED)
+    } else if !supported {
+        Err(UNSUPPORTED)
+    } else {
+        Ok(())
+    }
+}
+
+fn offer_pdf(message: &str) -> bool {
+    !matches!(message, SENT | UNKNOWN)
+}
+
+fn printer_page() -> Outcome<Value> {
+    // The engine exposes physical page geometry only through the native Windows route.
+    available(cfg!(windows), cfg!(test) || print_cmds::printing_disabled())?;
+    Session::new().execute("file.print.page", json!({"orientation":"landscape"})).map_err(|err| {
+        let message = err.to_string();
+        if message.contains("no default printer is set") {
+            NO_DEVICE
+        } else if message.contains("printing is disabled") {
+            DISABLED
+        } else {
+            HELP
+        }
+    })
 }
 
 fn prepare(doc: Arc<Document>, ctx: egui::Context) -> Outcome<Preview> {
@@ -93,27 +135,32 @@ fn prepare(doc: Arc<Document>, ctx: egui::Context) -> Outcome<Preview> {
     if !has_ink(&doc) {
         return Err("えを かいてから ぷりんと しよう");
     }
-    if cfg!(test) {
-        return Err(HELP);
-    }
-    limit::check(&print_dir()?, &today())?;
-    let page = Session::new().execute("file.print.page", json!({"orientation":"landscape"})).map_err(|_| HELP)?;
+    let page = printer_page()?;
+    let remaining = limit::remaining(&print_dir()?, &today())?;
     let (args, layout) = placement(&doc, &page)?;
     let thumb = photocraft_compose::thumbnail(&doc, 900);
     let image = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.pixels);
     let texture = ctx.load_texture("tokapen-print", image, egui::TextureOptions::LINEAR);
-    Ok(Preview { doc, args, layout, texture })
+    Ok(Preview { doc, args, layout, texture, remaining })
+}
+
+fn send_checked(dir: &std::path::Path, date: &str, preflight: Outcome<()>, send: impl FnOnce() -> bool) -> Outcome<()> {
+    preflight?;
+    limit::reserve(dir, date)?;
+    // From here the spooler may have accepted the job even if its reply was lost.
+    if send() { Ok(()) } else { Err(UNKNOWN) }
 }
 
 fn submit(preview: Preview) -> Outcome<()> {
-    if cfg!(test) {
-        return Err(HELP);
+    let (current, _) = placement(&preview.doc, &printer_page()?)?;
+    if current != preview.args {
+        return Err(CHANGED);
     }
     let mut session = Session::new();
     session.add_document((*preview.doc).clone(), None);
-    limit::reserve(&print_dir()?, &today())?;
-    let reply = session.execute("file.print", preview.args).map_err(|_| HELP)?;
-    if reply["sent"] == true { Ok(()) } else { Err(HELP) }
+    send_checked(&print_dir()?, &today(), available(cfg!(windows), cfg!(test) || print_cmds::printing_disabled()), || {
+        session.execute("file.print", preview.args).is_ok_and(|reply| reply["sent"] == true)
+    })
 }
 
 impl PrintState {
@@ -167,7 +214,7 @@ impl PrintState {
             },
             Phase::Sending(worker) if worker.is_finished() => {
                 self.lock.finish(Instant::now());
-                Phase::Message(match worker.join().unwrap_or(Err(HELP)) {
+                Phase::Message(match worker.join().unwrap_or(Err(UNKNOWN)) {
                     Ok(()) => SENT,
                     Err(message) => message,
                 })
@@ -200,19 +247,20 @@ impl PrintState {
         }
     }
 
-    pub(super) fn show(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) {
+    pub(super) fn show(&mut self, app: &mut PhotocraftApp, ui: &mut Ui, exporter: &mut super::export::Exporter) {
         self.poll();
         self.start_preview(app, ui.ctx());
         let title = match &self.phase {
             Phase::Closed => return,
-            Phase::Ready(_) => "この えを ぷりんと する？",
-            Phase::Sending(_) => "おくって いるよ",
+            Phase::Ready(_) => "この作品をプリントしますか？",
+            Phase::Sending(_) => "プリンターに送信中です。",
             Phase::Waiting | Phase::Preparing(_) => WAIT,
             Phase::Message(message) => message,
         };
         if matches!(self.phase, Phase::Waiting | Phase::Preparing(_) | Phase::Sending(_)) {
             ui.ctx().request_repaint_after(Duration::from_millis(60));
         }
+        let mut pdf = false;
         let mut change = false;
         let mut confirm = false;
         let mut back = false;
@@ -227,9 +275,24 @@ impl PrintState {
             }
             ui.label(RichText::new(title).size(24.0).strong().color(INK));
             ui.add_space(12.0);
+            if let Phase::Message(message) = &self.phase {
+                if *message == UNKNOWN {
+                    ui.label(RichText::new("1回分を使いました。もう一度送る前に、大人と印刷待ちを確認してください。").size(17.).color(INK));
+                } else if offer_pdf(message) {
+                    ui.label(RichText::new("まだ送っていません。").size(18.).strong().color(INK));
+                    ui.label(RichText::new("PDF は保存先を決めてから保存します。").size(16.).color(INK));
+                    ui.add_space(12.);
+                    pdf = action(ui, "PDF を確認", super::screen::SUN, INK);
+                }
+            }
             if let Phase::Ready(preview) = &self.phase {
+                ui.label(
+                    RichText::new(format!("{}　A4 横・1枚　今日はあと{}枚", preview.args["printer"].as_str().unwrap_or(""), preview.remaining))
+                        .size(17.)
+                        .color(INK),
+                );
                 if preview.doc.layers.get(1).is_some_and(|l| l.name == "とかぺん・かみ") {
-                    change = ui.checkbox(&mut self.white, "かみを しろくして ぷりんと").changed();
+                    change = ui.checkbox(&mut self.white, "用紙を白くして印刷").changed();
                 }
                 preview.paint(ui);
             }
@@ -238,15 +301,22 @@ impl PrintState {
                 let width = if matches!(self.phase, Phase::Ready(_)) { 304.0 } else { 140.0 };
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
-                    back = action(ui, "もどる", Color32::WHITE, INK);
+                    back = action(ui, "絵に戻る", Color32::WHITE, INK);
                     if matches!(self.phase, Phase::Ready(_)) {
                         ui.add_space(12.0);
-                        confirm = action(ui, "ぷりんと", super::screen::SUN, INK);
+                        confirm = action(ui, "プリント", super::screen::SUN, INK);
                     }
                 });
             }
         });
-        if change {
+        if pdf {
+            if exporter.open_pdf(app, ui.ctx()).is_ok() {
+                self.back();
+            } else {
+                self.phase = Phase::Message("PDF の準備ができませんでした。");
+            }
+            ui.ctx().request_repaint();
+        } else if change {
             self.phase = Phase::Waiting;
             ui.ctx().request_repaint();
         } else if back {

@@ -78,15 +78,46 @@ fn a_cancelled_preview_never_overwrites_a_later_request() {
 
 #[test]
 fn an_offline_printer_reports_failure_and_never_resubmits_on_poll() {
-    let mut state = PrintState { phase: Phase::Sending(std::thread::spawn(|| Err(HELP))), ..Default::default() };
+    let mut state = PrintState { phase: Phase::Sending(std::thread::spawn(|| Err(UNKNOWN))), ..Default::default() };
     while matches!(state.phase, Phase::Sending(_)) {
         state.poll();
         std::thread::yield_now();
     }
-    assert!(matches!(state.phase, Phase::Message(HELP)));
+    assert!(matches!(state.phase, Phase::Message(UNKNOWN)));
     state.confirm();
     state.poll();
-    assert!(matches!(state.phase, Phase::Message(HELP)));
+    assert!(matches!(state.phase, Phase::Message(UNKNOWN)));
     state.back();
     assert!(!state.is_open());
+}
+
+#[test]
+fn preflight_failures_do_not_spool_or_spend_a_ticket() {
+    let dir = tempfile::tempdir().unwrap();
+    let date = "2026-12-17";
+    assert_eq!(available(false, false), Err(UNSUPPORTED));
+    assert_eq!(available(true, true), Err(DISABLED));
+    for reason in [UNSUPPORTED, DISABLED, NO_DEVICE, PAPER, HELP] {
+        assert_eq!(send_checked(dir.path(), date, Err(reason), || panic!("preflight must prevent sending")), Err(reason));
+        assert!(offer_pdf(reason));
+    }
+    assert_eq!(limit::remaining(dir.path(), date).unwrap(), 10);
+    let mut no_device = page();
+    no_device["printer"] = json!("");
+    assert_eq!(placement(&white_paper(), &no_device).err(), Some(NO_DEVICE));
+    let mut wrong_size = page();
+    wrong_size["paper"] = json!([792, 612]);
+    assert_eq!(placement(&white_paper(), &wrong_size).err(), Some(PAPER));
+}
+
+#[test]
+fn unknown_result_spends_exactly_one_ticket_and_never_offers_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let date = "2026-12-17";
+    assert_eq!(send_checked(dir.path(), date, Ok(()), || false), Err(UNKNOWN));
+    assert_eq!(limit::remaining(dir.path(), date).unwrap(), 9);
+    assert!(!offer_pdf(UNKNOWN));
+    assert!(!offer_pdf(SENT));
+    assert_eq!(send_checked(dir.path(), date, Ok(()), || true), Ok(()));
+    assert_eq!(limit::remaining(dir.path(), date).unwrap(), 8);
 }

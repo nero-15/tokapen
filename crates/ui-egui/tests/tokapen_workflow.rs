@@ -40,14 +40,40 @@ fn wait_for(h: &mut App, label: &str) {
     h.run_steps(3);
 }
 
+fn check_export_cancel_and_print_fallback(h: &mut App) {
+    let dir = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("exports");
+    let original = h.state().session.active().unwrap().revision;
+    let unchanged = |h: &App| {
+        assert!(!dir.exists() || std::fs::read_dir(&dir).unwrap().next().is_none());
+        assert_eq!(h.state().session.active().unwrap().revision, original);
+    };
+    click(h, "書き出し");
+    wait_for(h, "正方形");
+    for label in ["正方形", "保存先を選ぶ", "もどる", "もどる"] {
+        click(h, label);
+    }
+    unchanged(h);
+    // Never initiate a print job. Only exercise the explicitly disabled path.
+    if std::env::var_os("PHOTOCRAFT_NO_PRINT").is_some() {
+        click(h, "プリント");
+        wait_for(h, "PDF を確認");
+        assert!(h.query_all_by_label("まだ送っていません。").next().is_some());
+        click(h, "PDF を確認");
+        wait_for(h, "PDF");
+        click(h, "もどる");
+        unchanged(h);
+    }
+}
+
 fn check_exports(h: &mut App) {
     let revision = h.state().session.active().unwrap().revision;
     let dir = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("exports");
-    for (kind, ext, prefix) in [("がぞう", "png", b"\x89PNG".as_slice()), ("ちいさく", "jpg", b"\xff\xd8"), ("かみ（PDF）", "pdf", b"%PDF-")] {
-        click(h, "かきだす");
-        wait_for(h, "かみ（PDF）");
+    for (kind, ext, prefix) in [("PNG", "png", b"\x89PNG".as_slice()), ("JPEG", "jpg", b"\xff\xd8"), ("PDF", "pdf", b"%PDF-")] {
+        click(h, "書き出し");
+        wait_for(h, "PDF");
         click(h, kind);
-        click(h, "かきだす");
+        click(h, "保存先を選ぶ");
+        click(h, "書き出す");
         wait_for(h, "できたよ");
         let file = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == ext)).unwrap();
         assert!(std::fs::read(file).unwrap().starts_with(prefix));
@@ -65,14 +91,14 @@ fn wait_for_preview(h: &mut App) {
     }
     h.run_steps(3);
     assert!(h.query_all_by_label("ぬりえ").next().is_some());
-    assert!(h.query_all_by_label("かがみ").next().is_none());
+    assert!(h.query_all_by_label("鏡").next().is_none());
 }
 
 fn mix_and_fill(h: &mut App) {
     let before = h.state().session.tools.foreground;
     let rev = h.state().session.active().unwrap().revision;
     for button in ["やめる", "つかう"] {
-        for label in ["まぜまぜ", "あか", "あお"] {
+        for label in ["混ぜる", "あか", "あお"] {
             click(h, label);
         }
         assert_eq!(h.state().session.tools.foreground, before);
@@ -83,8 +109,8 @@ fn mix_and_fill(h: &mut App) {
         }
     }
     assert_ne!(h.state().session.tools.foreground, before);
-    let point = egui::pos2(300., 410.);
-    click(h, "ぺん");
+    let point = egui::pos2(310., 410.);
+    click(h, "ペン");
     click_at(h, point);
     let st = h.state().session.active().unwrap();
     assert_ne!(st.revision, rev);
@@ -96,9 +122,9 @@ fn mix_and_fill(h: &mut App) {
         })),
         "expected mixed purple ink"
     );
-    click(h, "もどす");
+    click(h, "戻す");
     let rev = h.state().session.active().unwrap().revision;
-    click(h, "ばけつ");
+    click(h, "バケツ");
     h.event(Event::PointerMoved(point));
     h.run_steps(1);
     pointer(h, point, true);
@@ -118,24 +144,28 @@ fn mix_and_fill(h: &mut App) {
     for x in [1700, 3000] {
         assert_eq!(st.doc.layers[1].surface().unwrap().pixel(x, 1240)[3], 0.);
     }
-    click(h, "もどす");
+    click(h, "戻す");
     assert_eq!(h.state().session.active().unwrap().doc.layers[1].surface().unwrap().pixel(500, 1240)[3], 0.);
 }
 
 fn replay_and_stop(h: &mut App) {
     let revision = h.state().session.active().unwrap().revision;
-    click(h, "もういっかい");
+    click(h, "再生");
     assert!(h.output().shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Text(text) if text.galley.text().starts_with("おすと とまる"))));
     click_at(h, egui::pos2(750., 380.));
-    assert!(h.query_all_by_label("さくひん").next().is_some());
+    assert!(h.query_all_by_label("作品").next().is_some());
     assert_eq!(h.state().session.active().unwrap().revision, revision);
 }
 
 // This harness checks actions and document state. Native font coverage is checked separately.
 fn desktop(services: Services) -> App {
+    desktop_with_session(services, Session::new())
+}
+
+fn desktop_with_session(services: Services, session: Session) -> App {
     let mut h = Harness::builder().allow_missing_glyphs().with_size(vec2(1366., 768.)).with_step_dt(0.05).build_eframe(move |cc| {
         PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
-        let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), Session::new(), services);
+        let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), session, services);
         app.enable_tokapen();
         app
     });
@@ -144,7 +174,11 @@ fn desktop(services: Services) -> App {
 }
 
 fn enter_adult(h: &mut App) {
-    let gate = h.query_all_by_label_contains("おとな・写真").next().unwrap().rect().center();
+    pass_gate(h, "大人用　2秒長押し");
+}
+
+fn pass_gate(h: &mut App, label: &str) {
+    let gate = h.query_all_by_label_contains(label).next().unwrap().rect().center();
     h.event(Event::PointerMoved(gate));
     h.run_steps(1);
     pointer(h, gate, true);
@@ -194,9 +228,9 @@ fn no_image_explains_how_to_start() {
     // The adult entrance must remain available if the gallery becomes unreadable after startup.
     let blocked = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("art");
     std::fs::File::create_new(&blocked).unwrap();
-    h.get_by_label("さくひん").click_accesskit();
+    h.get_by_label("作品").click_accesskit();
     h.run_steps(4);
-    h.query_all_by_label_contains("おとな・写真").next().unwrap().click_accesskit();
+    h.query_all_by_label_contains("大人用　2秒長押し").next().unwrap().click_accesskit();
     h.run_steps(45);
     assert!(h.query_all_by_label("OK").next().is_none(), "a click is not a hold");
     enter_adult(&mut h);
@@ -251,10 +285,10 @@ fn gallery_to_photo_and_back() {
     };
     let mut h = desktop(services);
     assert!(h.state().session.active().is_none());
-    click(&mut h, "かく");
+    click(&mut h, "新しく描く");
     assert!(h.state().session.active().is_some());
-    click(&mut h, "トップ");
-    click(&mut h, "さくひん");
+    click(&mut h, "ホーム");
+    click(&mut h, "作品");
     enter_adult(&mut h);
     click(&mut h, "写真を開く");
     assert_eq!(files.open(), 1);
@@ -297,9 +331,10 @@ fn gallery_to_photo_and_back() {
     assert!(st.path.is_some());
     assert_eq!(st.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
     mix_and_fill(&mut h);
-    click(&mut h, "かがみ");
+    click(&mut h, "鏡");
     click(&mut h, "あお");
-    let point = egui::pos2(600., 410.);
+    // The drawing area is x=160..1182. Keep both dabs 61 points from its centre.
+    let point = egui::pos2((160. + 1182.) / 2. - 61., 410.);
     h.event(Event::PointerMoved(point));
     h.run_steps(1);
     pointer(&mut h, point, true);
@@ -307,12 +342,13 @@ fn gallery_to_photo_and_back() {
     h.run_steps(4);
     replay_and_stop(&mut h);
     let rev = h.state().session.active().unwrap().revision;
-    for label in ["まほう", "ねおん", "やめる", "トップ", "つづき"] {
+    for label in ["調整", "ネオン", "やめる", "ホーム", "つづきから"] {
         click(&mut h, label);
     }
     assert_eq!(h.state().session.active().unwrap().revision, rev);
+    check_export_cancel_and_print_fallback(&mut h);
     check_exports(&mut h);
-    click(&mut h, "さくひん");
+    click(&mut h, "作品");
     assert!(h.query_all_by_label_contains("sample.png").next().is_none());
     assert!(h.state().session.documents().iter().any(|st| st.doc.id == source && st.is_dirty()));
     enter_adult(&mut h);
@@ -344,7 +380,7 @@ fn gallery_to_photo_and_back() {
     assert_ne!(h.state().session.active().unwrap().doc.id, source);
     drop(h);
     let mut reopened = desktop(Default::default());
-    click(&mut reopened, "さくひん");
+    click(&mut reopened, "作品");
     let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
     click_at(&mut reopened, thumbnail);
     let st = reopened.state().session.active().unwrap();
@@ -358,12 +394,12 @@ fn gallery_to_photo_and_back() {
 
     let original = st.path.clone();
     let id = st.doc.id;
-    for label in ["さくひん", "かきだす"] {
+    for label in ["作品", "書き出す"] {
         click(&mut reopened, label);
     }
     let thumbnail = reopened.query_all_by_label_contains("さくひん 1").next().unwrap().rect().center();
     click_at(&mut reopened, thumbnail);
-    wait_for(&mut reopened, "かみ（PDF）");
+    wait_for(&mut reopened, "PDF");
     click(&mut reopened, "もどる");
     click(&mut reopened, "コピー");
     click_at(&mut reopened, thumbnail);
@@ -372,7 +408,7 @@ fn gallery_to_photo_and_back() {
     assert_ne!(copy.doc.id, id);
     assert_ne!(copy.path, original);
     assert_eq!(copy.doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
-    for label in ["トップ", "しゃしん", "しゃしん 1", "このうえにかく"] {
+    for label in ["ホーム", "写真に描く", "写真 1", "新しい紙に描く"] {
         click(&mut reopened, label);
     }
     let sheet = reopened.state().session.active().unwrap();
@@ -383,12 +419,12 @@ fn gallery_to_photo_and_back() {
     assert_ne!(reopened.state().session.active().unwrap().revision, rev);
 
     let after = reopened.state().session.active().unwrap().revision;
-    for label in ["もっと", "むしめがね", "4ばい", "ぜんたい", "もっと", "しゃしん・シール", "なぞってみよう", "← かく", "いろをひろう", "もどる"]
+    for label in ["操作一覧", "拡大する", "4倍", "全体", "操作一覧", "写真・シールを開く", "なぞってみよう", "← かく", "色を拾う", "もどる"]
     {
         click(&mut reopened, label);
     }
     assert_eq!(reopened.state().session.active().unwrap().revision, after);
-    for label in ["もっと", "いろを ぬる", "いろ → せん", "もっと", "えほん・かざる"] {
+    for label in ["操作一覧", "色を塗る", "線画に戻る", "操作一覧", "絵本・飾りを開く"] {
         click(&mut reopened, label);
     }
     if reopened.query_all_by_label("いまの え").next().is_none() {
@@ -398,4 +434,110 @@ fn gallery_to_photo_and_back() {
         click(&mut reopened, label);
     }
     assert_eq!(reopened.state().session.active().unwrap().doc.layers[0].surface().unwrap().pixel(1700, 1200), [1., 0., 0., 1.]);
+}
+
+// This path uses the real import dialog and editor, with just the OS response scripted.
+#[test]
+fn folder_to_ink_to_pdf() {
+    if std::env::var_os("TOKAPEN_IMPORT_CHILD").is_none() {
+        let profile = tempfile::tempdir().unwrap();
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .env("TOKAPEN_CONFIG_DIR", profile.path())
+                .env("TOKAPEN_IMPORT_CHILD", "1")
+                .args(["--exact", "folder_to_ink_to_pdf", "--nocapture"])
+                .status()
+                .unwrap()
+                .success()
+        );
+        return;
+    }
+    let files = Arc::new(ScriptedFiles::held());
+    // Hidden folders must be rejected. Make this a visible synthetic photo folder.
+    let originals = tempfile::Builder::new().prefix("pictures-").tempdir().unwrap();
+    let mut expected = Vec::new();
+    for (i, color) in ["#228844", "#2255ee"].into_iter().enumerate() {
+        let mut src = Session::new();
+        src.execute("file.new", serde_json::json!({"width":80,"height":50,"background":color})).unwrap();
+        let bytes = photocraft_io::export(&src.active().unwrap().doc, "p.png", &Default::default()).unwrap().bytes;
+        let path = originals.path().join(format!("example-{i}.png"));
+        std::fs::write(&path, &bytes).unwrap();
+        expected.push((path, bytes));
+    }
+    let mut h = desktop(Services { files: Some(files.clone()), ..Default::default() });
+    pass_gate(&mut h, "写真を追加");
+    click(&mut h, "フォルダごと選ぶ");
+    assert_eq!(files.open(), 1);
+    files.answer(Picked::Paths(vec![originals.path().to_owned()])).unwrap();
+    wait_for(&mut h, "候補 2 枚　選択中 0 枚");
+    click(&mut h, "すべて選択");
+    click(&mut h, "2 枚をアルバムに追加");
+    wait_for(&mut h, "追加 2 枚　重複 0 枚　対象外 0 件　読み込み失敗 0 件");
+    click(&mut h, "写真と背景へ戻る");
+    wait_for(&mut h, "写真 1");
+    assert!(h.query_all_by_label("写真 2").next().is_some());
+    click(&mut h, "写真 1");
+    click(&mut h, "新しい紙に描く");
+    let active = h.state().session.active().unwrap();
+    let original = active.doc.layers[0].surface().unwrap().pixel(1754, 1240);
+    assert_eq!(active.doc.layers[1].surface().unwrap().pixel(1754, 1240)[3], 0.);
+    click_at(&mut h, egui::pos2(671., 410.));
+    let active = h.state().session.active().unwrap();
+    assert!(active.doc.layers[1].surface().unwrap().pixel(1754, 1240)[3] > 0.);
+    assert_eq!(active.doc.layers[0].surface().unwrap().pixel(1754, 1240), original);
+    click(&mut h, "ホーム");
+    click(&mut h, "つづきから");
+    click(&mut h, "足あと");
+    let before = artwork_preview(&h);
+    click_at(&mut h, egui::pos2(480., 370.));
+    assert_ne!(artwork_preview(&h), before);
+    click(&mut h, "戻す");
+    assert_eq!(artwork_preview(&h), before);
+    check_export_cancel_and_print_fallback(&mut h);
+    click(&mut h, "書き出し");
+    wait_for(&mut h, "PDF");
+    for label in ["PDF", "保存先を選ぶ", "書き出す"] {
+        click(&mut h, label);
+    }
+    wait_for(&mut h, "できたよ");
+    click(&mut h, "もどる");
+    assert_eq!(artwork_preview(&h), before);
+    let dir = std::path::PathBuf::from(std::env::var_os("TOKAPEN_CONFIG_DIR").unwrap()).join("exports");
+    let saved: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|ext| ext == "pdf")).collect();
+    assert_eq!(saved.len(), 1);
+    assert!(std::fs::read(&saved[0]).unwrap().starts_with(b"%PDF-"));
+    for (path, bytes) in expected {
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
+    }
+    drop(h);
+    vehicle_coloring_after_restart();
+}
+fn vehicle_coloring_after_restart() {
+    let mut session = Session::new();
+    session.edit_prefs(|p| {
+        let path = "private-adult-photo.png".to_string();
+        p.file_handling.recent_files = vec![path.clone()];
+        p.file_handling.recent_opened.insert(path, 123);
+    });
+    let mut h = desktop_with_session(Default::default(), session);
+    assert!(h.query_all_by_label_contains("private-adult").next().is_none());
+    assert!(h.query_all_by_label("つづきから").next().is_some());
+    click(&mut h, "京急 2100形と海");
+    click(&mut h, "背景 20");
+    assert!(h.query_all_by_label("恐竜の島").next().is_some());
+    for name in ["乗り物 10", "トヨタ プリウスと未来の街", "ぬりえ", "新しいぬりえを作る"] {
+        click(&mut h, name);
+    }
+    click_at(&mut h, egui::pos2(525., 421.));
+    let before = artwork_preview(&h);
+    click(&mut h, "ホーム");
+    drop(h);
+    let mut h = desktop(Default::default());
+    click(&mut h, "つづきから");
+    assert_eq!(artwork_preview(&h), before);
+    assert!(h.state().session.active().unwrap().doc.layers.len() >= 2);
+}
+
+fn artwork_preview(h: &App) -> Vec<u8> {
+    photocraft_compose::thumbnail(&h.state().session.active().unwrap().doc, 512).pixels
 }

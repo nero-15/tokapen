@@ -125,3 +125,98 @@ fn printed_stocks_retain_the_same_pixels_in_saved_sheets_and_exports() {
 }
 
 mod zoom_and_layers;
+
+#[test]
+fn palette_previews_keep_the_same_zoom_and_cancel_without_mutating_paper_or_brush() {
+    use crate::tokapen::mix::Command;
+    use screen::Action;
+    let (mut app, mut state, _dir) = sheet();
+    let ctx = app.ctx().clone();
+    state.kit.select(Pen::Foam);
+    state.kit.set_width(2);
+    state.kit.select(Pen::Eraser);
+    let original = state.kit.rgb();
+    let revision = app.session.active().unwrap().revision;
+    let old = app.session.active().unwrap().doc.clone();
+    for left in [false, true] {
+        state.studio.settings.left = left;
+        for size in [vec2(1366., 768.), vec2(500., 800.)] {
+            let bounds = Rect::from_min_size(Pos2::ZERO, size);
+            let layout = screen::Layout::new(bounds).handed(left);
+            state.studio.zoom = Some((2., vec2(0.1, 0.9)));
+            let mut pane = layout.workspace(&state.kit);
+            pane.set_top(pane.top() + (46. * layout.scale).max(32.));
+            let paper = state.paper_transform(pane, layout.scale, 160., 100.).0;
+            for command in [Action::Mix(Command::Start), Action::Picker] {
+                state.dispatch(&mut app, &ctx, command).unwrap();
+                ctx.run_ui(egui::RawInput { screen_rect: Some(bounds), ..Default::default() }, |ui| {
+                    assert_eq!(state.color_preview(&app, ui, &layout), Some((paper, pane)));
+                })
+                .textures_delta
+                .clear();
+                if state.kit.mixing() {
+                    for color in [3, 4] {
+                        state.dispatch(&mut app, &ctx, Action::Mix(Command::Pick(color))).unwrap();
+                    }
+                    assert!(state.kit.mixer.preview().is_some());
+                } else {
+                    assert!(state.studio.page == Page::Picker);
+                    state.studio.sample = Some([15, 22, 33]);
+                }
+                state.cancel_child(&mut app, &ctx).unwrap();
+                assert!(state.studio.preview.is_none() && state.studio.pixels.is_empty());
+                assert_eq!((state.kit.pen, state.kit.rgb()), (Pen::Eraser, original));
+            }
+        }
+    }
+    state.dispatch(&mut app, &ctx, Action::Custom([15, 22, 33])).unwrap();
+    assert_eq!((state.kit.pen, state.kit.width(), state.kit.rgb()), (Pen::Foam, 2, [15, 22, 33]));
+    let current = app.session.active().unwrap();
+    assert_eq!(current.revision, revision);
+    assert!(std::sync::Arc::ptr_eq(&old, &current.doc));
+}
+
+#[test]
+fn all_pinned_pens_survive_a_profile_restart_without_reordering_the_shelf() {
+    use crate::tokapen::model::{PEN_COUNT, shelf};
+    let tmp = tempfile::tempdir().unwrap();
+    let favorites: Vec<_> = (0..PEN_COUNT).rev().filter_map(shelf).collect();
+    Settings { favorites: favorites.clone(), ..Default::default() }.save_at(tmp.path()).unwrap();
+    assert_eq!(Settings::load_at(tmp.path()).favorites, favorites);
+    assert_eq!(shelf(0), Some(Pen::Ink));
+    assert_eq!(shelf(15), Some(Pen::Stardust));
+}
+
+#[test]
+fn width_keys_after_return_from_the_adult_editor_do_not_change_tool_presets() {
+    use crate::state::Tool;
+    for tool in [Tool::MixerBrush, Tool::Gradient] {
+        let (mut app, mut state, _dir) = sheet();
+        let ctx = app.ctx().clone();
+        app.child_canvas = false;
+        state.scene = Scene::Adult { last_input: 0. };
+        app.ui.tool = tool;
+        app.ui.tool_options.mixer_combination = 3;
+        app.ui.tool_options.gradient_style = "diamond".into();
+        state.back_to_child(&mut app, &ctx);
+        assert!(app.child_canvas);
+        state.resume(&mut app).unwrap();
+        app.tokapen = Some(state);
+        for (key, width) in [(Key::Num1, 0), (Key::Num2, 1), (Key::Num3, 2), (Key::Enter, 2)] {
+            let mut raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(960., 768.))),
+                events: vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }],
+                ..Default::default()
+            };
+            assert!(crate::tokapen::filter(&mut app, &mut raw));
+            assert!(raw.events.is_empty());
+            let mut state = app.tokapen.take().unwrap();
+            ctx.run_ui(raw, |ui| state.draw(&mut app, ui).unwrap()).textures_delta.clear();
+            assert_eq!(state.kit.width(), width);
+            assert!(matches!(state.scene, Scene::Drawing));
+            assert_eq!(app.ui.tool_options.mixer_combination, 3);
+            assert_eq!(app.ui.tool_options.gradient_style, "diamond");
+            app.tokapen = Some(state);
+        }
+    }
+}

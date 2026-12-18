@@ -1,9 +1,11 @@
 //! Small, reversible tools that share a single entry on the drawing screen.
+mod commands;
+mod library;
 mod palette;
 pub(super) mod sheets;
 #[cfg(test)]
 mod tests;
-use super::{Scene, State, gallery, screen};
+use super::{Scene, State, gallery, model::Pen, screen};
 use crate::PhotocraftApp;
 use egui::{Align2, Color32, FontId, Key, Pos2, Rect, Ui, vec2};
 use photocraft_doc::DocId;
@@ -15,6 +17,8 @@ pub(super) enum Page {
     #[default]
     Draw,
     Menu,
+    Library,
+    Keys,
     Collage,
     Book,
     Copy,
@@ -30,6 +34,8 @@ pub(super) struct Settings {
     pub still: bool,
     pub pressure: bool,
     pub steady: bool,
+    pub kana: bool,
+    favorites: Vec<Pen>,
 }
 impl Settings {
     const ERROR: &'static str = "せっていを ほぞんできなかったよ";
@@ -84,13 +90,24 @@ pub(super) struct Studio {
     pub focus: Option<(usize, usize)>,
     pub key: Option<Key>,
     pub cancel: bool,
+    pub queued: std::collections::VecDeque<(Key, bool)>,
+    pub search_requested: bool,
+    pub composing: bool,
+    pub accept_held: [bool; 2],
+    query: String,
+    section: Option<&'static str>,
+    pub(crate) recent_pens: Vec<Pen>,
+    category: usize,
+    candidate: Option<Pen>,
+    sample: Option<[u8; 3]>,
+    color_rails: Option<(bool, bool, bool)>,
     pub unsaved: bool,
     pub(super) doc: Option<DocId>,
     zoom: Option<(f32, egui::Vec2)>,
     pending: egui::Vec2,
     preview: Option<egui::TextureHandle>,
     copy: Option<PathBuf>,
-    recent: Vec<[u8; 3]>,
+    pub(super) recent: Vec<[u8; 3]>,
     pixels: Vec<[u8; 4]>,
     paper_choice: usize,
     pub grid: bool,
@@ -100,12 +117,24 @@ impl Studio {
     pub(super) fn load() -> Self {
         Self { settings: Settings::load(), ..Default::default() }
     }
+    pub(super) fn remember_pen(&mut self, pen: Pen) {
+        self.recent_pens.retain(|&p| p != pen);
+        self.recent_pens.insert(0, pen);
+        self.recent_pens.truncate(12);
+    }
     fn reset(&mut self) {
         self.page = Page::Draw;
         self.preview = None;
         self.copy = None;
         self.pixels = vec![];
         self.key = None;
+        self.queued.clear();
+        self.query.clear();
+        self.section = None;
+        self.composing = false;
+        self.sample = None;
+        self.candidate = None;
+        self.search_requested = false;
     }
 }
 
@@ -132,27 +161,44 @@ impl State {
     pub(super) fn prepare_studio(&mut self, app: &PhotocraftApp) {
         let doc = app.session.active().map(|st| st.doc.id);
         if self.studio.doc != doc {
+            self.end_color_preview();
             self.studio.reset();
             self.studio.doc = doc;
+            self.kit.mix(super::mix::Command::Cancel);
+            self.kit.showing_color = false;
             self.kit.change_paper(app);
             self.studio.zoom = None;
             self.studio.grid = false;
             self.load_colors(app);
         }
+        self.kit.kana = self.studio.settings.kana;
         self.kit.pressure = self.studio.settings.pressure;
         self.kit.steady = self.studio.settings.steady;
     }
     pub(super) fn cancel_child(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) -> Result<(), String> {
         self.kit.studio.cancel_gesture();
         self.keys.clear();
+        self.studio.key = None;
+        self.studio.queued.clear();
+        self.studio.composing = false;
         if self.exporter.is_open() {
             self.exporter.back();
         } else if self.printer.is_open() {
             self.printer.back();
         } else if self.replay.active() {
             self.replay.stop();
+        } else if self.studio.page == Page::Menu && !self.studio.query.is_empty() {
+            self.studio.query.clear();
+        } else if self.studio.page == Page::Menu && self.studio.section.is_some() {
+            self.studio.section = None;
         } else if self.studio.page != Page::Draw {
-            if !self.book.busy() && (self.studio.page != Page::Book || self.book.cancel()) {
+            if self.studio.page == Page::Picker {
+                self.end_color_preview();
+            }
+            if self.studio.page == Page::Library {
+                self.kit.pad = Default::default();
+            }
+            if !self.exporter.busy() && (self.studio.page != Page::Book || self.book.cancel()) {
                 self.collage = Default::default();
                 self.book = Default::default();
                 self.studio.reset();
@@ -160,17 +206,18 @@ impl State {
         } else if self.kit.magic_open {
             self.kit.magic_open = false;
             self.finish_magic(app, false)?;
+        } else if self.kit.showing_color {
+            self.kit.showing_color = false;
         } else if self.kit.mixing() {
             self.kit.mix(super::mix::Command::Cancel);
+            self.end_color_preview();
         } else {
             match self.scene {
                 Scene::Erase => self.scene = Scene::Drawing,
-                Scene::Gate(_) => self.scene = Scene::Gallery,
+                Scene::Gate(_) => self.cancel_gate(),
+                Scene::Gallery if self.store.shelf.cancel() => (),
                 Scene::Gallery if self.gallery_mode != gallery::Mode::Browse => self.gallery_mode = gallery::Mode::Browse,
-                Scene::Album => {
-                    self.album = Default::default();
-                    self.go_home(app)?;
-                }
+                Scene::Album => self.leave_album(),
                 Scene::Gallery => self.go_home(app)?,
                 _ => {
                     self.studio.focus = None;
@@ -263,7 +310,8 @@ impl State {
                         ui.painter().rect_stroke(Rect::from_center_size(center, size), 4., (3., color), egui::StrokeKind::Inside);
                     }
                 }
-                for (i, name) in ["ぜんたい", "2ばい", "4ばい"].into_iter().enumerate() {
+                let sizes = if self.kit.kana { ["ぜんたい", "2ばい", "4ばい"] } else { ["全体", "2倍", "4倍"] };
+                for (i, name) in sizes.into_iter().enumerate() {
                     if button(i, 3, name, false) {
                         self.studio.zoom = if i == 0 { None } else { Some((i as f32 * 2., self.studio.pending)) };
                         self.studio.reset();
@@ -276,16 +324,10 @@ impl State {
                     return Ok(());
                 }
                 let prefs = &mut self.studio.editing;
-                for (i, (value, label)) in [
-                    (&mut prefs.left, "いろを ひだりに"),
-                    (&mut prefs.still, "うごきを へらす"),
-                    (&mut prefs.pressure, "ペンの つよさ"),
-                    (&mut prefs.steady, "てぶれを へらす"),
-                ]
-                .into_iter()
-                .enumerate()
+                for (i, (value, label)) in
+                    [(&mut prefs.left, "いろを ひだりに"), (&mut prefs.still, "うごきを へらす"), (&mut prefs.kana, "かな中心")].into_iter().enumerate()
                 {
-                    let r = Rect::from_center_size(area.center() + vec2(0., (i as f32 - 1.5) * 70.), vec2(area.width().min(380.) - 20., 58.));
+                    let r = Rect::from_center_size(area.center() + vec2(0., (i as f32 - 1.) * 70.), vec2(area.width().min(380.) - 20., 58.));
                     if action(ui, r, &format!("{}　{}", label, if *value { "オン" } else { "オフ" }), *value) {
                         *value = !*value;
                     }
@@ -298,74 +340,9 @@ impl State {
                     self.studio.reset();
                 }
             }
-            Page::Menu => {
-                if top(ui, "もっと あそぶ") {
-                    self.studio.reset();
-                    return Ok(());
-                }
-                let names = [
-                    "むしめがね",
-                    "しゃしん・シール",
-                    "えほん・かざる",
-                    "せんを かく",
-                    "いろを ぬる",
-                    "かみを かえる",
-                    "いろをひろう",
-                    "もういちまい",
-                    "せってい",
-                    "ぜんたい",
-                ];
-                let w = (area.width() * 0.46).min(300.);
-                let h = ((area.height() - 100.) / 5.).min(84.);
-                for (i, name) in names.into_iter().enumerate() {
-                    let rect = Rect::from_center_size(area.center() + vec2((i % 2) as f32 * w - w / 2., ((i / 2) as f32 - 2.) * h + 24.), vec2(w - 9., h - 9.));
-                    let ink = self.color_layer(app);
-                    if !action(ui, rect, name, matches!((i, ink), (3, false) | (4, true))) {
-                        continue;
-                    }
-                    match i {
-                        0 => self.open_zoom(app, ui.ctx())?,
-                        1 => {
-                            self.collage = Default::default();
-                            self.studio.page = Page::Collage;
-                        }
-                        2 => {
-                            self.store.flush(app)?;
-                            self.store.refresh()?;
-                            self.book = Default::default();
-                            self.studio.page = Page::Book;
-                        }
-                        3 | 4 => {
-                            self.switch_layer(app, i == 4)?;
-                            self.studio.reset();
-                        }
-                        5 => {
-                            self.studio.page = Page::Paper;
-                            self.studio.paper_choice = 0;
-                        }
-                        6 => self.open_picker(app, ui.ctx())?,
-                        7 => {
-                            self.store.flush(app)?;
-                            let path = app
-                                .session
-                                .active()
-                                .and_then(|st| st.path.as_deref())
-                                .and_then(|name| std::path::Path::new(name).parent())
-                                .ok_or("えを かいてから おしてね")?;
-                            self.open_copy(path.to_owned(), ui.ctx())?;
-                        }
-                        8 => {
-                            self.studio.editing = self.studio.settings.clone();
-                            self.studio.page = Page::Settings;
-                        }
-                        _ => {
-                            self.studio.zoom = None;
-                            self.studio.reset();
-                        }
-                    }
-                    break;
-                }
-            }
+            Page::Menu => self.commands(app, ui)?,
+            Page::Keys => self.shortcuts(ui),
+            Page::Library => self.library(app, ui)?,
         }
         Ok(())
     }
@@ -384,19 +361,21 @@ impl State {
         let height = (46. * s).max(32.);
         pane.set_top(top + height);
         let mut x = pane.left() + 2.;
+        let fit = ((pane.width() - 20.) / 420.).clamp(0.1, 1.);
         let mut chip = |label: &str, width: f32| {
+            let width = width * fit;
             let r = Rect::from_min_size(egui::pos2(x, top), vec2(width, height - 2.));
             x += width + 4.;
             action(ui, r, label, false)
         };
-        if color && chip("いろ → せん", 102.) {
+        if color && chip(if self.kit.kana { "いろ → せん" } else { "線画に戻る" }, 102.) {
             if let Err(e) = self.switch_layer(app, false) {
                 self.error = Some(e);
             }
             return true;
         }
         if let Some((n, c)) = self.studio.zoom {
-            if chip("ぜんたい", 86.) {
+            if chip(if self.kit.kana { "ぜんたい" } else { "全体" }, 86.) {
                 self.studio.zoom = None;
                 return true;
             }
@@ -414,7 +393,7 @@ impl State {
         false
     }
     pub(super) fn paper_transform(&self, pane: Rect, s: f32, w: f32, h: f32) -> (Rect, [f32; 2], f32) {
-        let (factor, anchor) = if self.studio.page == Page::Draw { self.studio.zoom } else { None }.unwrap_or((1., vec2(0.5, 0.5)));
+        let (factor, anchor) = if matches!(self.studio.page, Page::Draw | Page::Picker) { self.studio.zoom } else { None }.unwrap_or((1., vec2(0.5, 0.5)));
         let zoom = super::model::fit(pane.width() - 16. * s, pane.height() - 16. * s, w, h) * factor;
         let half = (pane.size() / zoom * 0.5).min(vec2(w, h) * 0.5);
         let c = (vec2(w, h) * anchor).clamp(half, vec2(w, h) - half);
@@ -465,7 +444,7 @@ mod settings_tests {
         let mut state = app.tokapen.take().unwrap();
         state.kit.select(Pen::Ink);
         for (left, pressure, steady) in [(true, true, false), (true, false, true), (true, true, true), (false, false, false)] {
-            Settings { left, pressure, steady, still: left }.save_at(&root).unwrap();
+            Settings { left, pressure, steady, still: left, ..Default::default() }.save_at(&root).unwrap();
             state.studio.settings = Settings::load_at(&root);
             state.prepare_studio(&app);
             assert_eq!((state.studio.settings.left, state.studio.settings.still, state.kit.pressure, state.kit.steady), (left, left, pressure, steady));

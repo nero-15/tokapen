@@ -1,5 +1,6 @@
 //! Adult shortcuts use the same gating, file pickers and dialogs as the desktop menus.
 mod catalog;
+mod import;
 
 use crate::{PhotocraftApp, menus};
 use craft::keymap::CommandRef;
@@ -12,6 +13,7 @@ const TEAL: Color32 = Color32::from_rgb(12, 96, 122);
 
 #[derive(Default)]
 pub(super) struct MenuState {
+    import: Option<import::Import>,
     collapsed: bool,
     rescue_status: Option<String>,
     query: String,
@@ -25,6 +27,7 @@ enum Action {
     Close,
     Child,
     Photo,
+    Import,
     Reset,
     Run(&'static str),
 }
@@ -83,6 +86,21 @@ fn describe(ui: &Ui, response: &egui::Response, reason: Option<&str>) {
 }
 
 impl MenuState {
+    /// Called only after the child's album gate succeeds.
+    pub(super) fn open_import(&mut self) {
+        let mut import = import::Import::default();
+        import.from_album = true;
+        self.import = Some(import);
+    }
+
+    pub(super) fn cancel_import(&mut self, app: &mut PhotocraftApp) -> bool {
+        let Some(import) = self.import.take() else { return false };
+        if import.is_picking() {
+            app.cancel_pending_pick();
+        }
+        import.from_album
+    }
+
     fn panel(
         &mut self,
         app: &PhotocraftApp,
@@ -126,6 +144,11 @@ impl MenuState {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
             }
             ui.horizontal_wrapped(|ui| {
+                let add = ui.add_enabled(wait.is_none(), button("フォルダから追加", false));
+                describe(ui, &add, wait);
+                if add.clicked() {
+                    action = Some(Action::Import);
+                }
                 let handoff = ui.add_enabled(disabled.is_none(), button("この画像におえかき", true));
                 describe(ui, &handoff, disabled);
                 if handoff.clicked() {
@@ -164,11 +187,11 @@ impl MenuState {
             }
             ui.collapsing("写真アルバムの管理", |ui| album.manage(ui, &mut self.pending_remove));
             ui.collapsing("書き出し先（画像・PDF）", |ui| {
+                ui.label("毎回、保存先とファイル名を確認します。専用フォルダーのほか、大人が登録したフォルダーを選べます。");
+                ui.label("別の保存先は書き出し画面から選べます。2秒長押しして大人用の確認を済ませてください。");
                 if let Some(root) = super::data_dir() {
-                    ui.label("画像とPDFを保存すると、次のフォルダーに入ります。");
+                    ui.label("専用フォルダー");
                     ui.add(egui::Label::new(root.join("exports").display().to_string()).selectable(true).wrap());
-                } else {
-                    ui.label("保存先を確認できません。ユーザーフォルダーをご確認ください。");
                 }
             });
             if let Some((_, hint)) = catalog::intent(&self.query) {
@@ -297,7 +320,7 @@ fn preview(job: &super::photo::Job, ui: &mut Ui) -> Option<PreviewAction> {
             action = Some(PreviewAction::Confirm);
         }
     });
-    ui.label(RichText::new("登録した画像はこの端末の「しゃしん」に残ります。機能一覧から解除できます。").size(13.).color(INK));
+    ui.label(RichText::new("登録した画像はこの端末の「写真と背景」に残ります。機能一覧から解除できます。").size(13.).color(INK));
     action
 }
 
@@ -307,7 +330,9 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
     }
     let Some(mut state) = app.tokapen.take() else { return };
     let ctx = ui.ctx();
-    if let Some(job) = &state.photo_job {
+    if state.adult_menu.import.is_some() {
+        import::show(&mut state, app, ctx);
+    } else if let Some(job) = &state.photo_job {
         let cancel = crate::window_keys::take_escape(ctx);
         let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
         let modal = egui::Modal::new(Id::unique("tokapen-copy")).frame(frame).show(ctx, |ui| preview(job, ui));
@@ -360,6 +385,12 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
                 }
             }
             Some(Action::Child) => state.back_to_child(app, ctx),
+            Some(Action::Import) => {
+                if waiting(app, busy).is_none() {
+                    state.adult_menu.import = Some(import::Import::default());
+                    ctx.request_repaint();
+                }
+            }
             Some(Action::Photo) => {
                 state.start_photo(app, ctx);
             }

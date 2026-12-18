@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1414" height="1000" viewBox="0 0 707 500" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="sky" x2="0" y2="1">
+<stop stop-color="#96ddff"/>
+<stop offset="1" stop-color="#fffde8"/>
+</linearGradient>
+</defs>
+<rect x="-3" y="-3" width="713" height="506" rx="0" fill="url(#sky)" stroke="none" stroke-width="3"/>
+<g transform="translate(69 44) rotate(0) scale(0.9)">
+<path d="M0 40a20 20 0 0 1 22-22C30-11 70-7 78 16Q98 8 104 25C132 24 128 54 107 54H16Q2 54 0 40" fill="#fff"/>
+</g>
+<g transform="translate(529 91) rotate(0) scale(1.1)">
+<path d="M0 40a20 20 0 0 1 22-22C30-11 70-7 78 16Q98 8 104 25C132 24 128 54 107 54H16Q2 54 0 40" fill="#fff"/>
+</g>
+<g transform="translate(437 44) rotate(0) scale(0.4)">
+<path d="M0 40a20 20 0 0 1 22-22C30-11 70-7 78 16Q98 8 104 25C132 24 128 54 107 54H16Q2 54 0 40" fill="#fff"/>
+</g>
+<path d="M310 314L434 153H489L659 326Z" fill="#a08791" stroke="#2a4963" stroke-width="3"/>
+<path d="M392 207L434 153H489L538 211L482 185 454 209 426 183Z" fill="#fff4cd" stroke="#2a4963" stroke-width="3"/>
+<path d="M-10 310Q85 236 340 347 Q546 244 730 306V531H-10Z" fill="#3ab49c" stroke="none" stroke-width="3"/>
+<path d="M-10 360Q117 294 328 356T730 324V520H-10Z" fill="#9bd96d" stroke="none" stroke-width="3"/>
+<g transform="translate(618 353) rotate(0) scale(1.33)">
+<path d="M-9 0Q4-49-21-111L-9-114Q19-54 8 0Z" fill="#d49458" stroke="#2a4963" stroke-width="3"/>
+<path d="M-16-107Q-59-95-69-68Q-82-103-39-115Q-82-137-95-111Q-85-155-31-135Q-50-169-69-169Q-26-181-10-134Q24-172 53-145Q28-144 11-127Q61-134 69-94Q31-117 1-109Q32-99 19-72Q3-96-16-107Z" fill="#3ab49c" stroke="#2a4963" stroke-width="3"/>
+<circle cx="-14" cy="-106" r="10" fill="#995445" stroke="#2a4963" stroke-width="3"/>
+<circle cx="1" cy="-113" r="9" fill="#995445" stroke="#2a4963" stroke-width="3"/>
+</g>
+<g transform="translate(130 433) rotate(0) scale(1.04)">
+<path d="M-124-108Q-69-46 0-97Q63-124 68-185C54-266 115-250 149-217Q178-171 113-176L101-64 78-30 76 0H43V-33H-9V0H-43L-48-38Q-107-43-124-108Z" fill="#74d4a8" stroke="#2a4963" stroke-width="3"/>
+<circle cx="111" cy="-216" r="4" fill="#2a4963" stroke="#2a4963" stroke-width="3"/>
+<path d="M133-195Q139-191 151-197" fill="none" stroke="#2a4963" stroke-width="3"/>
+<circle cx="0" cy="-64" r="14" fill="#9bd96d" stroke="none" stroke-width="3"/>
+<circle cx="28" cy="-85" r="8" fill="#9bd96d" stroke="none" stroke-width="3"/>
+</g>
+</svg>

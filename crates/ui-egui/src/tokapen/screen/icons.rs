@@ -36,7 +36,7 @@ pub(super) fn glyph(p: &Painter, center: Pos2, s: f32, kind: usize) {
     }
 }
 
-pub(super) fn tool_icon(p: &Painter, c: Pos2, s: f32, pen: Pen) {
+pub(in crate::tokapen) fn tool_icon(p: &Painter, c: Pos2, s: f32, pen: Pen) {
     let at = |x, y| c + vec2(x, y) * s;
     let line = Stroke::new(2.5 * s, INK);
     let poly = |points: &[(f32, f32)], fill| {
@@ -234,7 +234,7 @@ pub(super) fn focus_icon(p: &Painter, c: Pos2, s: f32, focused: bool) {
     }
 }
 
-pub(super) fn clear_icon(p: &Painter, c: Pos2, s: f32) {
+pub(in crate::tokapen) fn clear_icon(p: &Painter, c: Pos2, s: f32) {
     let line = Stroke::new(1.7 * s, INK);
     let at = |x, y| c + vec2(x, y) * s;
     p.rect(Rect::from_center_size(c, vec2(21., 27.) * s), 2, WHITE, line, StrokeKind::Middle);

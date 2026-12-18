@@ -12,9 +12,7 @@ pub(super) struct Player {
 impl Book {
     // Escape goes back one level. Only the book's root can release the project and its undo stack.
     pub(in crate::tokapen) fn cancel(&mut self) -> bool {
-        if let Some(work) = &self.worker {
-            work.cancel.store(true, Ordering::Release);
-        } else if self.fullscreen {
+        if self.fullscreen {
             self.fullscreen = false;
         } else if let Some(player) = self.player.take() {
             self.select(player.index);
@@ -38,10 +36,6 @@ impl Book {
 
     pub(super) fn ui(&mut self, ui: &mut Ui, paths: &Paths, store: &mut Store, exporter: &mut Exporter, current: Option<&str>, still: bool) -> ResultOf<bool> {
         ui.visuals_mut().override_text_color = Some(INK);
-        if self.busy() {
-            self.progress(ui);
-            return Ok(false);
-        }
         if self.fullscreen {
             let r = ui.max_rect();
             ui.painter().rect_filled(r, 0., Color32::from_rgb(23, 43, 55));
@@ -107,14 +101,10 @@ impl Book {
                 self.confirm = false;
             }
             if button(ui, "えほんを つくる", true) {
-                let cancel = Arc::new(AtomicBool::new(false));
-                let flag = cancel.clone();
                 let paths = paths.clone();
                 let pages = self.pages().to_vec();
-                let worker =
-                    std::thread::Builder::new().name("tokapen-book".into()).spawn(move || files::publish(&paths, &pages, &flag)).map_err(|_| FAILED)?;
+                exporter.open_book(pages.len(), move |cancel| files::pdf(&paths, &pages, cancel));
                 self.confirm = false;
-                self.worker = Some(Work { cancel, worker });
             }
             return Ok(false);
         }
@@ -481,25 +471,5 @@ impl Book {
             self.player = None;
             self.select(index);
         }
-    }
-
-    fn progress(&mut self, ui: &mut Ui) {
-        let Some(work) = &self.worker else { return };
-        ui.label("えほんを つくっているよ");
-        ui.spinner();
-        if button(ui, "やめる", false) {
-            work.cancel.store(true, Ordering::Release);
-        }
-        if work.worker.is_finished() {
-            if let Some(work) = self.worker.take() {
-                self.message = Some(match work.worker.join() {
-                    Ok(Ok(_)) => "できたよ。exports に あるよ",
-                    Ok(Err(_)) if work.cancel.load(Ordering::Acquire) => "やめたよ",
-                    Ok(Err(msg)) => msg,
-                    Err(_) => "おとなと たしかめてね",
-                });
-            }
-        }
-        ui.ctx().request_repaint_after(Duration::from_millis(50));
     }
 }

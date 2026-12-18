@@ -2,7 +2,7 @@ use super::*;
 use files::publish;
 use photocraft_doc::{ColorMode, Layer, SampleType, Size};
 
-fn drawing() -> Document {
+pub(super) fn drawing() -> Document {
     let mut doc = Document::new("private-name", Size::new(96, 48), ColorMode::Rgb, SampleType::U8);
     let mut layer = Layer::raster("line", doc.pixel_format());
     let paint = layer.surface_mut().unwrap();
@@ -275,4 +275,194 @@ fn concurrent_destination_winner_is_preserved_and_quota_failure_does_not_publish
     assert_eq!(result, Err(files::FULL));
     assert_eq!(std::fs::read(dir.join("tokapen-20000101-000000-001.png")).unwrap(), b"winner");
     assert_eq!(std::fs::read_dir(dir).unwrap().count(), 1);
+}
+
+#[test]
+fn sizes_and_crop_are_explicit_and_do_not_stretch() {
+    let src = render(&drawing()).unwrap();
+    let mut plan = Plan::new(src.width, src.height);
+    assert_eq!(plan.size, [96, 48]);
+    plan.size = [48, 48];
+    assert_eq!(plan.content(), [0, 12, 48, 24]);
+    let letterboxed = image::resize(&src, &plan).unwrap();
+    assert_eq!(&letterboxed.data[..3], &[255; 3]);
+    plan.crop = Some(Area::fit(plan.source, plan.size));
+    assert_eq!(plan.crop, Some(Area { x: 24, y: 0, w: 48, h: 48 }));
+    plan.crop.as_mut().unwrap().x = 48;
+    let right = image::resize(&src, &plan).unwrap();
+    assert!(right.data.iter().all(|v| *v == 255));
+    plan.crop.as_mut().unwrap().x = 0;
+    let left = image::resize(&src, &plan).unwrap();
+    assert!(left.data.chunks_exact(3).all(|p| p == [255, 0, 0]));
+    assert_eq!(src.data, render(&drawing()).unwrap().data);
+    plan.crop.as_mut().unwrap().x = 49;
+    assert!(image::resize(&src, &plan).is_err());
+    plan.reset();
+    assert_eq!(plan.crop, None);
+    for invalid in [[0, 12], [1, 0], [7016, 4960], [u32::MAX, u32::MAX], [1, 16000000]] {
+        plan.size = invalid;
+        assert!(image::resize(&src, &plan).is_err());
+    }
+    let mut a4 = Plan::new(3508, 2480);
+    a4.scale(1, 2);
+    assert_eq!(a4.size, [1754, 1240]);
+    a4.change_side(0, 1080);
+    assert_eq!(a4.size, [1080, 764]);
+}
+
+#[test]
+fn trim_a_single_pixel_and_resize_an_odd_portrait() {
+    let mut plan = Plan::new(96, 48);
+    plan.crop = Some(Area { x: 47, y: 47, w: 1, h: 1 });
+    plan.size = [7, 9];
+    let result = image::resize(&render(&drawing()).unwrap(), &plan).unwrap();
+    assert_eq!((result.width, result.height, result.data.len()), (7, 9, 189));
+    assert_eq!(&result.data[3 * 31..3 * 32], &[255, 0, 0]);
+    for paper in [Paper::A4, Paper::A5, Paper::Postcard] {
+        let (w, h) = paper.mm(true);
+        assert!(w < h);
+        let (x, y, rw, rh) = image::place(77, 15, (w, h), 5.);
+        assert!((rw / rh - 77. / 15.).abs() < 1e-8);
+        assert!(x >= 4.99 && y >= 4.99);
+    }
+}
+
+#[test]
+fn white_ink_stays_opaque_in_sticker_exports() {
+    let mut original = drawing();
+    original.layers[0].name = crate::tokapen::paper::LINE.into();
+    original.layers[0].surface_mut().unwrap().write_pixel(0, 0, &[1., 1., 1., 1.]);
+    let sheet = image::sticker(&original).unwrap();
+    assert_eq!(sheet.channels, 4);
+    assert_eq!(&sheet.data[..4], &[255; 4]);
+    assert_eq!(&sheet.data[64 * 4..65 * 4], &[0; 4]);
+    for kind in [Kind::Png, Kind::WebP, Kind::Tiff] {
+        let encoded = encode(sheet.clone(), kind).unwrap();
+        let decoded = photocraft_codecs::decode(&encoded).unwrap().convert(photocraft_codecs::ChannelLayout::Rgba, photocraft_codecs::SampleType::U8);
+        assert_eq!((decoded.width(), decoded.height()), (96, 48));
+        assert_eq!(&decoded.data()[..4], &[255; 4]);
+        assert_eq!(decoded.data()[64 * 4 + 3], 0);
+    }
+}
+
+#[test]
+fn file_names_are_single_components_and_existing_files_survive() {
+    for bad in ["..", "../x", "a/b", r"a\b", "NUL", "com1.txt", "aux", "x.", "a:stream", "\u{202e}xy"] {
+        assert!(!files::valid_name(bad), "{bad}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut write = photocraft_format::write_export_noreplace;
+    for (i, expected) in ["くじら.png", "くじら-001.png"].into_iter().enumerate() {
+        let name = files::write_copy(dir.path(), Kind::Png, "くじら", &[i as u8], || Ok(()), &mut write).unwrap();
+        assert_eq!(name, expected);
+        assert_eq!(std::fs::read(dir.path().join(expected)).unwrap(), [i as u8]);
+    }
+}
+
+#[test]
+fn even_a_tiny_original_pays_for_resampling_and_the_output_buffer() {
+    let mut p = Plan::for_document(&drawing()).unwrap();
+    let original = p.scratch_bytes();
+    p.preset([4000, 4000]);
+    assert!(p.validate().is_ok());
+    assert!(p.scratch_bytes() >= original + 16_000_000 * 8);
+    p.preset([4000, 4001]);
+    assert_eq!(p.validate(), Err(plan::LIMIT));
+    let mut large = Plan::new(3508, 2480);
+    large.scale(2, 1);
+    assert_eq!(large.validate(), Err(plan::LIMIT));
+    let wide = Document::new("", Size::new(16384, 1), ColorMode::Rgb, SampleType::U8);
+    assert!(Plan::for_document(&wide).is_err());
+}
+
+#[test]
+fn each_handle_keeps_the_opposite_corner_and_clamps_to_an_odd_canvas() {
+    let src = [17, 11];
+    let origin = Area { x: 2, y: 1, w: 11, h: 7 };
+    for corner in 0..4 {
+        let anchor = |a: Area| (if matches!(corner, 0 | 3) { a.x + a.w } else { a.x }, if matches!(corner, 0 | 1) { a.y + a.h } else { a.y });
+        for delta in [-99, -1, 1, 99] {
+            for ratio in [None, Some([4, 3])] {
+                let area = view::adjust(origin, Some(corner), src, delta, -delta, ratio);
+                assert!(area.valid(src));
+                assert_eq!(anchor(area), anchor(origin));
+            }
+        }
+    }
+    let moved = view::adjust(origin, None, src, 99, 99, None);
+    assert_eq!((moved.x, moved.y), (6, 4));
+    let mut plan = Plan::new(17, 11);
+    plan.crop = Some(Area { x: 11, y: 2, w: 4, h: 6 });
+    plan.size = [800, 1200];
+    plan.ratio = Some([2, 3]);
+    plan.flip();
+    assert_eq!(plan.size, [1200, 800]);
+    assert_eq!(plan.crop, Some(Area { x: 10, y: 3, w: 6, h: 4 }));
+    assert_eq!(plan.ratio, Some([3, 2]));
+}
+
+#[test]
+fn flat_tiff_contains_only_the_visible_image_and_no_location_or_layer_tags() {
+    let mut original = drawing();
+    let marker = "synthetic-gps-private";
+    original.metadata.exif = Some(Arc::new(marker.as_bytes().to_vec()));
+    original.metadata.xmp = Some(Arc::from(format!("<exif:GPSLatitude>{marker}</exif:GPSLatitude>")));
+    original.metadata.psd_resources.push((1036, "preview".into(), Arc::new(marker.as_bytes().to_vec())));
+    let bytes = encode(render(&original).unwrap(), Kind::Tiff).unwrap();
+    for forbidden in [marker, "private-name", "hidden-name"] {
+        assert!(!bytes.windows(forbidden.len()).any(|w| w == forbidden.as_bytes()));
+    }
+    let decoded = ::image::load_from_memory_with_format(&bytes, ::image::ImageFormat::Tiff).unwrap().to_rgb8();
+    assert_eq!(decoded.dimensions(), (96, 48));
+    assert_eq!(decoded.get_pixel(1, 1).0, [255, 0, 0]);
+    assert_eq!(decoded.get_pixel(72, 24).0, [255; 3]);
+    let le = match &bytes[..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => panic!("not a TIFF"),
+    };
+    let short = |i: usize| {
+        let b = bytes[i..i + 2].try_into().unwrap();
+        if le { u16::from_le_bytes(b) } else { u16::from_be_bytes(b) }
+    };
+    let long = |i: usize| {
+        let b = bytes[i..i + 4].try_into().unwrap();
+        if le { u32::from_le_bytes(b) } else { u32::from_be_bytes(b) }
+    };
+    assert_eq!(short(2), 42);
+    let off = long(4) as usize;
+    let n = short(off) as usize;
+    for i in 0..n {
+        let tag = short(off + 2 + i * 12);
+        assert!(!matches!(tag, 37724 | 34377 | 34665 | 34853 | 700 | 330), "private tag {tag}");
+    }
+    assert_eq!(long(off + 2 + n * 12), 0, "single image only");
+}
+
+#[test]
+fn print_fallback_opens_only_the_pdf_preview_and_preserves_the_editor() {
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    app.session.add_document(drawing(), None);
+    let before = app.session.active().unwrap().doc.clone();
+    let mut exporter = Exporter::default();
+    exporter.open_pdf(&app, app.ctx()).unwrap();
+    wait(&mut exporter);
+    assert!(matches!(&exporter.phase,Phase::Ready(p) if p.kind==Kind::Pdf && !p.choosing));
+    assert!(!exporter.busy());
+    exporter.back();
+    assert!(!exporter.is_open());
+    assert!(Arc::ptr_eq(&before, &app.session.active().unwrap().doc));
+}
+
+#[test]
+fn a_white_only_stroke_on_white_paper_is_still_a_sticker() {
+    let mut doc = Document::new("", Size::new(5, 7), ColorMode::Rgb, SampleType::U8);
+    let mut layer = Layer::raster(crate::tokapen::paper::LINE, doc.pixel_format());
+    layer.surface_mut().unwrap().write_pixel(4, 6, &[1.; 4]);
+    doc.layers.push(layer);
+    let preview = Preview::new(&doc, &Context::default()).unwrap();
+    assert!(preview.plan.transparent);
+    let sticker = preview.layers().0;
+    assert_eq!(&sticker.data[..4], &[0; 4]);
+    assert_eq!(&sticker.data[34 * 4..], &[255; 4]);
 }

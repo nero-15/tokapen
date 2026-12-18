@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1414" height="1000" viewBox="0 0 707 500" stroke-linejoin="round" stroke-linecap="round">
+<defs>
+<linearGradient id="sky" x2="0" y2="1">
+<stop stop-color="#a3d8a8"/>
+<stop offset="1" stop-color="#4da2c2"/>
+</linearGradient>
+</defs>
+<rect x="-3" y="-3" width="713" height="506" rx="0" fill="url(#sky)" stroke="none" stroke-width="3"/>
+<g transform="translate(45 54) rotate(0) scale(1)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+<g transform="translate(-12 -11) rotate(0) scale(0.9)">
+<path d="M0 1Q-45 2 -43-35L-15-26 0-58 14-27 41-33Q48-1 0 1Z" fill="#ffd1e6" stroke="#2a4963" stroke-width="3"/>
+</g>
+</g>
+<g transform="translate(214 185) rotate(0) scale(0.85)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+</g>
+<g transform="translate(383 316) rotate(0) scale(0.7)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+</g>
+<g transform="translate(552 447) rotate(0) scale(1)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+<g transform="translate(-12 -11) rotate(0) scale(0.9)">
+<path d="M0 1Q-45 2 -43-35L-15-26 0-58 14-27 41-33Q48-1 0 1Z" fill="#ffd1e6" stroke="#2a4963" stroke-width="3"/>
+</g>
+</g>
+<g transform="translate(63 158) rotate(0) scale(0.85)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+</g>
+<g transform="translate(232 289) rotate(0) scale(0.7)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+</g>
+<g transform="translate(401 420) rotate(0) scale(1)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+<g transform="translate(-12 -11) rotate(0) scale(0.9)">
+<path d="M0 1Q-45 2 -43-35L-15-26 0-58 14-27 41-33Q48-1 0 1Z" fill="#ffd1e6" stroke="#2a4963" stroke-width="3"/>
+</g>
+</g>
+<g transform="translate(570 131) rotate(0) scale(0.85)">
+<path d="M0 0L59-12A62 28 0 1 0 55 11Z" fill="#86c75e" stroke="#2a4963" stroke-width="3"/>
+</g>
+</svg>

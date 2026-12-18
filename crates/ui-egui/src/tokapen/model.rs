@@ -48,7 +48,7 @@ mod tests {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Pen {
     Ink,
     Chalk,
@@ -119,6 +119,28 @@ pub const TOOLS: [Pen; 15] = [
     Pen::Confetti,
 ];
 
+// The basic pens keep their historical order. Stencils and new-paper
+// operations are present on the shelf but still require their own confirmation.
+pub(super) const EFFECTS: [Pen; 28] = {
+    use Pen::*;
+    [
+        Stardust, Feet, Neon, Foam, Ribbon, Road, Rails, Pearl, Band, Flutter, Grass, Fur, Four, Six, Eight, Snap, Water, Wash, Dry, Pull, Swirl, Wave, Round,
+        CutStar, Leaf, Spectrum, Sky, Cover,
+    ]
+};
+pub(super) const PEN_COUNT: usize = TOOLS.len() + EFFECTS.len();
+pub(super) fn shelf(index: usize) -> Option<Pen> {
+    TOOLS.iter().chain(EFFECTS.iter()).nth(index).copied()
+}
+#[test]
+fn shelf_lists_every_pen_once() {
+    assert_eq!(PEN_COUNT, Pen::Wave as usize + 1);
+    for i in 0..PEN_COUNT {
+        assert!((0..i).all(|j| shelf(j) != shelf(i)));
+    }
+    assert_eq!(shelf(PEN_COUNT), None);
+}
+
 pub struct Kit {
     pub pressure: bool,
     pub steady: bool,
@@ -133,6 +155,13 @@ pub struct Kit {
     pub(super) mixer: super::mix::Mixer,
     widths: [usize; Pen::Wave as usize + 1],
     pub focused: bool,
+    pub(super) hide_tools: bool,
+    pub(super) hide_palette: bool,
+    pub(super) kana: bool,
+    pub(super) first_pen: usize,
+    pub(super) scroll: f32,
+    pub(super) rail: Option<egui::Rect>,
+    pub(super) showing_color: bool,
 }
 
 impl Default for Kit {
@@ -151,6 +180,13 @@ impl Default for Kit {
             magic_pen: Pen::Neon,
             pad: Default::default(),
             focused: false,
+            hide_tools: false,
+            hide_palette: false,
+            kana: false,
+            first_pen: 0,
+            scroll: 0.,
+            rail: None,
+            showing_color: false,
         }
     }
 }

@@ -14,6 +14,8 @@
 
 ## 次に進める順序
 
+M3 は過去の検証版の記録。UX-08 の変更を含む配布物は未作成。[ホームから出力までの更新](../product/studio/README.md)は、[合成作品の検証](progress.md)と実機試験を分けて追う。
+
 1. [WIN-01](../specs/foundation/requirements.md) で元にした PhotoCraft と tokapen の版を区別し、Windows でビルドと起動を確認する。
 2. [大人向け手順](../manual/windows.md)でペンとマウス、保存・復旧、A4 の印刷を試す。試験用の作品だけを使う。
 3. [KID-01〜06](../specs/drawing/requirements.md) を本人が試す。操作の説明が必要だった箇所を記録して改善し、未達の項目を残す。

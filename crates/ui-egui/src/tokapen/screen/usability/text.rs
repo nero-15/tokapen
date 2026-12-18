@@ -60,11 +60,9 @@ fn clear_print_and_cancel_remain_distinct_at_native_and_fractional_display_scale
                     controls::show(&app, ui, &kit, &layout);
                 };
                 let regular = frame(&ctx, bounds, ppp, vec![], draw);
-                let clear = layout.clear();
+                let dust = layout.tool(15);
                 let print = layout.header(3);
-                for (target, name, full) in
-                    [(clear, if clear.width() < 55. { "ぜんけし" } else { "ぜんぶけす" }, "ぜんぶけす"), (print, "ぷりんと", "ぷりんと")]
-                {
+                for (target, name, full) in [(dust, "星くず", "星くず"), (print, "プリント", "プリント")] {
                     let ink = label(&regular, name, 10.);
                     // A raster edge can round outward by one physical pixel.
                     assert!(target.expand(1. / ppp).contains_rect(ink), "{w}x{h}@{ppp} {name} {ink:?} outside {target:?}");

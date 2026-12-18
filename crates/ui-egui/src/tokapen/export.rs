@@ -1,28 +1,42 @@
-//! A frozen, local-only copy. No document, history, printer or editor state changes.
+//! Export a frozen rendering. Editing, cropping and writing never modify the active document.
+mod batch;
+mod destination;
 pub(super) mod files;
 pub(super) mod image;
+mod plan;
+mod registration;
 #[cfg(test)]
 mod tests;
+mod view;
 
 use crate::PhotocraftApp;
-use egui::{Color32, Context, Rect, RichText, Ui, vec2};
+use destination::{Grant, Panel, Target};
+use egui::{Color32, Context, RichText, Ui, vec2};
 use files::FAILED;
-use image::{encode, render};
+#[cfg(test)]
+use image::encode;
+use image::render;
 use photocraft_doc::Document;
 use photocraft_io::pdf::PrintImage;
+use plan::{Area, Paper, Plan};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::Arc,
     thread::{Builder, JoinHandle},
 };
 
 type Outcome<T> = Result<T, &'static str>;
-const INK: Color32 = Color32::from_rgb(24, 59, 75);
+const INK: Color32 = Color32::from_rgb(28, 61, 96);
+const SELECTED: Color32 = Color32::from_rgb(221, 242, 255);
+const EDGE: Color32 = Color32::from_rgb(20, 104, 151);
+const FORMATS: [Kind; 5] = [Kind::Png, Kind::Jpeg, Kind::WebP, Kind::Tiff, Kind::Pdf];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Png,
     Jpeg,
+    WebP,
+    Tiff,
     Pdf,
 }
 impl Kind {
@@ -30,21 +44,30 @@ impl Kind {
         match self {
             Self::Png => "png",
             Self::Jpeg => "jpg",
+            Self::WebP => "webp",
+            Self::Tiff => "tiff",
             Self::Pdf => "pdf",
         }
     }
     fn label(self) -> &'static str {
         match self {
-            Self::Png => "がぞう",
-            Self::Jpeg => "ちいさく",
-            Self::Pdf => "かみ（PDF）",
+            Self::Png => "PNG",
+            Self::Jpeg => "JPEG",
+            Self::WebP => "WebP",
+            Self::Tiff => "TIFF",
+            Self::Pdf => "PDF",
         }
+    }
+    fn alpha(self) -> bool {
+        matches!(self, Self::Png | Self::Tiff | Self::WebP)
     }
     fn hint(self) -> &'static str {
         match self {
-            Self::Png => "PNG　くっきりした えを のこすよ",
-            Self::Jpeg => "JPEG　しゃしんに ぴったりだよ",
-            Self::Pdf => "PDF　A4 よこ 1まい。ぷりんとは しないよ",
+            Self::Png => "線がくっきり。シールにも使えます。",
+            Self::Jpeg => "写真向き。白い背景で保存します。",
+            Self::WebP => "容量を抑えたいときに。可逆なら画質を保てます。",
+            Self::Tiff => "印刷や加工用に、1枚の画像を高画質で保存。",
+            Self::Pdf => "紙に合わせて保存します。プリントはしません。",
         }
     }
 }
@@ -52,35 +75,48 @@ impl Kind {
 struct Preview {
     image: Arc<PrintImage>,
     texture: egui::TextureHandle,
+    ink: Option<(Arc<PrintImage>, egui::TextureHandle)>,
     kind: Kind,
+    plan: Plan,
+    panel: Panel,
+    choosing: bool,
     retry: Option<&'static str>,
+    drag: Option<view::Drag>,
 }
 
 impl Preview {
     fn new(doc: &Document, ctx: &Context) -> Outcome<Self> {
-        let image = render(doc)?;
-        let thumb = photocraft_compose::thumbnail(doc, 900);
-        let color = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.pixels);
-        let texture = ctx.load_texture("tokapen-export", color, egui::TextureOptions::LINEAR);
-        Ok(Self { image: Arc::new(image), texture, kind: Kind::Png, retry: None })
+        let mut plan = Plan::for_document(doc)?;
+        let image = image::flatten(doc, &plan)?;
+        let ink = image::sticker(doc);
+        if image.data.iter().all(|v| *v == 255) {
+            if ink.is_none() {
+                return Err("絵を描いてから書き出してください。");
+            }
+            plan.transparent = true;
+        }
+        let texture = image::texture(ctx, &image)?;
+        let mut preview = Self::from_image(image, texture, Kind::Png);
+        preview.plan = plan;
+        if let Some(ink) = ink {
+            let texture = image::texture(ctx, &ink)?;
+            preview.ink = Some((Arc::new(ink), texture));
+        }
+        Ok(preview)
     }
-
-    fn paint(&self, ui: &mut Ui) {
-        let (width, height) = (self.image.width, self.image.height);
-        let paper = if self.kind == Kind::Pdf { image::A4 } else { (width as f64, height as f64) };
-        let ratio = ((ui.available_width() - 16.) / paper.0 as f32).min((ui.available_height() - 100.) / paper.1 as f32).max(0.01);
-        let size = vec2(paper.0 as f32, paper.1 as f32) * ratio;
-        let (page, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let bounds = if self.kind == Kind::Pdf {
-            let (_, _, w, h) = image::fit(width, height);
-            Rect::from_center_size(page.center(), vec2(w as f32, h as f32) * ratio)
+    fn from_image(image: PrintImage, texture: egui::TextureHandle, kind: Kind) -> Self {
+        let plan = Plan::new(image.width, image.height);
+        Self { image: Arc::new(image), texture, kind, plan, ink: None, panel: Panel::new(), choosing: false, retry: None, drag: None }
+    }
+    fn layers(&self) -> (&Arc<PrintImage>, &egui::TextureHandle) {
+        if self.plan.transparent
+            && self.kind.alpha()
+            && let Some((img, tex)) = &self.ink
+        {
+            (img, tex)
         } else {
-            page
-        };
-        let painter = ui.painter();
-        painter.rect_filled(page.expand(1.), 2., INK);
-        painter.rect_filled(page, 2., Color32::WHITE);
-        painter.image(self.texture.id(), bounds, Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1., 1.)), Color32::WHITE);
+            (&self.image, &self.texture)
+        }
     }
 }
 
@@ -98,26 +134,37 @@ enum Phase {
 pub(super) struct Exporter {
     phase: Phase,
     preview_worker: Arc<()>,
-    finished: Option<egui::TextureHandle>,
+    remembered: Option<Grant>,
+    loaded_location: bool,
+    batch: Option<batch::Batch>,
+    destination: String,
 }
 
 impl Exporter {
     pub(super) fn is_open(&self) -> bool {
-        !matches!(self.phase, Phase::Closed)
+        self.batch.is_some() || !matches!(self.phase, Phase::Closed)
+    }
+    pub(super) fn typing(&self) -> bool {
+        matches!(&self.phase,Phase::Ready(p) if !p.panel.locked()) || self.batch.as_ref().is_some_and(|b| b.typing())
     }
     pub(super) fn busy(&self) -> bool {
-        matches!(self.phase, Phase::Writing(..))
+        matches!(self.phase, Phase::Writing(..)) || self.batch.as_ref().is_some_and(|b| b.busy())
     }
     pub(super) fn open(&mut self, app: &PhotocraftApp, ctx: &Context) -> Result<(), String> {
-        let doc = app.session.active().ok_or(FAILED)?.doc.clone();
-        self.open_doc(doc, ctx)
+        self.open_doc(app.session.active().ok_or(FAILED)?.doc.clone(), ctx)
+    }
+    pub(super) fn open_pdf(&mut self, app: &PhotocraftApp, ctx: &Context) -> Result<(), String> {
+        self.prepare(app.session.active().ok_or(FAILED)?.doc.clone(), ctx, Kind::Pdf)
     }
     pub(super) fn open_doc(&mut self, doc: Arc<Document>, ctx: &Context) -> Result<(), String> {
+        self.prepare(doc, ctx, Kind::Png)
+    }
+    fn prepare(&mut self, doc: Arc<Document>, ctx: &Context, kind: Kind) -> Result<(), String> {
         if self.is_open() {
             return Ok(());
         }
         if Arc::strong_count(&self.preview_worker) > 1 {
-            return Err("すこし まってね".into());
+            return Err("少し待ってください。".into());
         }
         let token = self.preview_worker.clone();
         let ctx = ctx.clone();
@@ -125,180 +172,192 @@ impl Exporter {
             .name("tokapen-export-preview".into())
             .spawn(move || {
                 let _token = token;
-                Preview::new(&doc, &ctx)
+                let mut p = Preview::new(&doc, &ctx)?;
+                p.kind = kind;
+                Ok(p)
             })
             .map_err(|_| FAILED)?;
         self.phase = Phase::Preparing(worker);
         Ok(())
     }
-    fn poll(&mut self) {
-        self.phase = match std::mem::take(&mut self.phase) {
-            Phase::Preparing(worker) if worker.is_finished() => match worker.join().unwrap_or(Err(FAILED)) {
-                Ok(preview) => Phase::Ready(Box::new(preview)),
-                Err(err) => Phase::Result(Err(err)),
-            },
-            Phase::Writing(worker, mut preview) if worker.is_finished() => match worker.join().unwrap_or(Err("かきだせたか おとなと たしかめてね"))
-            {
-                Err(reason @ (FAILED | files::FULL)) => {
-                    preview.retry = Some(reason);
-                    Phase::Ready(preview)
-                }
-                result => {
-                    self.finished = Some(preview.texture);
-                    Phase::Result(result)
-                }
-            },
-            phase => phase,
-        };
+    pub(super) fn open_batch(&mut self, paths: Vec<PathBuf>, ctx: &Context) -> Result<(), String> {
+        if !self.is_open() {
+            self.batch = Some(batch::Batch::new(paths, ctx)?);
+        }
+        Ok(())
+    }
+    pub(super) fn open_book(&mut self, count: usize, make: impl Fn(&std::sync::atomic::AtomicBool) -> Outcome<Vec<u8>> + Send + Sync + 'static) {
+        if !self.is_open() {
+            self.batch = Some(batch::Batch::book(count, Arc::new(make)));
+        }
     }
     pub(super) fn open_image(&mut self, image: PrintImage, texture: egui::TextureHandle, pdf: bool) {
         if !self.is_open() {
-            self.phase = Phase::Ready(Box::new(Preview { image: Arc::new(image), texture, kind: if pdf { Kind::Pdf } else { Kind::Png }, retry: None }));
+            self.phase = Phase::Ready(Box::new(Preview::from_image(image, texture, if pdf { Kind::Pdf } else { Kind::Png })))
         }
     }
     pub(super) fn back(&mut self) {
+        if let Some(batch) = &mut self.batch {
+            if batch.back() {
+                self.batch = None;
+            }
+            return;
+        }
         if self.busy() {
             return;
         }
-        // Dropping a preview detaches its read-only worker. The token prevents concurrent renders.
-        self.finished = None;
+        if let Phase::Ready(p) = &mut self.phase {
+            if p.panel.back() {
+                return;
+            }
+            if p.choosing {
+                p.choosing = false;
+                p.retry = None;
+                return;
+            }
+        }
+        self.destination.clear();
         self.phase = Phase::Closed;
     }
+    fn poll(&mut self) {
+        self.phase = match std::mem::take(&mut self.phase) {
+            Phase::Preparing(worker) if worker.is_finished() => match worker.join().unwrap_or(Err(FAILED)) {
+                Ok(p) => Phase::Ready(Box::new(p)),
+                Err(msg) => Phase::Result(Err(msg)),
+            },
+            Phase::Writing(worker, mut p) if worker.is_finished() => match worker.join() {
+                Err(_) => Phase::Result(Err("保存されたか確認してから、もう一度お試しください。")),
+                Ok(Err(files::CHECK)) => Phase::Result(Err(files::CHECK)),
+                Ok(Err(msg)) => {
+                    p.retry = Some(msg);
+                    Phase::Ready(p)
+                }
+                Ok(result) => Phase::Result(result),
+            },
+            current => current,
+        }
+    }
+
     fn confirm(&mut self, dir: &Path) {
         self.confirm_with(dir, photocraft_format::write_export_noreplace)
     }
     fn confirm_with(&mut self, dir: &Path, write: impl FnMut(&Path, &[u8]) -> Result<(), photocraft_format::PublishNewError> + Send + 'static) {
-        if !matches!(self.phase, Phase::Ready(_)) {
+        let Phase::Ready(p) = &mut self.phase else { return };
+        if p.panel.locked() {
             return;
         }
-        let Phase::Ready(preview) = std::mem::take(&mut self.phase) else { return };
-        let kind = preview.kind;
-        let image = preview.image.clone();
-        let dir = dir.to_owned();
-        self.phase = match Builder::new().name("tokapen-export".into()).spawn(move || {
-            let bytes = encode((*image).clone(), kind)?;
-            let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
-            files::publish_with(&dir, kind, &stamp, &bytes, write)
-        }) {
-            Ok(worker) => Phase::Writing(worker, preview),
-            Err(_) => Phase::Result(Err(FAILED)),
+        let dest = match p.plan.validate().and_then(|_| p.panel.target(dir)) {
+            Ok(target) => target,
+            Err(msg) => {
+                p.retry = Some(msg);
+                return;
+            }
         };
+        self.destination = dest.label();
+        let (src, kind, plan) = (p.layers().0.clone(), p.kind, p.plan);
+        let worker = Builder::new().name("tokapen-export".into()).spawn(move || {
+            let image = image::resize(&src, &plan)?;
+            let bytes = image::encode_with(image, kind, &plan)?;
+            dest.publish(kind, &bytes, write)
+        });
+        match worker {
+            Ok(job) => {
+                if let Phase::Ready(preview) = std::mem::take(&mut self.phase) {
+                    self.phase = Phase::Writing(job, preview);
+                }
+            }
+            Err(_) => p.retry = Some(FAILED),
+        }
     }
 
     pub(super) fn show(&mut self, ui: &mut Ui) {
         self.poll();
-        let title = match &self.phase {
-            Phase::Closed => return,
-            Phase::Preparing(_) => "えを じゅんび しているよ",
-            Phase::Ready(p) => p.retry.unwrap_or("この えを かきだす？"),
-            Phase::Writing(..) => "かきだして いるよ",
-            Phase::Result(Ok(_)) => "できたよ",
-            Phase::Result(Err(msg)) => msg,
-        };
-        let mut back = false;
-        let mut confirm = false;
-        ui.vertical_centered(|ui| {
-            ui.add_space(12.);
-            match &self.phase {
-                Phase::Result(result) => super::screen::result_mark(ui, result.is_ok()),
-                Phase::Ready(preview) if preview.retry.is_some() => super::screen::result_mark(ui, false),
-                _ => (),
+        if !self.loaded_location {
+            self.remembered = super::data_dir().as_deref().and_then(Grant::restore);
+            self.loaded_location = true;
+        }
+        ui.visuals_mut().override_text_color = Some(INK);
+        if let Some(batch) = &mut self.batch {
+            if batch.show(ui, &mut self.remembered) {
+                self.batch = None;
             }
-            ui.label(RichText::new(title).size(24.).strong().color(INK));
-            ui.add_space(10.);
-            if let Phase::Ready(preview) = &mut self.phase {
-                let width = ((ui.available_width() - 24.) / 3.).clamp(46., 188.);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.;
-                    ui.add_space(((ui.available_width() - width * 3. - 16.) * 0.5).max(0.));
-                    for kind in [Kind::Png, Kind::Jpeg, Kind::Pdf] {
-                        if format_button(ui, kind, kind == preview.kind, width) {
-                            preview.kind = kind;
+            return;
+        }
+        if let Phase::Ready(p) = &mut self.phase {
+            if p.panel.locked() {
+                p.panel.prompt(ui, &mut self.remembered, p.kind);
+                return;
+            }
+            match p.ui(ui, &self.remembered) {
+                view::Action::Back => self.back(),
+                view::Action::Choose => {
+                    p.choosing = true;
+                    p.retry = None;
+                    p.drag = None;
+                }
+                view::Action::Save => {
+                    if let Some(root) = super::data_dir() {
+                        self.confirm(&root.join("exports"))
+                    } else {
+                        p.retry = Some(FAILED)
+                    }
+                }
+                view::Action::None => return,
+            }
+            ui.ctx().request_repaint();
+            return;
+        }
+        let mut back = false;
+        ui.vertical_centered(|ui| {
+            ui.add_space(36.);
+            match &self.phase {
+                Phase::Result(result) => {
+                    super::screen::result_mark(ui, result.is_ok());
+                    match result {
+                        Ok(name) => {
+                            heading(ui, "できたよ");
+                            ui.label(format!("{}　/　{name}", self.destination));
+                        }
+                        Err(msg) => {
+                            ui.label(*msg);
                         }
                     }
-                });
-                ui.label(RichText::new(preview.kind.hint()).size(17.).color(INK));
-                ui.add_space(7.);
-                preview.paint(ui);
-            } else if let Phase::Result(Ok(name)) = &self.phase {
-                if let Some(texture) = &self.finished {
-                    ui.add(egui::Image::new(texture).max_size(vec2(360., (ui.available_height() - 190.).clamp(32., 250.))));
                 }
-                ui.label(RichText::new("この パソコンの exports に あるよ").size(18.).color(INK));
-                ui.label(RichText::new(name).size(16.).color(INK));
+                Phase::Preparing(_) | Phase::Writing(..) => {
+                    heading(ui, if self.busy() { "書き出しています" } else { "絵を準備しています" });
+                    ui.spinner();
+                    ui.ctx().request_repaint_after(web_time::Duration::from_millis(50));
+                }
+                _ => return,
             }
-            if matches!(self.phase, Phase::Preparing(_) | Phase::Writing(..)) {
-                ui.spinner();
-                ui.ctx().request_repaint_after(web_time::Duration::from_millis(50));
-            }
-            ui.add_space(12.);
             if !self.busy() {
-                let ready = matches!(self.phase, Phase::Ready(_));
-                let width = ((ui.available_width() - 12.) * 0.5).clamp(60., 148.);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 12.;
-                    let total = if ready { width * 2. + 12. } else { width };
-                    ui.add_space(((ui.available_width() - total) * 0.5).max(0.));
-                    back = action(ui, "もどる", false, width);
-                    if let Phase::Ready(preview) = &self.phase {
-                        confirm = action(ui, if preview.retry.is_some() { "もういちど" } else { "かきだす" }, true, width);
-                    }
-                });
+                ui.add_space(20.);
+                back = action(ui, "もどる", false, 148.);
             }
         });
         if back {
             self.back();
-        } else if confirm {
-            if let Some(root) = super::data_dir() {
-                self.confirm(&root.join("exports"));
-            } else {
-                self.phase = Phase::Result(Err(FAILED));
-            }
-        }
-        if back || confirm {
-            ui.ctx().request_repaint();
         }
     }
 }
 
+fn button(label: &str, on: bool) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(label.to_owned()).size(16.).strong().color(INK))
+        .fill(if on { SELECTED } else { Color32::WHITE })
+        .stroke(egui::Stroke::new(if on { 2. } else { 1. }, if on { EDGE } else { Color32::from_rgb(172, 196, 211) }))
+        .corner_radius(9)
+        .min_size(vec2(60., 38.))
+}
+fn heading(ui: &mut Ui, text: &str) {
+    ui.label(RichText::new(text).color(INK).size(20.).strong());
+}
+fn option(ui: &mut Ui, label: &str, on: bool) -> bool {
+    ui.add(button(label, on)).clicked()
+}
 fn action(ui: &mut Ui, label: &str, highlight: bool, width: f32) -> bool {
-    let fill = if highlight { super::screen::SUN } else { Color32::WHITE };
-    ui.add_sized([width, 52.], egui::Button::new(RichText::new(label).size(19.).strong().color(INK)).fill(fill).corner_radius(14)).clicked()
-}
-
-fn format_button(ui: &mut Ui, kind: Kind, selected: bool, width: f32) -> bool {
-    use egui::{Align2, FontId, Stroke, StrokeKind, pos2};
-    let (r, hit) = ui.allocate_exact_size(vec2(width, 62.), egui::Sense::click());
-    hit.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), kind.label()));
-    let p = ui.painter();
-    p.rect(
-        r,
-        12.,
-        if selected { super::screen::SUN } else { Color32::WHITE },
-        Stroke::new(if selected || hit.hovered() { 2. } else { 1. }, INK),
-        StrokeKind::Inside,
-    );
-    let center = r.center_top() + vec2(0., 19.);
-    let paper = Rect::from_center_size(
-        center,
-        match kind {
-            Kind::Jpeg => vec2(23., 16.),
-            _ => vec2(34., 24.),
-        },
-    );
-    p.rect(paper, 2., Color32::WHITE, Stroke::new(1.5, INK), StrokeKind::Inside);
-    if kind == Kind::Pdf {
-        for y in [-5., 0., 5.] {
-            p.line_segment([center + vec2(-10., y), center + vec2(9., y)], Stroke::new(2., INK));
-        }
-    } else {
-        p.circle_filled(paper.left_top() + vec2(6., 5.), 3., Color32::from_rgb(252, 161, 74));
-        p.add(egui::Shape::convex_polygon(
-            vec![paper.left_bottom(), center + vec2(3., -4.), paper.right_bottom()],
-            Color32::from_rgb(57, 162, 140),
-            Stroke::NONE,
-        ));
+    let mut b = button(label, false);
+    if highlight {
+        b = b.fill(super::screen::SUN);
     }
-    p.text(pos2(center.x, r.bottom() - 16.), Align2::CENTER_CENTER, kind.label(), FontId::proportional((width / 7.).clamp(10., 18.)), INK);
-    hit.clicked()
+    ui.add_sized([width, 46.], b).clicked()
 }

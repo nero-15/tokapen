@@ -34,5 +34,6 @@
   {"id":"KID-22","feature":"drawing","requires":["KID-18"],"check":"manual"},
   {"id":"UX-06","feature":"drawing","requires":["KID-14"],"check":"manual"},
   {"id":"UX-07","feature":"drawing","requires":["UX-05"],"check":"manual"},
+  {"id":"UX-08","feature":"drawing","requires":["KID-19","KID-20","KID-21","KID-22","UX-06","UX-07"],"check":"manual"},
   {"id":"BASE-03","feature":"foundation","requires":["BASE-02"],"check":"manual"}
 ]

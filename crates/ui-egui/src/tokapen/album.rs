@@ -1,23 +1,35 @@
 //! A local, adult-curated set of starting images. Child controls never invoke a file picker.
+mod choice;
 pub(super) mod files;
 #[cfg(test)]
 mod tests;
+mod view;
 
-use super::{
-    Scene, State, photo,
-    screen::{self, EDGE, INK},
-};
+use super::{Scene, State, backgrounds, collage::Collage, model::Gate, photo, studio};
 use crate::PhotocraftApp;
-use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, TextureHandle, Ui, pos2, vec2};
+use choice::{Choice, Subject, Use};
+use egui::{Context, TextureHandle, Ui, vec2};
 use photocraft_doc::{Color, ColorMode, Document, SampleType, Size};
 use std::{io, path::PathBuf};
 
 const PAGE: usize = 6;
-const FAILED: &str = "しゃしんを ひらけなかったよ";
+const FAILED: &str = "画像を開けませんでした。別の絵を選んでください。";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Photos,
+    Backgrounds,
+    Vehicles,
+}
 
 pub(super) struct Album {
     pub(super) root: PathBuf,
     choice: Option<Choice>,
+    tab: Tab,
+    last_background: usize,
+    last_vehicle: usize,
+    from_drawing: bool,
+    import_from_home: bool,
     ids: Option<Vec<u128>>,
     page: usize,
     previews: Vec<Option<TextureHandle>>,
@@ -25,7 +37,18 @@ pub(super) struct Album {
 
 impl Default for Album {
     fn default() -> Self {
-        Self { choice: None, root: super::data_dir().map(|p| p.join("album")).unwrap_or_default(), ids: None, page: 0, previews: Vec::new() }
+        Self {
+            choice: None,
+            tab: Tab::Photos,
+            last_background: 0,
+            last_vehicle: 20,
+            from_drawing: false,
+            import_from_home: false,
+            root: super::data_dir().map(|p| p.join("album")).unwrap_or_default(),
+            ids: None,
+            page: 0,
+            previews: Vec::new(),
+        }
     }
 }
 
@@ -62,7 +85,36 @@ pub(super) fn sample() -> Document {
 }
 
 impl Album {
-    fn reset(&mut self) {
+    pub(super) fn browse(&mut self, vehicles: bool) {
+        self.reset();
+        self.from_drawing = false;
+        self.import_from_home = false;
+        if vehicles {
+            self.tab = Tab::Vehicles;
+        }
+    }
+
+    pub(super) fn choose_background(&mut self, ctx: &Context, index: usize) -> Result<(), String> {
+        let name = *backgrounds::NAMES.get(index).ok_or(FAILED)?;
+        let choice = Choice::new(ctx, self, Subject::Background(index), name.into())?;
+        if index < 20 {
+            self.last_background = index;
+            self.tab = Tab::Backgrounds;
+        } else {
+            self.last_vehicle = index;
+            self.tab = Tab::Vehicles;
+        }
+        self.choice = Some(choice);
+        ctx.request_repaint();
+        Ok(())
+    }
+
+    pub(super) fn return_scene(&self) -> Scene {
+        if self.import_from_home { Scene::Home } else { Scene::Album }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.tab = Tab::Photos;
         self.choice = None;
         self.page = 0;
         self.ids = None;
@@ -81,15 +133,9 @@ impl Album {
         }
         if self.previews.is_empty() {
             let ids = self.ids.as_deref().unwrap_or_default();
-            if ids.is_empty() {
-                let thumb = photocraft_compose::thumbnail(&sample(), 320);
-                let image = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.pixels);
-                self.previews.push(Some(ctx.load_texture("album-sample", image, egui::TextureOptions::LINEAR)));
-            } else {
-                for &id in ids.iter().skip(self.page * PAGE).take(PAGE) {
-                    let texture = files::preview(&self.root, id).ok().map(|image| ctx.load_texture("album-preview", image, egui::TextureOptions::LINEAR));
-                    self.previews.push(texture);
-                }
+            for &id in ids.iter().skip(self.page * PAGE).take(PAGE) {
+                let texture = files::preview(&self.root, id).ok().map(|image| ctx.load_texture("album-preview", image, egui::TextureOptions::LINEAR));
+                self.previews.push(texture);
             }
         }
         Ok(())
@@ -101,6 +147,7 @@ impl Album {
 
     fn change_page(&mut self, next: usize, ctx: &egui::Context) {
         self.page = next;
+        self.choice = None;
         self.previews.clear();
         ctx.request_repaint();
     }
@@ -112,7 +159,7 @@ impl Album {
         }
         let ids = self.ids.as_deref().unwrap_or_default();
         if ids.is_empty() {
-            ui.label("未登録です。「この画像におえかき」で仕上がりを確認し、登録できます。");
+            ui.label("未登録です。「フォルダから追加」で写真を選んでください。");
             return;
         }
         ui.label("解除しても元の写真と作成済みの作品は残ります。");
@@ -121,7 +168,8 @@ impl Album {
             ui.push_id(id, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if let Some(texture) = texture {
-                        ui.image((texture.id(), vec2(106., 75.)));
+                        let size = texture.size_vec2();
+                        ui.image((texture.id(), size * (106. / size.x).min(75. / size.y)));
                     } else {
                         ui.label("表示できません");
                     }
@@ -160,135 +208,82 @@ impl Album {
     }
 }
 
-struct Choice {
-    id: Option<u128>,
-    source: Document,
-    mode: photo::Mode,
-    preview: TextureHandle,
-}
-
-impl Choice {
-    fn new(ctx: &egui::Context, id: Option<u128>, source: Document) -> Self {
-        let preview = Self::texture(ctx, &source);
-        Self { id, source, mode: photo::Mode::Photo, preview }
-    }
-    fn texture(ctx: &egui::Context, doc: &Document) -> TextureHandle {
-        let t = photocraft_compose::thumbnail(doc, 900);
-        ctx.load_texture(
-            "album-choice",
-            egui::ColorImage::from_rgba_unmultiplied([t.width as usize, t.height as usize], &t.pixels),
-            egui::TextureOptions::LINEAR,
-        )
-    }
-    fn show(&mut self, ui: &Ui, s: f32) -> Result<bool, String> {
-        let area = ui.max_rect();
-        for (i, (name, mode)) in [("しゃしん", photo::Mode::Photo), ("ぬりえ", photo::Mode::Coloring)].into_iter().enumerate() {
-            let tile = Rect::from_center_size(area.center_top() + vec2((i as f32 - 0.5) * 196., 46.) * s, vec2(172., 62.) * s);
-            if screen::button(ui, tile, name, Color32::WHITE, self.mode == mode).clicked() && self.mode != mode {
-                self.preview = if mode == photo::Mode::Photo {
-                    Self::texture(ui.ctx(), &self.source)
-                } else {
-                    Self::texture(ui.ctx(), &photo::make_copy(&self.source, Size::new(1240, 877), mode).ok_or(FAILED)?)
-                };
-                self.mode = mode;
-            }
-        }
-        let available = area.shrink2(vec2(16., 98.) * s);
-        let size = self.preview.size_vec2();
-        let paper = Rect::from_center_size(available.center(), size * (available.width() / size.x).min(available.height() / size.y));
-        ui.painter().image(self.preview.id(), paper, Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)), Color32::WHITE);
-        let confirm = Rect::from_center_size(area.center_bottom() - vec2(0., 48.) * s, vec2(300., 68.) * s);
-        Ok(screen::button(ui, confirm, "このうえにかく", screen::SUN, false).clicked())
-    }
-}
-
 impl State {
-    fn choose_photo(&mut self, app: &mut PhotocraftApp, id: Option<u128>) -> Result<(), String> {
-        let mode = self.album.choice.as_ref().map_or(photo::Mode::Photo, |choice| choice.mode);
-        let doc = if let Some(id) = id {
-            files::open(&self.album.root, id).map_err(|_| FAILED)?
-        } else {
-            photo::make_copy(&sample(), Size::new(3508, 2480), photo::Mode::Photo).ok_or(FAILED)?
-        };
-        let doc = if mode == photo::Mode::Coloring { photo::make_copy(&doc, doc.size, mode).ok_or(FAILED)? } else { doc };
+    pub(super) fn request_import(&mut self, app: &mut PhotocraftApp, ctx: &Context) -> Result<(), String> {
         self.store.flush(app)?;
-        self.adopt_photo(app, doc, None)?;
-        self.album.reset();
+        self.persist_colors(app);
+        let home = !matches!(self.scene, Scene::Album);
+        if home {
+            self.album.browse(false);
+        }
+        self.album.import_from_home = home;
+        self.import_requested = true;
+        self.scene = Scene::Gate(Gate::new((ctx.input(|i| i.time) * 1000.) as u64));
+        self.keys.clear();
+        self.error = None;
+        ctx.request_repaint();
         Ok(())
     }
 
-    pub(super) fn show_album(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
-        let area = ui.max_rect();
-        let s = (area.width() / 900.).min(area.height() / 620.).min(1.3);
-        let center = area.center_top() + vec2(0., 46. * s);
-        let back = Rect::from_center_size(pos2(area.left() + 88. * s, center.y), vec2(140., 62.) * s);
-        if screen::button(ui, back, "← もどる", Color32::WHITE, false).clicked() {
-            self.error = None;
-            if self.album.choice.take().is_none() {
-                self.album.reset();
-                self.scene = Scene::Home;
+    pub(super) fn browse_photos(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
+        self.store.flush(app)?;
+        self.persist_colors(app);
+        self.studio.page = studio::Page::Draw;
+        self.album.browse(false);
+        self.album.from_drawing = true;
+        self.scene = Scene::Album;
+        self.keys.clear();
+        self.error = None;
+        Ok(())
+    }
+
+    pub(super) fn leave_album(&mut self) {
+        self.scene = if self.album.from_drawing { Scene::Drawing } else { Scene::Home };
+        self.album.browse(false);
+        self.error = None;
+        self.keys.clear();
+    }
+
+    pub(super) fn start_reference(&mut self, app: &mut PhotocraftApp, ctx: &Context, source: Document) -> Result<(), String> {
+        self.new_paper(app)?;
+        self.open_collage_photo(ctx, source, None, true);
+        Ok(())
+    }
+
+    fn open_collage_photo(&mut self, ctx: &Context, source: Document, id: Option<u128>, reference: bool) {
+        self.collage = Collage::photo(ctx, source, id, reference);
+        self.studio.page = studio::Page::Collage;
+        self.scene = Scene::Drawing;
+        self.keys.clear();
+        self.error = None;
+    }
+
+    fn confirm_choice(&mut self, app: &mut PhotocraftApp, ctx: &Context) -> Result<(), String> {
+        let choice = self.album.choice.as_ref().ok_or(FAILED)?;
+        let id = choice.subject.photo();
+        let plan = choice.plan;
+        // Load the approved copy again in case its registration was withdrawn.
+        let mut doc = plan.render(choice.subject.open(&self.album)?, Size::new(3508, 2480))?;
+        if let Subject::Background(_) = choice.subject {
+            doc.name = if plan.use_as == Use::Coloring { format!("{}・ぬりえ", choice.name) } else { choice.name.clone() };
+        }
+        match plan.use_as {
+            Use::Paper | Use::Coloring => {
+                self.store.flush(app)?;
+                self.persist_colors(app);
+                self.adopt_photo(app, doc, None)?;
             }
-            ui.ctx().request_repaint();
-            return Ok(());
-        }
-        if let Some(choice) = &mut self.album.choice {
-            if choice.show(ui, s)? {
-                let id = choice.id;
-                self.choose_photo(app, id)?;
-                ui.ctx().request_repaint();
-            }
-            return Ok(());
-        }
-        ui.painter().text(center, Align2::CENTER_CENTER, "しゃしん", FontId::proportional(32. * s), INK);
-        if self.album.load(ui.ctx()).is_err() {
-            ui.painter().text(area.center(), Align2::CENTER_CENTER, FAILED, FontId::proportional(22. * s), INK);
-            return Ok(());
-        }
-        let ids = self.album.ids.as_deref().unwrap_or_default();
-        let grid = area.shrink2(vec2(32., 93.) * s);
-        let cell = grid.size() / vec2(3., 2.);
-        let mut selected = None;
-        for (index, texture) in self.album.previews.iter().enumerate() {
-            let id = ids.get(self.album.page * PAGE + index).copied();
-            let point = if id.is_none() { grid.center() } else { grid.min + cell * vec2((index % 3) as f32 + 0.5, (index / 3) as f32 + 0.5) };
-            let available = if id.is_none() { grid.size() * 0.85 } else { cell * 0.90 };
-            let width = available.x.min(available.y * 3508. / 2480.);
-            let rect = Rect::from_center_size(point, vec2(width, width * 2480. / 3508.));
-            let response = ui.interact(rect, ui.make_persistent_id(("album", id)), Sense::click());
-            let label = if id.is_some() { format!("しゃしん {}", self.album.page * PAGE + index + 1) } else { "みほん うみ".to_owned() };
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, texture.is_some(), &label));
-            let edge = if response.hovered() { INK } else { EDGE };
-            ui.painter().rect(rect.expand(4. * s), 6., Color32::WHITE, egui::Stroke::new(2. * s, edge), egui::StrokeKind::Outside);
-            if let Some(texture) = texture {
-                ui.painter().image(texture.id(), rect, Rect::from_min_max(pos2(0., 0.), pos2(1., 1.)), Color32::WHITE);
-                if response.clicked() {
-                    selected = Some(id);
+            Use::Sticker | Use::Reference => {
+                if !self.album.from_drawing {
+                    self.new_paper(app)?;
+                } else {
+                    self.resume(app)?;
                 }
-            } else {
-                ui.painter().text(point, Align2::CENTER_CENTER, "ひらけないよ", FontId::proportional(18. * s), INK);
+                self.open_collage_photo(ctx, doc, id, plan.use_as == Use::Reference);
             }
         }
-        let footer = area.center_bottom() - vec2(0., 46. * s);
-        if self.album.pages() == 1 {
-            let hint = if ids.is_empty() { "みほんの うみに かいてみよう" } else { "かきたい しゃしんを おしてね" };
-            ui.painter().text(footer, Align2::CENTER_CENTER, hint, FontId::proportional(21. * s), INK);
-        } else {
-            let page = self.album.page;
-            ui.painter().text(footer, Align2::CENTER_CENTER, format!("{} / {}", page + 1, self.album.pages()), FontId::proportional(21. * s), INK);
-            for (x, text, next) in [(-116., "←", page.checked_sub(1)), (116., "→", (page + 1 < self.album.pages()).then_some(page + 1))] {
-                let rect = Rect::from_center_size(footer + vec2(x * s, 0.), vec2(94., 64.) * s);
-                if let Some(next) = next
-                    && screen::button(ui, rect, text, Color32::WHITE, false).clicked()
-                {
-                    self.album.change_page(next, ui.ctx());
-                }
-            }
-        }
-        if let Some(id) = selected {
-            let doc = if let Some(id) = id { files::open(&self.album.root, id).map_err(|_| FAILED)? } else { sample() };
-            self.album.choice = Some(Choice::new(ui.ctx(), id, doc));
-            ui.ctx().request_repaint();
-        }
+        self.album.browse(false);
+        ctx.request_repaint();
         Ok(())
     }
 }

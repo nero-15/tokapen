@@ -1,6 +1,7 @@
 //! The native child workspace. The same session and document remain live in adult mode.
 mod adult;
 mod album;
+mod backgrounds;
 mod book;
 mod brushes;
 mod bucket;
@@ -65,6 +66,8 @@ pub(crate) struct State {
     studio: studio::Studio,
     book: book::Book,
     collage: collage::Collage,
+    import_requested: bool,
+    gate_home: bool,
     adult_menu: adult::MenuState,
     photo_worker: std::sync::Arc<()>,
     photo_job: Option<photo::Job>,
@@ -91,6 +94,8 @@ impl PhotocraftApp {
             studio: studio::Studio::load(),
             book: Default::default(),
             collage: Default::default(),
+            import_requested: false,
+            gate_home: false,
             adult_menu: Default::default(),
             photo_job: None,
             photo_worker: Default::default(),
@@ -160,7 +165,7 @@ impl State {
             return Ok(());
         }
         if self.printer.is_open() {
-            self.printer.show(app, ui);
+            self.printer.show(app, ui, &mut self.exporter);
             return Ok(());
         }
         match &mut self.scene {
@@ -198,12 +203,15 @@ impl State {
                     match answer {
                         model::Answer::Retry => (),
                         model::Answer::Exit => {
-                            self.scene = Scene::Gallery;
+                            self.cancel_gate();
                             self.error = None;
                         }
                         model::Answer::Adult => {
                             self.error = None;
                             self.adult_menu = Default::default();
+                            if std::mem::take(&mut self.import_requested) {
+                                self.adult_menu.open_import();
+                            }
                             if self.studio.unsaved {
                                 if let Some(index) = self.pending_adult(app) {
                                     app.session.set_active(index);

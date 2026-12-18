@@ -1,168 +1,234 @@
-//! The first sheet is always one click away. No document is opened by painting this screen.
-use super::screen::{EDGE, INK, SELECTED, SUN};
-use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, vec2};
+//! Opening the home screen never creates a document or reads the adult file history.
+use super::{
+    backgrounds, gallery,
+    model::Pen,
+    screen::{self, EDGE, INK, SELECTED, SUN},
+    store::Store,
+};
+use egui::{Align2, Color32, FontId, Rect, Stroke, StrokeKind, Ui, vec2};
+use std::path::{Path, PathBuf};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use egui::{Event, PointerButton, RawInput};
-
-    #[test]
-    fn all_four_cards_fit_and_resume_never_opens_a_blank_paper() {
-        for (w, h) in [(1366., 768.), (800., 600.), (500., 800.)] {
-            let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
-            let ctx = egui::Context::default();
-            let (cards, scale) = layout(bounds);
-            // Leave the top 12% free for fullscreen transition clipping.
-            let title = title_bounds(bounds, scale);
-            assert!(title.top() >= bounds.top() + 0.12 * h);
-            assert!(title.bottom() < cards[0].top());
-            for (i, rect) in cards.iter().enumerate() {
-                assert!(bounds.contains_rect(*rect));
-                assert!(cards[..i].iter().all(|r| !r.intersects(*rect)));
-                let pos = rect.center();
-                for can_resume in [false, true] {
-                    let mut result = None;
-                    let click = |pressed| Event::PointerButton { pos, pressed, button: PointerButton::Primary, modifiers: Default::default() };
-                    for event in [Event::PointerMoved(pos), click(true), click(false)] {
-                        let input = RawInput { screen_rect: Some(bounds), events: vec![event], ..Default::default() };
-                        ctx.run_ui(input, |ui| {
-                            result = show(ui, can_resume).or(result);
-                        })
-                        .textures_delta
-                        .clear();
-                    }
-                    assert_eq!(result, if i == 1 && !can_resume { None } else { Some(ACTIONS[i].0) });
-                }
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Action {
     New,
     Resume,
     Album,
     Gallery,
-}
-const ACTIONS: [(Action, &str); 4] = [(Action::New, "かく"), (Action::Resume, "つづき"), (Action::Album, "しゃしん"), (Action::Gallery, "さくひん")];
-
-fn layout(bounds: Rect) -> ([Rect; 4], f32) {
-    let s = (bounds.width() / 850.).min(bounds.height() / 640.).min(1.35);
-    let card = |x, y, w, h| Rect::from_center_size(bounds.center() + vec2(x, y) * s, vec2(w, h) * s);
-    ([card(0., -36., 762., 244.), card(-260., 188., 242., 158.), card(0., 188., 242., 158.), card(260., 188., 242., 158.)], s)
-}
-
-fn title_bounds(bounds: Rect, s: f32) -> Rect {
-    Rect::from_center_size(bounds.center() - vec2(0., 204.) * s, vec2(280., 68.) * s)
+    Adult,
+    Import,
+    Vehicles,
+    Reference,
+    Pen(Pen),
+    Open(PathBuf),
+    Background(usize),
 }
 
-fn fish(p: &Painter, c: Pos2, s: f32) {
-    let at = |x, y| c + vec2(x, y) * s;
-    let line = Stroke::new(3.5 * s, INK);
-    let sky = Color32::from_rgb(87, 197, 228);
-    let coral = Color32::from_rgb(252, 135, 111);
-    let fin = |points: &[(f32, f32)]| {
-        p.add(Shape::convex_polygon(points.iter().map(|&(x, y)| at(x, y)).collect(), coral, line));
+pub(super) fn image(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
+    let size = texture.size_vec2();
+    let factor = (rect.width() / size.x).min(rect.height() / size.y);
+    if factor > 0. {
+        let dst = Rect::from_center_size(rect.center(), size * factor);
+        egui::Image::new((texture.id(), dst.size())).corner_radius(9).paint_at(ui, dst);
+    }
+}
+fn brand(ui: &Ui, logo: bool, bounds: Rect) {
+    let (name, data): (&str, &[u8]) = if logo {
+        ("logo", include_bytes!("../../../../assets/app-icon/logo.svg"))
+    } else {
+        ("mascot", include_bytes!("../../../../assets/app-icon/mascot.svg"))
     };
-    fin(&[(-62., 0.), (-121., -42.), (-112., 40.)]);
-    fin(&[(-38., -40.), (-10., -71.), (40., -41.)]);
-    let outline = (0..48)
-        .map(|i| {
-            let a = i as f32 * std::f32::consts::TAU / 48.;
-            at(83. * a.cos(), 54. * a.sin())
-        })
-        .collect();
-    p.add(Shape::convex_polygon(outline, sky, line));
-    for x in [-43., -14., 15.] {
-        for y in [-15., 13.] {
-            p.add(Shape::line(
-                (0..12)
-                    .map(|i| {
-                        let a = (i as f32 / 11. - 0.5) * 2.4;
-                        at(x + 10. * a.cos(), y + 11. * a.sin())
-                    })
-                    .collect(),
-                Stroke::new(5. * s, Color32::WHITE),
-            ));
-        }
+    if let Some(t) = backgrounds::cached(ui.ctx(), name, || egui_extras::image::load_svg_bytes(data, &Default::default()).ok()) {
+        image(ui, &t, bounds);
     }
-    fin(&[(-4., 38.), (-27., 69.), (30., 50.)]);
-    p.circle(at(50., -10.), 12. * s, Color32::WHITE, line);
-    p.circle_filled(at(54., -10.), 6. * s, INK);
-    p.add(Shape::line(vec![at(54., 17.), at(61., 22.), at(70., 22.), at(77., 16.)], line));
-    for (x, y, r) in [(106., -2., 6.), (124., -23., 10.), (109., -52., 14.)] {
-        p.circle(at(x, y), r * s, SELECTED, Stroke::new(2. * s, EDGE));
+}
+pub(super) fn tile(ui: &Ui, r: Rect, id: &str, label: &str, active: bool, fill: Color32) -> egui::Response {
+    let resp = screen::state_hit(ui, r, id, label, active, None);
+    let hover = active && (resp.hovered() || resp.has_focus());
+    let edge = if hover { Stroke::new(2.5, EDGE) } else { Stroke::new(1., Color32::from_rgb(202, 222, 235)) };
+    ui.painter().rect(r, 12, if resp.is_pointer_button_down_on() { SELECTED } else { fill }, edge, StrokeKind::Inside);
+    resp
+}
+pub(super) fn button(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, size: f32) -> bool {
+    let hit = tile(ui, r, id, label, true, fill);
+    let fit = ((r.width() - 8.) / label.chars().count().max(1) as f32).min(r.height() * 0.54);
+    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size.min(fit).max(9.)), INK);
+    hit.clicked()
+}
+
+struct Layout {
+    area: Rect,
+    narrow: bool,
+    s: f32,
+}
+impl Layout {
+    fn new(area: Rect) -> Self {
+        let narrow = area.width() < 800.;
+        let s = (area.height() / 768.).min(area.width() / if narrow { 520. } else { 1120. }).clamp(0.48, 1.5);
+        Self { area, narrow, s }
+    }
+    fn at(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        let unit = self.area.size() / vec2(if self.narrow { 520. } else { 1366. }, 768.);
+        Rect::from_min_size(self.area.min + unit * vec2(x, y), unit * vec2(w, h))
+    }
+    fn new_button(&self) -> Rect {
+        if self.narrow { self.at(20., 190., 219., 62.) } else { self.at(365., 208., 232., 62.) }
+    }
+    fn photo_button(&self) -> Rect {
+        if self.narrow { self.at(20., 263., 219., 48.) } else { self.at(614., 208., 218., 62.) }
+    }
+    fn preview(&self) -> Rect {
+        if self.narrow { self.at(258., 147., 242., 164.) } else { self.at(914., 94., 328., 208.) }
+    }
+    fn row(&self, index: usize, n: usize, y: f32, h: f32) -> Rect {
+        let margin = if self.narrow { 16. } else { 44. };
+        let w = ((if self.narrow { 520. } else { 1366. }) - 2. * margin) / n as f32;
+        self.at(margin + index as f32 * w + 4., y, w - 8., h)
     }
 }
 
-fn icon(p: &Painter, c: Pos2, s: f32, action: Action) {
-    let at = |x, y| c + vec2(x, y) * s;
-    let line = Stroke::new(3. * s, INK);
-    let rect = |x, y, w, h, fill| {
-        p.rect(Rect::from_center_size(at(x, y), vec2(w, h) * s), (6. * s) as u8, fill, line, StrokeKind::Middle);
-    };
-    match action {
-        Action::New => fish(p, c, s),
-        Action::Resume => {
-            p.circle(at(0., 0.), 30. * s, SELECTED, line);
-            p.add(Shape::line(vec![at(0., -17.), c, at(14., 8.)], Stroke::new(4. * s, INK)));
-            p.circle_filled(c, 4. * s, INK);
-        }
-        Action::Album => {
-            rect(0., -20., 32., 16., SUN);
-            rect(0., 3., 72., 47., Color32::from_rgb(145, 221, 193));
-            p.circle(at(0., 3.), 16. * s, Color32::WHITE, line);
-            p.circle_filled(at(0., 3.), 9. * s, EDGE);
-            p.circle_filled(at(22., -10.), 3. * s, INK);
-        }
-        Action::Gallery => {
-            rect(-6., -5., 65., 48., SELECTED);
-            rect(6., 5., 65., 48., Color32::WHITE);
-            p.circle_filled(at(22., -6.), 7. * s, SUN);
-            p.add(Shape::line(vec![at(-21., 20.), at(-4., -3.), at(9., 13.), at(16., 7.), at(32., 21.)], line));
-        }
-    }
-}
-
-pub(super) fn show(ui: &mut Ui, can_resume: bool) -> Option<Action> {
-    let bounds = ui.max_rect();
-    if !bounds.is_positive() {
+pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_resume: bool) -> Option<Action> {
+    let a = ui.max_rect();
+    if a.width() < 200. || a.height() < 245. {
         return None;
     }
-    let (cards, s) = layout(bounds);
+    let l = Layout::new(a);
+    let s = l.s;
+    let rect = |x, y, w, h| l.at(x, y, w, h);
     let p = ui.painter();
-    p.text(title_bounds(bounds, s).center(), Align2::CENTER_CENTER, "とかぺん", FontId::proportional(46. * s), INK);
-    let mut chosen = None;
-    for (r, (action, label)) in cards.into_iter().zip(ACTIONS) {
-        let enabled = can_resume || action != Action::Resume;
-        let id = match action {
-            Action::New => "home.new",
-            Action::Resume => "home.resume",
-            Action::Album => "home.album",
-            Action::Gallery => "home.gallery",
-        };
-        let response = ui.interact(r, ui.make_persistent_id(id), if enabled { Sense::click() } else { Sense::hover() });
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
-        ui.ctx().accesskit_node_builder(response.id, |node| node.set_author_id(id));
-        let active = enabled && (response.hovered() || response.has_focus());
-        let mut painter = p.clone();
-        if !enabled {
-            painter.set_opacity(0.48);
+    let white = Color32::WHITE;
+    let full = if l.narrow { 520. } else { 1366. };
+    let mut result = None;
+    let title = |r: Rect, name: &str, sz: f32| {
+        let font = FontId::proportional(sz * s);
+        p.text(r.left_center(), Align2::LEFT_CENTER, name, font.clone(), INK);
+        p.text(r.left_center() + vec2(0.65 * s, 0.), Align2::LEFT_CENTER, name, font, INK);
+    };
+    p.rect_filled(a, 0, Color32::from_rgb(245, 250, 253));
+    p.rect_filled(rect(0., 0., full, 72.), 0, white);
+    p.rect_filled(rect(0., 72., full, 259.), 0, Color32::from_rgb(226, 244, 255));
+    if l.narrow {
+        brand(ui, true, rect(14., 15., 147., 42.));
+        title(rect(20., 86., 470., 52.), "今日は、何を描く？", 29.);
+        brand(ui, false, rect(46., 130., 158., 58.));
+    } else {
+        brand(ui, true, rect(40., 12., 198., 47.));
+        brand(ui, false, rect(77., 85., 251., 231.));
+        title(rect(364., 110., 500., 77.), "今日は、何を描く？", 38.);
+        p.line_segment([rect(368., 181., 1., 1.).min, rect(521., 176., 1., 1.).min], Stroke::new(4. * s, Color32::from_rgb(115, 200, 237)));
+        p.rect_filled(rect(1021., 85., 106., 26.), 3, SUN);
+    }
+    let (gallery, add, adult) = if l.narrow {
+        (rect(169., 14., 79., 44.), rect(255., 14., 126., 44.), rect(388., 14., 119., 44.))
+    } else {
+        (rect(318., 13., 126., 46.), rect(952., 13., 182., 46.), rect(1152., 13., 175., 46.))
+    };
+    if button(ui, gallery, "home.gallery", "作品", white, 18. * s) {
+        result = Some(Action::Gallery);
+    }
+    if !l.narrow && button(ui, rect(456., 13., 164., 46.), "home.photos", "写真と背景", white, 18. * s) {
+        result = Some(Action::Album);
+    }
+    if gallery::adult_hold(ui, add, "home.import", "写真を追加　2秒長押し") {
+        result = Some(Action::Import);
+    }
+    if gallery::adult_hold(ui, adult, "home.adult", "大人用　2秒長押し") {
+        result = Some(Action::Adult);
+    }
+    if button(ui, l.new_button(), "home.new", "新しく描く", SUN, 23. * s) {
+        result = Some(Action::New);
+    }
+    if button(ui, l.photo_button(), "home.album", "写真に描く", white, 22. * s) {
+        result = Some(Action::Album);
+    }
+    let recent = current.and_then(|dir| store.entries.iter().position(|e| dir == e.dir)).unwrap_or(0);
+    let hero = l.preview();
+    let (id, label) = if can_resume { ("home.resume", "つづきから") } else { ("home.reference", "お手本を見て描く") };
+    let resume = tile(ui, Rect::from_min_max(hero.min, hero.max + vec2(0., 14. * s)), id, label, true, white);
+    if let Some(entry) = store.entries.get_mut(recent) {
+        if let Some(t) = gallery::preview(ui.ctx(), entry) {
+            image(ui, t, hero.shrink(7. * s));
+        } else {
+            p.text(hero.center(), Align2::CENTER_CENTER, "見本を表示できません", FontId::proportional(14. * s), INK);
         }
-        let fill = if response.is_pointer_button_down_on() { SELECTED } else { Color32::WHITE };
-        painter.rect(r, (28. * s) as u8, fill, Stroke::new(if active { 4. * s } else { 1.6 * s }, if active { INK } else { EDGE }), StrokeKind::Inside);
-        let main = action == Action::New;
-        let text_center = if main { r.center() + vec2(158., 0.) * s } else { r.center() + vec2(0., 43.) * s };
-        if main {
-            painter.rect_filled(Rect::from_center_size(text_center, vec2(272., 112.) * s), (55. * s) as u8, SUN);
+    } else if let Some(t) = backgrounds::whale(ui.ctx()) {
+        image(ui, &t, hero.shrink(8. * s));
+    }
+    if !l.narrow {
+        p.rect_filled(rect(1021., 84., 106., 23.), 3, Color32::from_rgb(255, 224, 148));
+    }
+
+    let pill = Rect::from_center_size(hero.center_bottom() - vec2(0., 6. * s), vec2((203. * s).min(hero.width()), 40. * s));
+    p.rect_filled(pill, 19, INK);
+    p.text(pill.center(), Align2::CENTER_CENTER, label, FontId::proportional(16. * s), white);
+    if resume.clicked() {
+        result = Some(if can_resume { Action::Resume } else { Action::Reference });
+    }
+    let margin = if l.narrow { 20. } else { 48. };
+    let history = store.entries.len() > 1;
+    title(rect(margin, 344., 300., 41.), if history { "最近の作品" } else { "好きな筆で描く" }, 24.);
+    if history {
+        let count = if l.narrow { 3 } else { 6 };
+        for (slot, (i, entry)) in store.entries.iter_mut().enumerate().filter(|(i, _)| *i != recent).take(count).enumerate() {
+            let r = l.row(slot, count, 397., 137.);
+            let label = gallery::name(entry, i);
+            if tile(ui, r, &format!("home.art.{slot}"), &label, true, white).clicked() {
+                result = Some(Action::Open(entry.dir.clone()));
+            }
+            if let Some(t) = gallery::preview(ui.ctx(), entry) {
+                image(ui, t, r.shrink(4.));
+            }
+            p.with_clip_rect(r.translate(vec2(0., r.height()))).text(
+                r.center_bottom() + vec2(0., 5.),
+                Align2::CENTER_TOP,
+                label,
+                FontId::proportional(15. * s),
+                INK,
+            );
         }
-        icon(&painter, r.center() + if main { vec2(-159., 0.) } else { vec2(0., -21.) } * s, s, action);
-        painter.text(text_center, Align2::CENTER_CENTER, label, FontId::proportional(if main { 52. * s } else { 26. * s }), INK);
-        if enabled && response.clicked() {
-            chosen = Some(action);
+    } else {
+        for (i, pen) in [Pen::Ink, Pen::Chalk, Pen::Rainbow, Pen::Dots, Pen::Star, Pen::Confetti].into_iter().enumerate() {
+            let r = if l.narrow { l.row(i % 3, 3, 390. + (i / 3) as f32 * 84., 77.) } else { l.row(i, 6, 391., 148.) };
+            let label = screen::pen_name(pen, false);
+            if tile(ui, r, &format!("home.pen.{i}"), label, true, white).clicked() {
+                result = Some(Action::Pen(pen));
+            }
+            screen::icons::tool_icon(p, r.center() - vec2(0., 14. * s), if l.narrow { 0.69 * s } else { 1.28 * s }, pen);
+            p.text(r.center_bottom() - vec2(0., 10. * s), Align2::CENTER_BOTTOM, label, FontId::proportional(17. * s), INK);
         }
     }
-    chosen
+    title(rect(margin, 570., 220., 45.), "乗り物に描く", 23.);
+    if button(ui, rect(full - margin - 180., 570., 180., 45.), "home.vehicles", "乗り物 10枚を見る", SELECTED, 16. * s) {
+        result = Some(Action::Vehicles);
+    }
+    let n = if l.narrow { 3 } else { 7 };
+    for (i, index) in [20, 24, 27, 21, 28, 22, 25].into_iter().take(n).enumerate() {
+        let r = l.row(i, n, 628., 120.);
+        if tile(ui, r, &format!("home.background.{index}"), backgrounds::NAMES[index], true, white).clicked() {
+            result = Some(Action::Background(index));
+        }
+        if let Some(t) = backgrounds::thumbnail(ui.ctx(), index) {
+            image(ui, &t, r.shrink(3.));
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn main_actions_do_not_move_or_overlap_on_small_screens() {
+        for (w, h) in [(1366., 768.), (960., 540.), (800., 600.), (500., 800.)] {
+            let area = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, h));
+            let l = Layout::new(area);
+            let cards = [l.new_button(), l.photo_button(), l.preview()];
+            for (i, r) in cards.iter().enumerate() {
+                assert!(area.contains_rect(*r));
+                assert!(cards[..i].iter().all(|other| !other.intersects(*r)));
+            }
+            for n in [3, 6, 7] {
+                assert!(area.contains_rect(l.row(n - 1, n, 628., 120.)));
+            }
+        }
+    }
 }

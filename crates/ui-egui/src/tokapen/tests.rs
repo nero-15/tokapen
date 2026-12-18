@@ -24,7 +24,7 @@ fn child_input_keeps_primary_strokes_but_blocks_desktop_events() {
     }
     assert!(filter(&mut app, &mut input));
     assert!(matches!(input.events.as_slice(),[Event::PointerButton{button:PointerButton::Primary,modifiers,..}] if modifiers.is_none()));
-    assert_eq!(app.tokapen.as_ref().unwrap().keys, [input::Edit::Undo]);
+    assert!(app.tokapen.as_ref().unwrap().keys.is_empty());
 }
 
 #[test]
