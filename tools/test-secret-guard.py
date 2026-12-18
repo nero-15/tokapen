@@ -87,6 +87,23 @@ class SecretGuardTests(unittest.TestCase):
             for change in (dict(File="other.txt"), dict(RuleID="private-key"), dict(StartLine=118), dict(EndLine=119)):
                 self.assertFalse(reviewed(dict(current, **change), history=history))
 
+    def test_signing_policy_98015d4d96_history_boundaries(self):
+        reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
+        policies = {
+            "11eec9ab5f4e2638fbab15ffc61d7faeaa39b0d0": range(174, 287, 8),
+            "3df46ffacca38a12214ecb5aa1ff2447a4e972f3": range(175, 280, 8),
+            "555de95a9417f5061a5b277381f213878c3dc1ec": range(174, 279, 8),
+            "79d593bd8746242c5d4f22904f297a897182e2a4": range(175, 280, 8),
+            "ee196d0fbe6520e3c771c9d5c1c62b66f2e74604": range(174, 279, 8),
+        }
+        for blob, lines in policies.items():
+            for n in range(166, 295):
+                item = dict(File=blob+".txt", RuleID="generic-api-key", StartLine=n, EndLine=n)
+                self.assertEqual(reviewed(item, history=True), n in lines)
+                self.assertFalse(reviewed(item))
+                for change in (dict(File="0"+blob[1:]+".txt"), dict(RuleID="private-key"), dict(EndLine=n+1)):
+                    self.assertFalse(reviewed(dict(item, **change), history=True))
+
     def test_previously_published_merge_parents_only_in_history(self):
         reviewed = runpy.run_path(str(ROOT/"tools/secret-guard"))["reviewed"]
         cases = [
@@ -95,6 +112,8 @@ class SecretGuardTests(unittest.TestCase):
             ("481ff3d1c0125a073211b51b18d5e5cd6309ec7a", 684, 684),
             ("8f2136af45d88c0d5207c33f93d4ba2e562236ab", 716, 716),
             ("76e0a4de690d5f7e74723010fde5391beece758f", 117, 118),
+            ("de484324430d009e61215c355b73da531923634b", 41, 42),
+            ("e6bbb8d342514e054dda7f9d69793d2bf3c48f28", 111, 112),
             ("2088900c8ab2a556d996ece5d3e30f49fdda235d", 117, 118),
             ("9e05fbdfed65122d6f26b6a5f3b3f84284518124", 80, 80),
         ]
