@@ -2,6 +2,13 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-20　WIN-01　PhotoCraft との統合
+
+[今回の上流](https://github.com/storytold/photocraft/commit/86d944445a261fab9a06d22e3d85d70441246161) を固定した。最初の831件に `3257bf2425` までの142件、さらに596件を加え、計1,569件を統合した。
+
+- 子どものホームから開き、通常版は共有テーマや共有AIの設定を使わない。スタジオでも被写体選択と背景除去には内蔵処理を使う。既定ビルドの依存ツリーから共有AIクライアントが外れていることを確認した。
+- 仕様・文書・検査器の `verify`、全追跡ファイルの秘密情報検査、両親の履歴の予備検査が成功。Mac の更新後の再ビルドと追加の操作試験は継続中。Windows 実機の検証や一般配布の承認は含めない。
+
 ## 2026-12-19　UX-09　背景・筆棚・スタジオ・Mac印刷
 
 PhotoCraft `76fc61a093` の831コミットを統合。元の tokapen は `6d4c854b35`。[親課題](https://github.com/nero-15/tokapen/issues/106) · [スタジオの画面案](../product/studio/studio-ux09.md) · [操作別の試験](../verification/experience.md)

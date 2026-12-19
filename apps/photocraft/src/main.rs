@@ -60,6 +60,8 @@ mod presentation;
 #[cfg(any(target_os = "linux", test))]
 mod print_portal;
 mod services;
+#[cfg(feature = "upstream-subject-ai")]
+mod subject_ai;
 // macOS gets one instance from LaunchServices (open-documents Apple events).
 #[cfg(any(not(target_os = "macos"), test))]
 mod single_instance;
@@ -806,6 +808,11 @@ fn main() -> eframe::Result {
             }
             let interface = settings.0.get().prefs.interface.clone();
             let mut services = services::native(automation, wake, settings);
+            // tokapen: even in an opt-in build only an explicit control launch may join the suite.
+            #[cfg(feature = "upstream-subject-ai")]
+            if !child_launch {
+                services.subject_model = subject_ai::shared();
+            }
             services.preset_store = presets;
             #[cfg(target_os = "linux")]
             {

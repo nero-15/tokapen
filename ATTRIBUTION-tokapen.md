@@ -6,6 +6,8 @@
 
 [PhotoCraft の分岐元](https://github.com/storytold/photocraft/commit/85bd4c8947ae0dcaa06496c4905567deff99a659) のライセンス、NOTICE、ATTRIBUTION.md、個別素材の条件を保持する。上流用の商標画像は削除し、[利用条件](docs/brand/LICENSE-brand.txt)を残した。tokapen は独立したプロジェクトで、上流の公式配布ではない。
 
+[PhotoCraft の統合版](https://github.com/storytold/photocraft/commit/86d944445a261fab9a06d22e3d85d70441246161) には [craft-ai-integrations](https://github.com/storytold/craft-ai-integrations/tree/9baaaa79b3c09368b7104b8a935c5e16e1c70317)（MIT または Apache-2.0）を使う被写体選択のアダプタが含まれます。tokapen の通常ビルドにはこのアダプタを組み込みません。モデルの重みも同梱しません。
+
 翻訳は [craft-i18n のカタログと訳者一覧](https://github.com/storytold/craft-i18n/blob/e56d26244bbac099bfd42e23fb12f78a4be418a7/ATTRIBUTION.md) を参照。[MIT 条件](licenses/craft-i18n/LICENSE-MIT)を配布物に含める。
 
 ## 背景とお手本

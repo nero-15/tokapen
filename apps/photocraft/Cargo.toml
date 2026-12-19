@@ -8,6 +8,9 @@ description = "PhotoCraft: an open-source, native image editor"
 build = "build.rs"
 
 [features]
+# tokapen: keep the suite model client out of regular builds, including the studio.
+upstream-subject-ai = ["dep:craft-ai-client", "dep:craft-ai-core", "dep:craft-ai-features", "dep:craft-ai-native", "dep:cubecl-environment"]
+
 # Open HEIC/HEIF photos (the optional craft-heif crate). Not default so distributors choose
 # it; official builds (CI, packaging/, release) build with `--features heif`.
 heif = ["photocraft-codecs/heif"]
@@ -57,6 +60,13 @@ arboard = { version = "3.7", features = ["wayland-data-control"] }
 open = "5"
 # Reads the saved window layout (eframe persistence) to drop values that would abort startup.
 ron = "0.12"
+# Remove Background and Select Subject through the Craft suite's shared AI layer (subject_ai.rs).
+craft-ai-client = { workspace = true, optional = true }
+craft-ai-core = { workspace = true, optional = true }
+craft-ai-features = { workspace = true, optional = true }
+craft-ai-native = { workspace = true, optional = true }
+# One GPU stream for every model job (subject_ai.rs `one_stream`); the version Burn already uses.
+cubecl-environment = { optional = true, version = "=0.11.3", default-features = false, features = ["std"] }
 # Background release checks; HTTPS with Rust TLS, no async runtime.
 
 [target.'cfg(windows)'.dependencies]

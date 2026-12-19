@@ -1144,6 +1144,8 @@ pub fn native(
     let clip_unreadable: Rc<Cell<bool>> = Rc::default();
     let automation = self::automation(automation);
     Services {
+        // tokapen: use the built-in selection and background removal without shared settings or model downloads.
+        subject_model: None,
         import: Some(Box::new(|name, bytes, opts| import_native(name, bytes, opts).map_err(|error| error.to_string()))),
         export: Some(Box::new(|doc: &Document, path: &str, settings: &photocraft_ui_egui::ExportSettings| {
             let opts = export_options(settings);

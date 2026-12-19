@@ -5,6 +5,15 @@ use photocraft_format::list_recovery;
 use photocraft_ui_egui::{PhotocraftApp, prefs_ui};
 use serde_json::json;
 
+// tokapen: neither the drawing surface nor its studio may inherit suite connections.
+#[test]
+fn tokapen_native_services_keep_subject_selection_local() {
+    let settings = craft::settings::SettingsStore::open_with(photocraft_engine::prefs::store_options(None));
+    let services = native(None, craft::host::Wake::none(), settings);
+    assert!(services.subject_model.is_none());
+    assert!(services.open_url.is_none());
+}
+
 /// #6607: a PSD/PSB save streams the file model into the temporary file, which then holds
 /// exactly the exported bytes; a serializer error halfway leaves the old file and no
 /// temporary file behind.
