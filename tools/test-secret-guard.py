@@ -116,6 +116,7 @@ class SecretGuardTests(unittest.TestCase):
             ("e6bbb8d342514e054dda7f9d69793d2bf3c48f28", 111, 112),
             ("2088900c8ab2a556d996ece5d3e30f49fdda235d", 117, 118),
             ("9e05fbdfed65122d6f26b6a5f3b3f84284518124", 80, 80),
+            ("447291acaf721d96b8983b38e9d67883244ca964", 80, 80),
         ]
         for blob, start, end in cases:
             with self.subTest(blob=blob, line=start):
