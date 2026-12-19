@@ -836,6 +836,9 @@ fn main() -> eframe::Result {
             // Keep the in-memory theme store separate from the upstream suite.
             if child_launch {
                 app.enable_tokapen();
+            } else if let Some(own) = app_dirs::suite_themes_dir(app_dirs::current()) {
+                // Explicit control sessions can use a portable theme store. Never join the shared store by default.
+                app.open_suite(&cc.egui_ctx, Some(&own));
             }
             app.min_frame_ms = uncapped.then_some(1000.0 / 240.0);
             // Only the title bar's free gap drags the window, never the menus (mac_window.rs).
