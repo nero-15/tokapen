@@ -97,7 +97,7 @@ pub(super) struct Studio {
     query: String,
     section: Option<&'static str>,
     pub(crate) recent_pens: Vec<Pen>,
-    category: usize,
+    pub(super) category: super::model::PenGroup,
     candidate: Option<Pen>,
     sample: Option<[u8; 3]>,
     color_rails: Option<(bool, bool, bool)>,
@@ -214,7 +214,7 @@ impl State {
         } else {
             match self.scene {
                 Scene::Erase => self.scene = Scene::Drawing,
-                Scene::Gate(_) => self.cancel_gate(),
+                Scene::PaperChoice => self.scene = Scene::Home,
                 Scene::Gallery if self.store.shelf.cancel() => (),
                 Scene::Gallery if self.gallery_mode != gallery::Mode::Browse => self.gallery_mode = gallery::Mode::Browse,
                 Scene::Album => self.leave_album(),

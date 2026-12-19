@@ -16,8 +16,8 @@ mod tests {
                 let mut targets = vec![
                     layout.paper,
                     layout.library(),
-                    layout.forward(),
-                    layout.start(),
+                    layout.tool_status(),
+                    layout.track(),
                     layout.sample(),
                     layout.picker(),
                     layout.focus(),
@@ -28,6 +28,7 @@ mod tests {
                     layout.magic(),
                     layout.more(),
                 ];
+                targets.extend((0..5).map(|i| layout.category(i)));
                 targets.extend((0..4).map(|i| layout.header(i)));
                 targets.extend((0..layout.slots()).map(|i| layout.tool(i)));
                 targets.extend((0..56).map(|i| layout.color(i)));
@@ -47,7 +48,7 @@ mod tests {
         assert_eq!(layout.paper, Rect::from_min_max(pos2(160., 52.), pos2(1182., 768.)));
         assert_eq!(layout.slots(), 20);
         assert_eq!(layout.width(1).center(), pos2(683., 26.));
-        assert_eq!(layout.tool(0).width(), 70.);
+        assert_eq!(layout.tool(0).width(), 66.);
         assert_eq!(layout.color(0).width(), 44.);
         assert_eq!(layout.header(3).size(), vec2(112., 46.));
     }
@@ -154,27 +155,60 @@ impl Layout {
         Rect::from_center_size(center, vec2(60., 46.) * self.scale)
     }
 
-    pub fn tool(&self, i: usize) -> Rect {
-        if self.portrait {
-            let dx = self.bounds.width() / 8.;
-            return Rect::from_center_size(
-                self.bounds.min + vec2(dx * ((i % 8) as f32 + 0.5), (149. + 70. * (i / 8) as f32) * self.scale),
-                vec2(dx - 3. * self.scale, 66. * self.scale),
-            );
-        }
-        let rail = self.tools();
-        let step = (rail.height() - 104. * self.scale) / 10.;
-        let x = rail.left() + (i % 2) as f32 * rail.width() * 0.5 + rail.width() * 0.25;
-        let y = rail.top() + 50. * self.scale + (i / 2) as f32 * step + 0.5 * step;
-        Rect::from_center_size(pos2(x, y), vec2(rail.width() * 0.5 - 10. * self.scale, step - 4. * self.scale))
+    pub fn category(&self, index: usize) -> Rect {
+        let r = self.tools();
+        let s = self.scale;
+        let (cols, row, col) = if self.portrait {
+            (5., 0., index)
+        } else if index < 3 {
+            (3., 0., index)
+        } else {
+            (2., 1., index - 3)
+        };
+        let step = (r.width() - s) / cols;
+        Rect::from_min_size(r.min + vec2(s + col as f32 * step, (2. + 45. * row) * s), vec2(step - s, 42. * s))
     }
-    pub fn clamp_start(&self, i: usize) -> usize {
+    pub fn tool_status(&self) -> Rect {
+        if self.portrait {
+            return self.top_cell(14).union(self.top_cell(15));
+        }
+        let r = self.tools();
+        let s = self.scale;
+        Rect::from_min_size(r.left_bottom() + vec2(3., -91.) * s, vec2(r.width() - 6. * s, 42. * s))
+    }
+    pub fn grid(&self) -> Rect {
+        let mut r = self.tools();
+        r.set_top(r.top() + (if self.portrait { 46. } else { 92. }) * self.scale);
+        if !self.portrait {
+            r.set_bottom(r.bottom() - 93. * self.scale);
+        }
+        r
+    }
+    pub fn track(&self) -> Rect {
+        let mut r = self.grid();
+        r.set_left(r.right() - 20. * self.scale);
+        r.set_right(r.right() - self.scale);
+        r.shrink2(vec2(0., 2. * self.scale))
+    }
+    pub fn tool(&self, i: usize) -> Rect {
+        let r = self.grid();
         let cols = self.columns();
-        let count = super::super::model::PEN_COUNT.saturating_sub(self.slots());
-        (i / cols).min(count.div_ceil(cols)) * cols
+        let step = vec2((self.track().left() - r.left()) / cols as f32, self.row_height());
+        let center = r.min + vec2((i % cols) as f32 + 0.5, (i / cols) as f32 + 0.5) * step;
+        Rect::from_center_size(center, step - vec2(4., 4.) * self.scale)
+    }
+    fn rows(&self) -> usize {
+        if self.portrait { 2 } else { (self.grid().height() / (53. * self.scale)).floor().clamp(10., 22.) as usize }
+    }
+    pub fn row_height(&self) -> f32 {
+        self.grid().height() / self.rows() as f32
+    }
+    pub fn clamp_start(&self, i: usize, count: usize) -> usize {
+        let cols = self.columns();
+        (i / cols).min(count.saturating_sub(self.slots()).div_ceil(cols)) * cols
     }
     pub fn slots(&self) -> usize {
-        if self.portrait { 16 } else { 20 }
+        self.rows() * self.columns()
     }
     pub fn columns(&self) -> usize {
         if self.portrait { 8 } else { 2 }
@@ -196,23 +230,16 @@ impl Layout {
     }
     fn shelf_button(&self, index: usize) -> Rect {
         if self.portrait {
-            return self.top_cell([13, 4, 14, 15][index]);
+            return self.top_cell([13, 4][index]);
         }
         let r = self.tools();
         let step = r.width() * 0.5;
-        let y = if index < 2 { r.top() + 25. * self.scale } else { r.bottom() - 27. * self.scale };
+        let y = r.bottom() - 25. * self.scale;
         Rect::from_center_size(pos2(r.left() + ((index % 2) as f32 + 0.5) * step, y), vec2(step - 6. * self.scale, 42. * self.scale))
     }
     pub fn library(&self) -> Rect {
         self.shelf_button(0)
     }
-    pub fn start(&self) -> Rect {
-        self.shelf_button(2)
-    }
-    pub fn forward(&self) -> Rect {
-        self.shelf_button(3)
-    }
-
     pub fn workspace(&self, kit: &super::super::model::Kit) -> Rect {
         let mut pane = self.paper;
         let tools = kit.focused || kit.hide_tools;

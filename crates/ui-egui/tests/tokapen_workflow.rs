@@ -174,38 +174,12 @@ fn desktop_with_session(services: Services, session: Session) -> App {
 }
 
 fn enter_adult(h: &mut App) {
-    pass_gate(h, "大人用　2秒長押し");
-}
-
-fn pass_gate(h: &mut App, label: &str) {
-    let gate = h.query_all_by_label_contains(label).next().unwrap().rect().center();
-    h.event(Event::PointerMoved(gate));
-    h.run_steps(1);
-    pointer(h, gate, true);
-    for _ in 0..50 {
-        if h.query_all_by_label("OK").next().is_some() {
-            break;
-        }
-        h.run_steps(1);
-    }
-    assert!(h.query_all_by_label("OK").next().is_some(), "long press should reach the keypad");
-    let answer = h
-        .output()
-        .shapes
-        .iter()
-        .find_map(|clipped| {
-            let egui::Shape::Text(text) = &clipped.shape else { return None };
-            let (left, right) = text.galley.text().strip_suffix(" = ？")?.split_once(" × ")?;
-            Some(left.parse::<u8>().ok()? * right.parse::<u8>().ok()?)
-        })
-        .expect("visible multiplication prompt");
-    pointer(h, gate, false);
-    for digit in answer.to_string().chars() {
-        click(h, &digit.to_string());
-    }
-    click(h, "OK");
-    // Allow the newly opened desktop and modal to settle before measuring a button.
-    h.run_steps(8);
+    click(h, "スタジオ");
+    h.run_steps(5);
+    assert!(h.query_all_by_label("子ども画面へ").next().is_some());
+    assert!(h.query_all_by_label("右に90度回転").next().is_none());
+    click(h, "機能一覧");
+    h.run_steps(5);
 }
 
 fn search_rotation(h: &mut App) {
@@ -230,10 +204,12 @@ fn no_image_explains_how_to_start() {
     std::fs::File::create_new(&blocked).unwrap();
     h.get_by_label("作品").click_accesskit();
     h.run_steps(4);
-    h.query_all_by_label_contains("大人用　2秒長押し").next().unwrap().click_accesskit();
-    h.run_steps(45);
-    assert!(h.query_all_by_label("OK").next().is_none(), "a click is not a hold");
-    enter_adult(&mut h);
+    h.get_by_label("スタジオ").click_accesskit();
+    h.run_steps(7);
+    assert!(h.query_all_by_label("子ども画面へ").next().is_some());
+    assert!(h.query_all_by_label("画像を開く").next().is_some());
+    click(&mut h, "機能一覧");
+    h.run_steps(4);
     std::fs::remove_file(blocked).unwrap();
     for filtered in [false, true] {
         if filtered {
@@ -352,7 +328,8 @@ fn gallery_to_photo_and_back() {
     assert!(h.query_all_by_label_contains("sample.png").next().is_none());
     assert!(h.state().session.documents().iter().any(|st| st.doc.id == source && st.is_dirty()));
     enter_adult(&mut h);
-    click(&mut h, "このタブを選ぶ");
+    // Re-entering Studio resumes the unsaved tab directly.
+    assert!(h.query_all_by_label("別名で保存する").next().is_some());
     assert_eq!(h.state().session.active().unwrap().doc.id, source);
     // A failed Save As leaves the same tab and identity available for another attempt.
     let original_path = h.state().session.active().unwrap().path.clone();
@@ -374,8 +351,9 @@ fn gallery_to_photo_and_back() {
     }
     assert!(!h.state().dialog_open());
     assert!(h.state().session.active().is_some_and(|s| s.doc.id == source && s.is_dirty()));
-    click(&mut h, "機能一覧");
-    click(&mut h, "こどもがめんへ");
+    click(&mut h, "子ども画面へ");
+    assert!(h.query_all_by_label("子ども画面へ").next().is_none());
+    assert!(h.query_all_by(|n| n.author_id() == Some("draw.home")).next().is_some());
     assert!(h.query_all_by_label_contains("sample.png").next().is_none());
     assert_ne!(h.state().session.active().unwrap().doc.id, source);
     drop(h);
@@ -465,8 +443,13 @@ fn folder_to_ink_to_pdf() {
         expected.push((path, bytes));
     }
     let mut h = desktop(Services { files: Some(files.clone()), ..Default::default() });
-    pass_gate(&mut h, "写真を追加");
-    click(&mut h, "フォルダごと選ぶ");
+    click(&mut h, "写真を選ぶ");
+    assert_eq!(files.open(), 1);
+    files.answer(Picked::Cancelled).unwrap();
+    h.run_steps(6);
+    assert!(h.query_all_by_label("子ども画面へ").next().is_none());
+    assert!(h.query_all_by_label("新しく描く").next().is_some());
+    click(&mut h, "フォルダから追加");
     assert_eq!(files.open(), 1);
     files.answer(Picked::Paths(vec![originals.path().to_owned()])).unwrap();
     wait_for(&mut h, "候補 2 枚　選択中 0 枚");
@@ -522,10 +505,17 @@ fn vehicle_coloring_after_restart() {
     let mut h = desktop_with_session(Default::default(), session);
     assert!(h.query_all_by_label_contains("private-adult").next().is_none());
     assert!(h.query_all_by_label("つづきから").next().is_some());
+    for label in ["海の中", "京急 2100形と海", "恐竜の島"] {
+        assert!(h.query_all_by_label(label).next().is_some(), "{label}");
+    }
+    click(&mut h, "すべて見る →");
+    assert!(h.query_all_by_label("すべて 30").next().is_some());
+    click(&mut h, "← 戻る");
     click(&mut h, "京急 2100形と海");
-    click(&mut h, "背景 20");
+    assert!(h.query_all_by_label("京急 1000形の夕焼け").next().is_some());
+    click(&mut h, "冒険・宇宙 5");
     assert!(h.query_all_by_label("恐竜の島").next().is_some());
-    for name in ["乗り物 10", "トヨタ プリウスと未来の街", "ぬりえ", "新しいぬりえを作る"] {
+    for name in ["車 6", "トヨタ プリウスと未来の街", "ぬりえ", "新しいぬりえを作る"] {
         click(&mut h, name);
     }
     click_at(&mut h, egui::pos2(525., 421.));

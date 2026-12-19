@@ -1,25 +1,31 @@
 //! Move between child screens only after checkpointing the current drawing.
-use super::{Scene, State, gallery, home, model::Gate};
+use super::{Scene, State, gallery, home};
 use crate::PhotocraftApp;
 use egui::{Context, Ui};
 
 impl State {
-    pub(super) fn leave_gate(&mut self, from_album: bool) -> Scene {
-        if std::mem::take(&mut self.gate_home) {
-            Scene::Home
-        } else if from_album {
-            self.album.return_scene()
-        } else {
-            Scene::Gallery
+    fn enter_studio(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
+        self.error = None;
+        self.keys.clear();
+        self.adult_menu = Default::default();
+        if let Some(index) = self.pending_adult(app) {
+            app.session.set_active(index);
+            app.sync_views();
         }
-    }
-    pub(super) fn cancel_gate(&mut self) {
-        let requested = std::mem::take(&mut self.import_requested);
-        self.scene = self.leave_gate(requested);
+        if app.session.active().is_some() {
+            app.ui.chrome.home = None;
+        }
+        self.studio.unsaved = false;
+        self.replay = Default::default();
+        self.fill = None;
+        self.scene = Scene::Adult;
+        app.child_canvas = false;
+        ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        ctx.request_repaint();
     }
 
     pub(super) fn go_gallery(&mut self, app: &mut PhotocraftApp) -> Result<(), String> {
-        // Keep the current tab even on failure so the adult gate and "back"
+        // Keep the current tab even on failure so the studio and "back"
         // stay reachable. Opening, replacing or copying still requires a save.
         self.gallery_mode = gallery::Mode::Browse;
         self.scene = Scene::Gallery;
@@ -61,7 +67,7 @@ impl State {
     }
 
     pub(super) fn show_home(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
-        let current = app.session.active().is_some();
+        let current = self.has_active_paper(app) && app.session.active().is_some_and(|st| st.path.is_some() || st.history.can_redo() || st.is_dirty());
         let path = app.session.active().and_then(|st| st.path.as_deref()).and_then(|p| std::path::Path::new(p).parent());
         let can_resume = current || self.store.has_art();
         let Some(action) = home::show(ui, &mut self.store, path, can_resume) else { return Ok(()) };
@@ -69,6 +75,7 @@ impl State {
         ui.ctx().request_repaint();
         match action {
             home::Action::New => self.new_paper(app)?,
+            home::Action::Papers => self.scene = Scene::PaperChoice,
             home::Action::Resume if current && (!self.store.has_art() || app.session.active().is_some_and(|st| st.path.is_some() || st.history.can_redo())) => {
                 self.resume(app)?
             }
@@ -78,21 +85,19 @@ impl State {
                 }
             }
             home::Action::Gallery => self.go_gallery(app)?,
-            home::Action::Album | home::Action::Vehicles => {
-                self.album.browse(action == home::Action::Vehicles);
+            home::Action::Album | home::Action::Backgrounds => {
+                self.album.browse(action == home::Action::Backgrounds);
                 self.scene = Scene::Album;
             }
             home::Action::Background(i) => {
-                self.album.browse(i >= 20);
+                self.album.browse(true);
+                self.album.reveal(i);
                 self.album.choose_background(ui.ctx(), i)?;
                 self.scene = Scene::Album
             }
             home::Action::Reference => self.start_reference(app, ui.ctx(), super::backgrounds::reference().ok_or("お手本を開けません")?)?,
-            home::Action::Adult => {
-                self.gate_home = true;
-                self.scene = Scene::Gate(Gate::new((ui.input(|i| i.time) * 1000.) as u64));
-            }
-            home::Action::Import => self.request_import(app, ui.ctx())?,
+            home::Action::Adult => self.enter_studio(app, ui.ctx()),
+            home::Action::Import(source) => self.request_import(app, ui.ctx(), source)?,
             home::Action::Pen(pen) => {
                 self.new_paper(app)?;
                 self.kit.select(pen);
@@ -109,7 +114,7 @@ impl State {
         self.error = None;
         ui.ctx().request_repaint();
         match action {
-            gallery::Action::Adult => self.scene = Scene::Gate(Gate::new((ui.input(|i| i.time) * 1000.) as u64)),
+            gallery::Action::Adult => self.enter_studio(app, ui.ctx()),
             gallery::Action::Export(path) => self.exporter.open_doc(self.store.snapshot(&path)?.into(), ui.ctx())?,
             gallery::Action::Copy(path) => self.open_copy(path, ui.ctx())?,
             gallery::Action::Batch(paths) => self.exporter.open_batch(paths, ui.ctx())?,

@@ -1,5 +1,6 @@
 use super::super::mix::Command;
-use super::super::model::{Kit, PEN_COUNT, Pen, TOOLS, shelf};
+use super::super::model::{Kit, PEN_COUNT, Pen, PenGroup, TOOLS};
+use super::super::studio::Studio;
 use super::{
     Action, COLORS, INK, NAMES, PANEL, SELECTED, SUN, WHITE, check_color,
     icons::{focus_icon, glyph, mix_icon, replay_icon, tool_icon},
@@ -70,8 +71,8 @@ impl Action {
             Action::Replay => ("再生", "みる"),
             Action::Export => ("書き出し", "かきだす"),
             Action::Library => ("筆一覧", "ふでいちらん"),
-            Action::Start => ("基本へ", "きほんへ"),
-            Action::Forward => ("次の筆", "つぎへ"),
+            Action::Group(group) => return group.label(kit.kana),
+            Action::Unmask => ("型を外す", "かたをはずす"),
             Action::Recent if kit.showing_color => ("色一覧に戻る", "いろにもどる"),
             Action::Recent => ("最近の色", "さいきんのいろ"),
             Action::Custom(_) => ("作った色", "つくったいろ"),
@@ -240,71 +241,75 @@ pub(in crate::tokapen) fn pen_name(pen: Pen, kana: bool) -> &'static str {
     }
     LABELS[pen as usize]
 }
-fn tools(ui: &Ui, kit: &Kit, layout: &Layout, color_layer: bool) -> Option<Action> {
+fn tools(ui: &Ui, kit: &Kit, layout: &Layout, color_layer: bool, studio: &Studio) -> Option<Action> {
     let s = layout.scale;
     let mut action = None;
-    for (r, id, command) in [
-        (layout.library(), "draw.library", Action::Library),
-        (layout.magic(), "draw.magic", Action::Magic),
-        (layout.start(), "draw.basic", Action::Start),
-        (layout.forward(), "draw.next", Action::Forward),
-    ] {
+    for (i, group) in PenGroup::ALL.into_iter().enumerate() {
+        let r = layout.category(i);
+        let name = group.label(kit.kana);
+        let id = ["shelf.all", "shelf.basic", "shelf.effects", "shelf.recent", "shelf.favorites"][i];
+        let active = studio.category == group;
+        if control(ui, r, id, name, if active { SELECTED } else { WHITE }, Some(active), s) {
+            action = Some(Action::Group(group));
+        }
+        let font = (15. * s).max(10.).min((r.width() - 5. * s) / name.chars().count() as f32);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, name, FontId::proportional(font), INK);
+    }
+    for (r, id, command) in [(layout.library(), "draw.library", Action::Library), (layout.magic(), "draw.magic", Action::Magic)] {
         let label = command.label(kit);
-        if control(ui, r, id, label, if id == "draw.library" { SELECTED } else { WHITE }, None, s) {
+        if control(ui, r, id, label, WHITE, None, s) {
             action = Some(command);
         }
-        let size = (15. * s).max(10.).min((r.width() - 3. * s) / label.chars().count() as f32);
-        let mut center = r.center();
-        if matches!(id, "draw.basic" | "draw.next") {
-            let pen = if id == "draw.basic" {
-                pen_name(kit.pen, kit.kana)
-            } else {
-                match (kit.kana, color_layer) {
-                    (true, true) => "いろぬり",
-                    (true, false) => "せん",
-                    (false, true) => "色ぬり",
-                    (false, false) => "線画",
-                }
-            };
-            center.y += 8. * s;
-            ui.painter().text(
-                r.center() - vec2(0., 10.) * s,
-                Align2::CENTER_CENTER,
-                pen,
-                FontId::proportional((11. * s).min((r.width() - 4. * s) / pen.chars().count() as f32)),
-                INK,
-            );
-        }
-        ui.painter().text(center, Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
+        let size = (15. * s).max(10.).min((r.width() - 4. * s) / label.chars().count() as f32);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
     }
-    for slot in 0..layout.slots() {
-        let Some(pen) = shelf(kit.first_pen + slot) else { break };
+    let status = layout.tool_status();
+    if kit.studio.stencil.is_some() {
+        let label = Action::Unmask.label(kit);
+        if control(ui, status, "shelf.unmask", label, SUN, None, s) {
+            action = Some(Action::Unmask);
+        }
+        ui.painter().text(status.center(), Align2::CENTER_CENTER, label, FontId::proportional(16. * s), INK);
+    } else {
+        let layer = match (kit.kana, color_layer) {
+            (true, true) => "いろぬり",
+            (true, false) => "せん",
+            (false, true) => "色ぬり",
+            (false, false) => "線画",
+        };
+        let caption = format!("{} ・ {layer}", pen_name(kit.pen, kit.kana));
+        let size = (14. * s).max(10.).min((status.width() - 4. * s) / caption.chars().count() as f32);
+        ui.painter().text(status.center(), Align2::CENTER_CENTER, caption, FontId::proportional(size), INK);
+    }
+    let pens = studio.pens(kit);
+    kit.shelf.show_bar(ui, layout, pens.len());
+    if pens.is_empty() {
+        let message = match (studio.category, kit.kana) {
+            (PenGroup::Recent, true) => "つかった ふで\nが ならぶよ",
+            (PenGroup::Recent, false) => "使った筆が\n並びます",
+            (_, true) => "ふでいちらんで\n☆をおそう",
+            (_, false) => "筆一覧で☆を\n押して登録",
+        };
+        ui.painter().text(layout.grid().center(), Align2::CENTER_CENTER, message, FontId::proportional(14. * s), INK);
+    }
+    for (slot, &pen) in pens.iter().skip(kit.shelf.first).take(layout.slots()).enumerate() {
         let name = pen_name(pen, kit.kana);
         let id = format!("tool.{pen:?}").to_ascii_lowercase();
         let r = layout.tool(slot);
-        let selected = kit.pen == pen || kit.studio.stencil == Some(pen);
-        let enabled = kit.studio.available(pen);
-        if !enabled {
-            state_hit(ui, r, &id, "塗り直し、先に黒い紙を選ぶ", false, None);
-        } else if control(ui, r, &id, name, if selected { SELECTED } else { WHITE }, Some(selected), s) {
+        let selected = kit.studio.stencil.unwrap_or(kit.pen) == pen;
+        if control(ui, r, &id, name, if selected { SELECTED } else { WHITE }, Some(selected), s) && !kit.shelf.dragging {
             action = Some(Action::Tool(pen));
         }
         let c = r.center() - vec2(0., 8.) * s;
         if pen.is_magic() {
-            let width = (r.width() - 10. * s).min(62. * s);
+            let width = (r.width() - 8. * s).min(62. * s);
             super::magic::thumbnail(ui, pen, Rect::from_center_size(c, vec2(width, width / 3.)));
         } else {
             tool_icon(ui.painter(), c, 0.42 * s, pen);
         }
-        let name = if !enabled {
-            "黒紙専用"
-        } else if name == "かみふぶき" && r.width() < 55. {
-            "ふぶき"
-        } else {
-            name
-        };
+        let name = if name == "かみふぶき" && r.width() < 55. { "ふぶき" } else { name };
         let font = (14. * s).max(10.).min((r.width() - 3. * s) / name.chars().count() as f32);
-        ui.painter().text(r.center_bottom() - vec2(0., 13.) * s, Align2::CENTER_CENTER, name, FontId::proportional(font), INK);
+        ui.painter().text(r.center_bottom() - vec2(0., 11.) * s, Align2::CENTER_CENTER, name, FontId::proportional(font), INK);
     }
     action
 }
@@ -449,9 +454,10 @@ fn mixing(ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
 
 #[cfg(test)]
 pub(super) fn show(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Action> {
-    show_recent(app, ui, kit, layout, &[])
+    show_recent(app, ui, kit, layout, &Studio::default())
 }
-pub(super) fn show_recent(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout, recent: &[[u8; 3]]) -> Option<Action> {
+pub(super) fn show_recent(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout, studio: &Studio) -> Option<Action> {
+    let recent = &studio.recent;
     if kit.mixing() {
         return palette(ui, kit, layout, recent);
     }
@@ -461,7 +467,7 @@ pub(super) fn show_recent(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layo
     }
     let color_layer =
         app.session.active().and_then(|st| st.active_layer.and_then(|id| st.doc.layer(id))).is_some_and(|layer| layer.name == crate::tokapen::paper::COLOR);
-    let pens = if kit.hide_tools { None } else { tools(ui, kit, layout, color_layer) };
+    let pens = if kit.hide_tools { None } else { tools(ui, kit, layout, color_layer, studio) };
     let colors = if kit.hide_palette { None } else { palette(ui, kit, layout, recent) };
     top.or(pens).or(colors)
 }

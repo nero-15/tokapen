@@ -1,7 +1,7 @@
 //! One shelf for approved photos, local backgrounds and vehicles.
 use super::*;
 use crate::tokapen::{
-    gallery,
+    home,
     screen::{self, EDGE, INK, SELECTED, SUN},
 };
 use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, pos2};
@@ -9,12 +9,17 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, StrokeKind, pos2};
 const WHITE: Color32 = Color32::WHITE;
 const BLUE: Color32 = Color32::from_rgb(20, 104, 151);
 const LINE: Color32 = Color32::from_rgb(191, 215, 227);
-const THEMES: &[(&str, usize, usize)] = &[("海と空", 0, 5), ("季節と自然", 5, 5), ("まちと乗り物", 10, 5), ("物語", 15, 5)];
-const VEHICLES: &[(&str, usize, usize)] = &[("京急", 20, 4), ("日産", 24, 3), ("トヨタ", 27, 3)];
+use backgrounds::Topic;
 
 fn title(ui: &Ui, r: Rect, label: &str, size: f32) {
     let width = r.width() / (label.chars().count() as f32 + 0.5);
-    ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size.min(width)), INK);
+    ui.painter().text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        label,
+        if size >= 21. { crate::tokapen::typography::heading(ui, size.min(width)) } else { FontId::proportional(size.min(width)) },
+        INK,
+    );
 }
 
 fn image(ui: &Ui, r: Rect, texture: &TextureHandle) {
@@ -39,7 +44,7 @@ fn photo_guide(ui: &Ui, panel: Rect, s: f32, drawing: bool) {
     let step = (panel.height() / 5.).min(93. * s);
     let top = panel.center() - vec2(0., 2. * step);
     let p = ui.painter();
-    p.text(top, Align2::CENTER_CENTER, "写真の使い方", FontId::proportional(21. * s), INK);
+    p.text(top, Align2::CENTER_CENTER, "写真の使い方", crate::tokapen::typography::heading(ui, 21. * s), INK);
     for (i, (tool, name, hint)) in rows.into_iter().enumerate() {
         let center = top + vec2(0., (i + 1) as f32 * step);
         let left = center - vec2(136. * s, 0.);
@@ -60,6 +65,9 @@ fn slot(row: Rect, i: usize, cols: usize, gap: f32) -> Rect {
 
 fn option(ui: &Ui, r: Rect, id: &str, label: &str, selected: bool) -> bool {
     let response = screen::state_hit(ui, r, id, label, true, Some(selected));
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     let stroke = if response.has_focus() {
         Stroke::new(3., INK)
     } else if selected || response.hovered() {
@@ -74,6 +82,9 @@ fn option(ui: &Ui, r: Rect, id: &str, label: &str, selected: bool) -> bool {
 
 fn tile(ui: &Ui, r: Rect, name: &str, id: &str, selected: bool, texture: Option<&TextureHandle>, s: f32) -> bool {
     let response = screen::state_hit(ui, r, id, name, texture.is_some(), Some(selected));
+    if response.gained_focus() {
+        response.scroll_to_me(None);
+    }
     let stroke = if response.has_focus() {
         Stroke::new(3., INK)
     } else if selected {
@@ -114,7 +125,7 @@ impl Layout {
         let mut body = area.shrink(15. * s);
         let row = Rect::from_min_size(body.min, vec2(body.width(), 46. * s));
         let back = Rect::from_min_size(row.min, vec2(94. * s, row.height()));
-        let add = Rect::from_min_size(row.right_top() - vec2(212. * s, 0.), vec2(212. * s, row.height()));
+        let add = Rect::from_min_size(row.right_top() - vec2(288. * s, 0.), vec2(288. * s, row.height()));
         let heading = Rect::from_min_max(back.right_top(), pos2(if portrait { add.left() } else { back.right() + 170. * s }, row.bottom()));
         let tabs = if portrait { row.translate(vec2(0., 56. * s)) } else { Rect::from_min_max(heading.right_top(), add.left_bottom() - vec2(12. * s, 0.)) };
         body.set_top(tabs.bottom() + 12. * s);
@@ -133,42 +144,67 @@ impl Layout {
 
 impl Album {
     fn tabs(&mut self, ui: &Ui, l: &Layout) -> Result<(), String> {
-        let labels =
-            [(Tab::Photos, "写真", "album.photos"), (Tab::Backgrounds, "背景 20", "album.backgrounds"), (Tab::Vehicles, "乗り物 10", "album.vehicles")];
+        let labels = [(Tab::Photos, "写真", "album.photos"), (Tab::Backgrounds, "背景", "album.backgrounds")];
         for (i, (tab, name, id)) in labels.into_iter().enumerate() {
-            if option(ui, slot(l.tabs, i, 3, 6. * l.s), id, name, self.tab == tab) && self.tab != tab {
+            if option(ui, slot(l.tabs, i, labels.len(), 6. * l.s), id, name, self.tab == tab) && self.tab != tab {
                 self.choice = None;
                 self.tab = tab;
                 ui.ctx().request_repaint();
             }
         }
-        if self.choice.is_none() {
-            match self.tab {
-                Tab::Photos => {}
-                Tab::Backgrounds => self.choose_background(ui.ctx(), self.last_background)?,
-                Tab::Vehicles => self.choose_background(ui.ctx(), self.last_vehicle)?,
-            }
+        if self.choice.is_none() && self.tab == Tab::Backgrounds {
+            self.choose_background(ui.ctx(), self.last_background)?;
         }
         Ok(())
     }
 
-    fn backgrounds(&mut self, ui: &Ui, l: &Layout) -> Result<(), String> {
-        let list = if self.tab == Tab::Vehicles { VEHICLES } else { THEMES };
-        let pitch = l.shelf.height() / list.len() as f32;
-        for (line, &(theme, start, count)) in list.iter().enumerate() {
-            let point = l.shelf.min + vec2(0., pitch * line as f32);
-            ui.painter().text(point + vec2(3., 11.) * l.s, Align2::LEFT_CENTER, theme, FontId::proportional(15. * l.s), INK);
-            let row = Rect::from_min_size(point + vec2(0., 23. * l.s), vec2(l.shelf.width(), pitch - 28. * l.s));
-            for i in 0..count {
-                let index = start + i;
-                let name = backgrounds::NAMES[index];
-                let texture = backgrounds::thumbnail(ui.ctx(), index);
-                let selected = self.choice.as_ref().is_some_and(|c| c.subject == Subject::Background(index));
-                let r = slot(row, i, count, 7. * l.s);
-                if tile(ui, r, name, &format!("album.background.{index}"), selected, texture.as_ref(), l.s) && !selected {
-                    self.choose_background(ui.ctx(), index)?;
-                }
+    fn backgrounds(&mut self, ui: &mut Ui, l: &Layout) -> Result<(), String> {
+        let mut list = l.shelf;
+        let cols = if list.width() < 670. * l.s { 4 } else { 7 };
+        let gap = 6. * l.s;
+        let height = 44. * l.s;
+        for (i, (topic, label)) in Topic::LIST.into_iter().enumerate() {
+            let row = Rect::from_min_size(list.min + vec2(0., (i / cols) as f32 * (height + gap)), vec2(list.width(), height));
+            let name = format!("{label} {}", topic.items().count());
+            if option(ui, slot(row, i % cols, cols, gap), &format!("album.topic.{topic:?}"), &name, self.topic == topic) && self.topic != topic {
+                self.topic = topic;
+                self.choice = None;
+                let first = topic.items().next().ok_or(FAILED)?;
+                self.choose_background(ui.ctx(), first)?;
+                self.reveal_selection = true;
             }
+        }
+        list.set_top(list.top() + (height + gap) * Topic::LIST.len().div_ceil(cols) as f32);
+        let mut panel = ui.new_child(egui::UiBuilder::new().max_rect(list));
+        panel.set_clip_rect(list.intersect(ui.clip_rect()));
+        let mut picked = None;
+        let indices: Vec<_> = self.topic.items().collect();
+        egui::ScrollArea::vertical()
+            .id_salt(("album.grid", self.topic))
+            .auto_shrink([false, false])
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .show(&mut panel, |ui| {
+                let columns = ((ui.available_width() / (150. * l.s)).floor() as usize).clamp(3, 5);
+                let width = ui.available_width();
+                let h = (width / columns as f32 * 0.70 + 23. * l.s).min(200. * l.s);
+                for items in indices.chunks(columns) {
+                    let (row, _) = ui.allocate_exact_size(vec2(width, h), egui::Sense::hover());
+                    for (col, &index) in items.iter().enumerate() {
+                        let r = slot(row, col, columns, gap);
+                        let texture = backgrounds::thumbnail(ui.ctx(), index);
+                        let selected = self.choice.as_ref().is_some_and(|c| c.subject == Subject::Background(index));
+                        if selected && self.reveal_selection {
+                            ui.scroll_to_rect(r, Some(egui::Align::Center));
+                        }
+                        if tile(ui, r, backgrounds::NAMES[index], &format!("album.background.{index}"), selected, texture.as_ref(), l.s) && !selected {
+                            picked = Some(index);
+                        }
+                    }
+                }
+            });
+        self.reveal_selection = false;
+        if let Some(index) = picked {
+            self.choose_background(ui.ctx(), index)?;
         }
         Ok(())
     }
@@ -176,7 +212,7 @@ impl Album {
     fn photos(&mut self, ui: &Ui, l: &Layout) -> Result<(), String> {
         let s = l.s;
         if self.load(ui.ctx()).is_err() {
-            title(ui, l.shelf, "写真を読み込めません。大人に確認してください。", 19. * s);
+            title(ui, l.shelf, "写真を読み込めません。保存先を確認してください。", 19. * s);
             return Ok(());
         }
         let ids = self.ids.as_deref().unwrap_or_default();
@@ -184,12 +220,13 @@ impl Album {
             let area = l.shelf;
             let heading = Rect::from_center_size(area.center() - vec2(0., 126.) * s, vec2(area.width(), 38. * s));
             title(ui, heading, "まだ写真がありません", 23. * s);
-            title(ui, heading.translate(vec2(0., 36. * s)), "大人と一緒に「フォルダから追加」を長押ししてください。", 16. * s);
+            title(ui, heading.translate(vec2(0., 36. * s)), "写真かフォルダを選ぶと、ここに追加できます。", 16. * s);
             let row = Rect::from_center_size(area.center() + vec2(0., 42.) * s, vec2(area.width() * 0.88, 174. * s));
-            for (i, (name, index)) in [("背景 20枚を見る", self.last_background), ("乗り物 10枚を見る", self.last_vehicle)].into_iter().enumerate()
-            {
+            for (i, (name, topic)) in [("海・自然", Topic::Nature), ("冒険・宇宙", Topic::Adventure)].into_iter().enumerate() {
+                let index = topic.items().next().ok_or(FAILED)?;
                 let texture = backgrounds::thumbnail(ui.ctx(), index);
                 if tile(ui, slot(row, i, 2, 15. * s), name, &format!("album.empty.{i}"), false, texture.as_ref(), s) {
+                    self.reveal(index);
                     self.choose_background(ui.ctx(), index)?;
                     break;
                 }
@@ -293,13 +330,18 @@ impl State {
             return Ok(());
         }
         title(ui, l.heading, "写真と背景", 22. * l.s);
-        if gallery::adult_hold(ui, l.add, "album.import", "フォルダから追加　2秒長押し") {
-            return self.request_import(app, ui.ctx());
+        let photo = Rect::from_min_size(l.add.min, vec2(116. * l.s, l.add.height()));
+        let folder = Rect::from_min_max(photo.right_top() + vec2(7. * l.s, 0.), l.add.max);
+        if home::button(ui, photo, "album.files", "写真を選ぶ", WHITE, 16. * l.s) {
+            return self.request_import(app, ui.ctx(), Source::Files);
+        }
+        if home::button(ui, folder, "album.import", "フォルダから追加", SELECTED, 16. * l.s) {
+            return self.request_import(app, ui.ctx(), Source::Folder);
         }
         self.album.tabs(ui, &l)?;
         match self.album.tab {
             Tab::Photos => self.album.photos(ui, &l)?,
-            Tab::Vehicles | Tab::Backgrounds => self.album.backgrounds(ui, &l)?,
+            Tab::Backgrounds => self.album.backgrounds(ui, &l)?,
         }
         if self.album.preview(ui, &l)? {
             self.confirm_choice(app, ui.ctx())?;
@@ -313,7 +355,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn keyboard_focus_reaches_all_ten_vehicle_tiles_and_enter_previews_the_last() {
+    fn keyboard_focus_reaches_all_thirty_backgrounds_and_enter_previews_the_last() {
         use egui_kittest::{
             Harness,
             kittest::{NodeT, Queryable},
@@ -330,7 +372,7 @@ mod tests {
             album,
         );
         let mut visited = std::collections::HashSet::new();
-        for _ in 0..22 {
+        for _ in 0..78 {
             harness.key_press(egui::Key::Tab);
             harness.run_steps(2);
             let focused = harness.root().query_all(egui_kittest::kittest::by()).find(|node| node.is_focused()).and_then(|n| n.accesskit_node().label());
@@ -338,21 +380,19 @@ mod tests {
                 && let Some(index) = backgrounds::NAMES.iter().position(|&n| n == name)
             {
                 visited.insert(index);
-                if index == 29 && visited.len() == 10 {
+                if index == 29 && visited.len() == 30 {
                     break;
                 }
             }
         }
-        assert_eq!(visited.len(), 10);
+        assert_eq!(visited.len(), 30);
         harness.key_press(egui::Key::Enter);
         harness.run_steps(2);
         assert!(harness.state().choice.as_ref().is_some_and(|choice| choice.subject == Subject::Background(29)));
     }
 
     #[test]
-    fn every_group_is_reachable_without_scrolling_even_on_a_small_screen() {
-        let ids: Vec<_> = THEMES.iter().chain(VEHICLES).flat_map(|&(_, first, n)| first..first + n).collect();
-        assert_eq!(ids, (0..30).collect::<Vec<_>>());
+    fn category_and_preview_fit_without_covering_the_back_button() {
         for (w, h) in [(1366., 768.), (1024., 640.), (800., 600.), (600., 800.), (480., 730.)] {
             let area = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let l = Layout::new(area);

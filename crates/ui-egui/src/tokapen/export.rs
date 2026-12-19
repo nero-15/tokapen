@@ -288,7 +288,7 @@ impl Exporter {
                 p.panel.prompt(ui, &mut self.remembered, p.kind);
                 return;
             }
-            match p.ui(ui, &self.remembered) {
+            match p.ui(ui, &mut self.remembered) {
                 view::Action::Back => self.back(),
                 view::Action::Choose => {
                     p.choosing = true;
@@ -349,7 +349,7 @@ fn button(label: &str, on: bool) -> egui::Button<'static> {
         .min_size(vec2(60., 38.))
 }
 fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).color(INK).size(20.).strong());
+    ui.label(RichText::new(text).color(INK).font(super::typography::heading(ui, 20.)));
 }
 fn option(ui: &mut Ui, label: &str, on: bool) -> bool {
     ui.add(button(label, on)).clicked()

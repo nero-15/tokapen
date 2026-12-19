@@ -108,6 +108,27 @@ fn workflow(width: f32) {
     assert_eq!(target(&h, "library.star.Chalk").selected, Some(Toggled::True));
     click(&mut h, "library.back");
     assert_eq!(target(&h, "tool.ink").selected, Some(Toggled::True));
+    click(&mut h, "shelf.favorites");
+    assert_eq!(target(&h, "tool.chalk").selected, Some(Toggled::False));
+    assert!(h.query_all_by(|n| n.author_id() == Some("shelf.scroll")).next().is_none());
+    click(&mut h, "shelf.all");
+    let bar = target(&h, "shelf.scroll").rect;
+    assert!(bar.right() < target(&h, "tokapen.paper").rect.left());
+    let pos = bar.center_bottom() - vec2(0., 1.);
+    for pressed in [true, false] {
+        h.event(Event::PointerMoved(pos));
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Default::default() });
+        h.run_steps(2);
+    }
+    click(&mut h, "tool.swirl");
+    assert_eq!(target(&h, "tool.swirl").selected, Some(Toggled::True));
+    assert!(target(&h, "tokapen.paper").rect.is_positive());
+    assert!(h.query_all_by(|n| n.author_id() == Some("magic.tab.11")).next().is_none());
+    history(&h, false, false);
+    assert_eq!(pixel(&h)[3], 0.);
+    click(&mut h, "shelf.basic");
+    click(&mut h, "tool.ink");
+    click(&mut h, "shelf.all");
     click(&mut h, "draw.library");
     click(&mut h, "library.star.Chalk");
     assert_eq!(target(&h, "library.star.Chalk").selected, Some(Toggled::False));

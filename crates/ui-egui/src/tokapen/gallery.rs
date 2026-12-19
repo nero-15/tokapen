@@ -165,78 +165,6 @@ impl Layout {
     }
 }
 
-pub(super) fn gate_hold(input: &egui::InputState, rect: Rect, mut start: Option<f64>) -> Option<(f64, bool)> {
-    use egui::{Event, PointerButton};
-    if !input.focused || input.events.iter().any(|e| matches!(e, Event::WindowFocused(false))) {
-        return None;
-    }
-    for event in &input.events {
-        match *event {
-            Event::PointerButton { button: PointerButton::Primary, pos, pressed: true, .. } => {
-                start = rect.contains(pos).then_some(input.time);
-            }
-            Event::PointerButton { button: PointerButton::Primary, pos, pressed: false, .. } => {
-                // A release may be the first repaint after the two-second deadline.
-                // Touch screens can send PointerGone immediately after it.
-                if !input.pointer.primary_down() {
-                    return rect.contains(pos).then_some((start?, false));
-                }
-                start = None;
-            }
-            Event::PointerMoved(pos) if !rect.contains(pos) => start = None,
-            Event::PointerGone => start = None,
-            _ => {}
-        }
-    }
-    if input.pointer.primary_down() && rect.contains(input.pointer.press_origin()?) && rect.contains(input.pointer.latest_pos()?) {
-        Some((start?, true))
-    } else {
-        None
-    }
-}
-
-pub(super) fn adult_hold(ui: &Ui, rect: Rect, id: &'static str, label: &str) -> bool {
-    let gate = super::screen::state_hit(ui, rect, id, label, true, None);
-    let p = ui.painter();
-    let lock = gate.id.with("adult-hold");
-    let hint = gate.id.with("adult-hint");
-    let start = ui.ctx().data_mut(|d| d.remove_temp::<f64>(lock));
-    let (now, hold) = ui.input(|i| (i.time, gate_hold(i, rect, start)));
-    let active = gate.has_focus() || gate.hovered();
-    p.rect(rect, 10, if active { super::screen::SELECTED } else { Color32::WHITE }, Stroke::new(if active { 2. } else { 1. }, EDGE), StrokeKind::Inside);
-    let size = (rect.width() / (label.chars().count() as f32 + 0.6)).min(rect.height() * 0.45).min(16.);
-    p.text(rect.center(), Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
-    if ui.is_enabled() {
-        if let Some((begin, down)) = hold {
-            if now - begin >= 2. {
-                return true;
-            }
-            if down {
-                ui.ctx().data_mut(|d| d.insert_temp(lock, begin));
-                ui.ctx().request_repaint_after(std::time::Duration::from_millis(45));
-                p.hline(rect.left()..=rect.left() + rect.width() * ((now - begin) * 0.5) as f32, rect.bottom() - 2., Stroke::new(4., EDGE));
-            }
-        }
-        if gate.clicked() {
-            ui.ctx().data_mut(|d| d.insert_temp(hint, now + 2.5));
-        }
-        if ui.ctx().data_mut(|d| d.get_temp::<f64>(hint)).is_some_and(|end| end > now) {
-            let tip = Rect::from_center_size(
-                pos2(
-                    rect.center().x.clamp(ui.max_rect().left() + 94., ui.max_rect().right().max(ui.max_rect().left() + 188.) - 94.),
-                    rect.center().y + if rect.center().y > ui.max_rect().center().y { -48. } else { 48. },
-                ),
-                vec2(182., 35.),
-            );
-            let fg = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, hint));
-            fg.rect_filled(tip, 8, INK);
-            fg.text(tip.center(), Align2::CENTER_CENTER, "2秒長押しで大人用へ", FontId::proportional(15.), Color32::WHITE);
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(150));
-        }
-    }
-    false
-}
-
 fn paper(ui: &Ui, r: Rect, index: usize, entry: &mut Entry, shelf: &mut Shelf, l: &Layout) -> Option<Action> {
     let s = l.s;
     let p = ui.painter();
@@ -314,7 +242,7 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, mode: &mut Mode, can_return: 
     if let Some((dir, title)) = &mut shelf.editing {
         let i = entries.iter().position(|e| e.dir == *dir);
         let field = Rect::from_center_size(a.center(), vec2(a.width().min(460.) - 20., 42.));
-        ui.painter().text(field.center_top() - vec2(0., 24.), Align2::CENTER_BOTTOM, "作品の名前", FontId::proportional(24.), INK);
+        ui.painter().text(field.center_top() - vec2(0., 24.), Align2::CENTER_BOTTOM, "作品の名前", super::typography::heading(ui, 24.), INK);
         ui.put(field, egui::TextEdit::singleline(title).char_limit(32).hint_text("名前なし"));
         let w = field.width() / 2. - 4.;
         if button(ui, Rect::from_min_size(field.left_bottom() + vec2(0., 18.), vec2(w, 44.)), "art.cancel", "やめる", Color32::WHITE, 16.) {
@@ -457,7 +385,7 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, mode: &mut Mode, can_return: 
     let y = a.bottom() - 33. * s;
     let pager = a.center().x - (335. * s * 2. - a.width()).max(0.) * 0.5;
     let by = |x, w| Rect::from_center_size(pos2(x, y), vec2(w, 44.) * s);
-    if adult_hold(ui, by(a.right() - 84. * s, 143.), "gallery.adult", "大人用　2秒長押し") {
+    if super::home::studio_button(ui, by(a.right() - 84. * s, 143.), "gallery.adult", s) {
         return Some(Action::Adult);
     }
     ui.painter().text(pos2(pager, y), Align2::CENTER_CENTER, format!("{} / {pages}", page + 1), FontId::monospace(16. * s), INK);

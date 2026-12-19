@@ -1,11 +1,11 @@
-//! A local, adult-curated set of starting images. Child controls never invoke a file picker.
+//! Local images and built-in backgrounds. Only confirmed images enter the album.
 mod choice;
 pub(super) mod files;
 #[cfg(test)]
 mod tests;
 mod view;
 
-use super::{Scene, State, backgrounds, collage::Collage, model::Gate, photo, studio};
+use super::{Scene, State, adult::import::Source, backgrounds, collage::Collage, photo, studio};
 use crate::PhotocraftApp;
 use choice::{Choice, Subject, Use};
 use egui::{Context, TextureHandle, Ui, vec2};
@@ -19,7 +19,6 @@ const FAILED: &str = "画像を開けませんでした。別の絵を選んで�
 enum Tab {
     Photos,
     Backgrounds,
-    Vehicles,
 }
 
 pub(super) struct Album {
@@ -27,7 +26,8 @@ pub(super) struct Album {
     choice: Option<Choice>,
     tab: Tab,
     last_background: usize,
-    last_vehicle: usize,
+    topic: backgrounds::Topic,
+    reveal_selection: bool,
     from_drawing: bool,
     import_from_home: bool,
     ids: Option<Vec<u128>>,
@@ -41,7 +41,8 @@ impl Default for Album {
             choice: None,
             tab: Tab::Photos,
             last_background: 0,
-            last_vehicle: 20,
+            topic: backgrounds::Topic::All,
+            reveal_selection: false,
             from_drawing: false,
             import_from_home: false,
             root: super::data_dir().map(|p| p.join("album")).unwrap_or_default(),
@@ -85,25 +86,32 @@ pub(super) fn sample() -> Document {
 }
 
 impl Album {
-    pub(super) fn browse(&mut self, vehicles: bool) {
+    pub(super) fn browse(&mut self, show_backgrounds: bool) {
         self.reset();
         self.from_drawing = false;
         self.import_from_home = false;
-        if vehicles {
-            self.tab = Tab::Vehicles;
+        if show_backgrounds {
+            self.topic = backgrounds::Topic::All;
+            self.reveal_selection = true;
+            self.tab = Tab::Backgrounds;
+        }
+    }
+
+    pub(super) fn reveal(&mut self, index: usize) {
+        if let Some(&topic) = backgrounds::TOPICS.get(index) {
+            self.topic = topic;
+            self.reveal_selection = true;
         }
     }
 
     pub(super) fn choose_background(&mut self, ctx: &Context, index: usize) -> Result<(), String> {
         let name = *backgrounds::NAMES.get(index).ok_or(FAILED)?;
         let choice = Choice::new(ctx, self, Subject::Background(index), name.into())?;
-        if index < 20 {
-            self.last_background = index;
-            self.tab = Tab::Backgrounds;
-        } else {
-            self.last_vehicle = index;
-            self.tab = Tab::Vehicles;
+        if self.topic != backgrounds::Topic::All && self.topic != backgrounds::TOPICS[index] {
+            self.reveal(index);
         }
+        self.last_background = index;
+        self.tab = Tab::Backgrounds;
         self.choice = Some(choice);
         ctx.request_repaint();
         Ok(())
@@ -209,7 +217,7 @@ impl Album {
 }
 
 impl State {
-    pub(super) fn request_import(&mut self, app: &mut PhotocraftApp, ctx: &Context) -> Result<(), String> {
+    pub(super) fn request_import(&mut self, app: &mut PhotocraftApp, ctx: &Context, source: Source) -> Result<(), String> {
         self.store.flush(app)?;
         self.persist_colors(app);
         let home = !matches!(self.scene, Scene::Album);
@@ -217,8 +225,10 @@ impl State {
             self.album.browse(false);
         }
         self.album.import_from_home = home;
-        self.import_requested = true;
-        self.scene = Scene::Gate(Gate::new((ctx.input(|i| i.time) * 1000.) as u64));
+        self.adult_menu = Default::default();
+        self.adult_menu.open_import(app, source, true);
+        self.scene = Scene::Adult;
+        app.child_canvas = false;
         self.keys.clear();
         self.error = None;
         ctx.request_repaint();

@@ -173,6 +173,7 @@ impl Kit {
         let [r, g, b] = self.rgb();
         brush.color = [r as f32 / 255., g as f32 / 255., b as f32 / 255., 1.];
         brush.erase = pen == Pen::Eraser;
+        let warp_strength = self.studio.strength(pen);
         let gesture = &mut self.studio.gesture;
         if !focused || gesture.source != Some(current) {
             *gesture = Gesture::default();
@@ -291,7 +292,8 @@ impl Kit {
             let mut patch = Surface::new(surface.format());
             patch.write_region(border, composite.px.as_flattened());
             let original = patch.clone();
-            let region = pixels::warp(&mut patch, pen, &path, radius, self.studio.strength, area);
+            let region = pixels::warp(&mut patch, pen, &path, radius, warp_strength, area);
+            let mut changed = false;
             // Put just the changed pixels on the copy's editable layer. The
             // protected photo itself and everything outside the circle stay intact.
             for y in region.y0..region.y1 {
@@ -301,6 +303,7 @@ impl Kit {
                 if before == after {
                     continue;
                 }
+                changed = true;
                 let mut line = surface.read_region(row);
                 for ((dst, old), new) in line.chunks_exact_mut(4).zip(before.chunks_exact(4)).zip(after.chunks_exact(4)) {
                     if new != old {
@@ -309,7 +312,16 @@ impl Kit {
                 }
                 surface.write_region(row, &line);
             }
-            gesture.warp = Some((surface, texture(ui, &patch, region), region));
+            if !changed {
+                *gesture = Gesture::default();
+            } else if self.studio.direct_warp {
+                // Direct tools commit on lift. Only the opt-in preview in
+                // Adjust asks for confirmation before duplicating the sheet.
+                *gesture = Gesture::default();
+                self.studio.pending_warp = Some((current, surface));
+            } else {
+                gesture.warp = Some((surface, texture(ui, &patch, region), region));
+            }
             return Ok(());
         }
         *gesture = Gesture::default();

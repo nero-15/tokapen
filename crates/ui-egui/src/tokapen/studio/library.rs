@@ -1,17 +1,29 @@
 //! Preview a pen without changing the foreground, the paper, or undo history.
 use super::*;
-use crate::tokapen::model::{EFFECTS, TOOLS};
+use crate::tokapen::model::{EFFECTS, Kit, PenGroup, TOOLS};
 use screen::{EDGE, INK, SELECTED, SUN, magic, pen_name};
 
 impl Studio {
-    fn pens(&self) -> Vec<Pen> {
-        match self.category {
-            1 => TOOLS.to_vec(),
-            2 => EFFECTS.iter().copied().chain([Pen::Star, Pen::Dots, Pen::Confetti, Pen::Rainbow]).collect(),
-            3 => self.recent_pens.clone(),
-            4 => self.settings.favorites.clone(),
-            _ => TOOLS.iter().chain(&EFFECTS).copied().collect(),
+    pub(in crate::tokapen) fn pens(&self, kit: &Kit) -> Vec<Pen> {
+        let mut pens = match self.category {
+            PenGroup::Basic => TOOLS.to_vec(),
+            PenGroup::Effects => {
+                // Keep the glowing brushes together with stars and sparkles.
+                let mut effects = EFFECTS.to_vec();
+                effects.sort_by_key(|pen| matches!(pen, Pen::Neon | Pen::Stardust | Pen::Pearl));
+                effects.extend([Pen::Star, Pen::Dots, Pen::Confetti, Pen::Rainbow]);
+                effects
+            }
+            PenGroup::Recent => self.recent_pens.clone(),
+            PenGroup::Favorites => self.settings.favorites.clone(),
+            PenGroup::All => TOOLS.iter().chain(&EFFECTS).copied().collect(),
+        };
+        pens.retain(|&pen| kit.studio.available(pen));
+        // Show the matching scratch tool and its eraser first on black paper.
+        if matches!(self.category, PenGroup::All | PenGroup::Effects) && kit.studio.available(Pen::Cover) {
+            pens.sort_by_key(|pen| !matches!(pen, Pen::Spectrum | Pen::Sky | Pen::Cover));
         }
+        pens
     }
 
     fn toggle_star(&mut self, pen: Pen) -> Result<(), String> {
@@ -28,10 +40,18 @@ impl Studio {
 }
 
 impl State {
+    pub(in crate::tokapen) fn set_pen_group(&mut self, group: PenGroup) {
+        self.kit.shelf = Default::default();
+        self.kit.scroll = 0.;
+        self.studio.category = group;
+        self.studio.focus = None;
+    }
+
     pub(in crate::tokapen) fn begin_library(&mut self) {
         self.studio.page = Page::Library;
-        self.studio.candidate = Some(self.kit.pen);
-        self.prepare_trial(self.kit.pen);
+        let active = self.kit.studio.stencil.unwrap_or(self.kit.pen);
+        self.studio.candidate = Some(active);
+        self.prepare_trial(active);
     }
 
     pub(super) fn library(&mut self, app: &mut PhotocraftApp, ui: &mut Ui) -> Result<(), String> {
@@ -58,16 +78,11 @@ impl State {
             FontId::proportional(24.),
             INK,
         );
-        let tabs = if kana {
-            ["すべて", "きほん", "こうか", "さいきん", "おきにいり"]
-        } else {
-            ["すべて", "基本", "効果", "最近", "お気に入り"]
-        };
-        let tab_w = (area.width() / tabs.len() as f32).min(156.);
-        for (i, label) in tabs.into_iter().enumerate() {
+        let tab_w = (area.width() / PenGroup::ALL.len() as f32).min(156.);
+        for (i, group) in PenGroup::ALL.into_iter().enumerate() {
             let r = Rect::from_min_size(area.min + vec2(tab_w * i as f32, 55.), vec2(tab_w - 5., 43.));
-            if action(ui, r, label, self.studio.category == i) {
-                self.studio.category = i;
+            if action(ui, r, group.label(kana), self.studio.category == group) {
+                self.set_pen_group(group);
             }
         }
         area.set_top(area.top() + 108.);
@@ -84,12 +99,15 @@ impl State {
         let mut next = None;
         let mut direct = None;
         let mut star = None;
-        let pens = self.studio.pens();
-        egui::ScrollArea::vertical().id_salt(("pen-list", self.studio.category)).auto_shrink([false, false]).show(&mut child, |ui| {
+        let pens = self.studio.pens(&self.kit);
+        egui::ScrollArea::vertical().id_salt(("pen-list", self.studio.category as usize)).auto_shrink([false, false]).show(&mut child, |ui| {
             let cols = ((ui.available_width() / 208.) as usize).clamp(1, 4);
             if pens.is_empty() {
-                let help =
-                    if self.studio.category == 3 { "選んだ筆がここに並びます" } else { "筆の横の星を押すと、ここに並びます" };
+                let help = if self.studio.category == PenGroup::Recent {
+                    "選んだ筆がここに並びます"
+                } else {
+                    "筆の横の星を押すと、ここに並びます"
+                };
                 ui.label(egui::RichText::new(help).size(16.).color(INK));
             }
             for row in pens.chunks(cols) {
@@ -99,16 +117,12 @@ impl State {
                     let r = Rect::from_min_size(line.min + vec2(step * i as f32, 0.), vec2(step - 6., line.height()));
                     let favorite = self.studio.settings.favorites.contains(&pen);
                     let chosen = self.studio.candidate == Some(pen);
-                    let available = self.kit.studio.available(pen);
                     let name = pen_name(pen, kana);
                     let card = Rect::from_min_max(r.min, r.max - vec2(45., 0.));
                     let mark = Rect::from_center_size(r.right_top() + vec2(-22., 22.), vec2(42., 42.));
                     let trial = Rect::from_center_size(r.right_bottom() - vec2(22., 22.), vec2(42., 42.));
-                    let select = screen::state_hit(ui, card, &format!("library.pen.{pen:?}"), name, available, Some(chosen));
-                    if !available {
-                        ui.ctx().accesskit_node_builder(select.id, |node| node.set_description("先に虹か星空の黒い紙を選ぶ"));
-                    }
-                    if select.clicked() && available {
+                    let select = screen::state_hit(ui, card, &format!("library.pen.{pen:?}"), name, true, Some(chosen));
+                    if select.clicked() {
                         direct = Some(pen);
                     }
                     let try_it = screen::state_hit(ui, trial, &format!("library.trial.{pen:?}"), &format!("{name} 試し描き"), true, None);
@@ -128,10 +142,6 @@ impl State {
                     let image = Rect::from_center_size(card.center() - vec2(0., 11.), vec2(w, w / 3.));
                     magic::thumbnail(ui, pen, image);
                     ui.painter().text(card.center_bottom() - vec2(0., 16.), Align2::CENTER_CENTER, name, FontId::proportional(15.), INK);
-                    if !available {
-                        ui.painter().rect_filled(image, 4, Color32::from_white_alpha(224));
-                        ui.painter().text(image.center(), Align2::CENTER_CENTER, "虹・星空の紙を選ぶ", FontId::proportional(13.), INK);
-                    }
                     ui.painter().rect(trial, 9, SELECTED, (if try_it.has_focus() || try_it.hovered() { 2. } else { 0. }, INK), egui::StrokeKind::Inside);
                     ui.painter().text(trial.center(), Align2::CENTER_CENTER, if kana { "ためす" } else { "試す" }, FontId::proportional(13.), INK);
                     if favorite {
@@ -164,10 +174,6 @@ impl State {
         let trial = Rect::from_center_size(pad.center() - vec2(0., 7.), vec2(w, w / 3.));
         let pressure = magic::record_pressure(app, ui, self.kit.pressure);
         magic::trial(ui, trial, &mut self.kit, pen, pressure);
-        if !self.kit.studio.available(pen) {
-            ui.painter().text(pad.center_bottom() - vec2(0., 32.), Align2::CENTER_CENTER, "先に虹か星空の黒い紙を選ぶ", FontId::proportional(16.), INK);
-            return Ok(());
-        }
         let mut apply = Rect::from_center_size(pad.center_bottom() - vec2(0., 33.), vec2((pad.width() - 24.).min(340.), 48.));
         if pen.is_magic() {
             let mut adjust = apply;
@@ -186,13 +192,7 @@ impl State {
                 return Ok(());
             }
         }
-        let label = match pen {
-            Pen::Spectrum | Pen::Sky => "黒い紙を選ぶ…",
-            Pen::Round | Pen::CutStar | Pen::Leaf => "型を選ぶ…",
-            Pen::Pull | Pen::Swirl | Pen::Wave => "変形を選ぶ…",
-            _ if kana => "このふでで かく",
-            _ => "この筆で描く",
-        };
+        let label = if kana { "このふでで かく" } else { "この筆で描く" };
         if screen::named_button(ui, apply, label, SUN, false, "library.apply").clicked() {
             self.studio.reset();
             self.select_brush(app, pen)?;
@@ -207,19 +207,22 @@ mod tests {
     #[test]
     fn gallery_groups_do_not_reorder_basic_pens() {
         let mut studio = Studio::default();
-        let order = studio.pens();
-        studio.category = 2;
-        let effects = studio.pens();
+        let kit = Kit::default();
+        let order = studio.pens(&kit);
+        studio.category = PenGroup::Effects;
+        let effects = studio.pens(&kit);
         for (i, pen) in effects.iter().enumerate() {
             assert!(!effects[..i].contains(pen));
         }
-        assert_eq!(effects.len(), 32);
-        studio.category = 3;
+        assert_eq!(effects.len(), 29);
+        assert_eq!(order.len(), 40);
+        assert!(!order.iter().any(|p| matches!(p, Pen::Sky | Pen::Spectrum | Pen::Cover)));
+        studio.category = PenGroup::Recent;
         for p in [Pen::Ink, Pen::Feet, Pen::Ink] {
             studio.remember_pen(p);
         }
-        assert_eq!(studio.pens(), [Pen::Ink, Pen::Feet]);
-        studio.category = 0;
-        assert_eq!(studio.pens(), order);
+        assert_eq!(studio.pens(&kit), [Pen::Ink, Pen::Feet]);
+        studio.category = PenGroup::All;
+        assert_eq!(studio.pens(&kit), order);
     }
 }

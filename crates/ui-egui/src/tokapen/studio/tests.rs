@@ -194,7 +194,7 @@ fn width_keys_after_return_from_the_adult_editor_do_not_change_tool_presets() {
         let (mut app, mut state, _dir) = sheet();
         let ctx = app.ctx().clone();
         app.child_canvas = false;
-        state.scene = Scene::Adult { last_input: 0. };
+        state.scene = Scene::Adult;
         app.ui.tool = tool;
         app.ui.tool_options.mixer_combination = 3;
         app.ui.tool_options.gradient_style = "diamond".into();

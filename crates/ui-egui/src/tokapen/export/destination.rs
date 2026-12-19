@@ -1,11 +1,5 @@
-//! Child exports never browse the filesystem. The native picker is opened
-//! only after the same deliberate hold and challenge as the adult workspace.
+//! The native picker only selects a target. Writing requires a separate confirmation.
 use super::{Kind, Outcome, files, registration::Record};
-use crate::tokapen::{
-    gallery,
-    model::{Answer, Gate},
-    screen,
-};
 use egui::Ui;
 use std::{
     path::{Path, PathBuf},
@@ -101,9 +95,7 @@ impl Target {
 pub(super) struct Panel {
     pub(super) name: String,
     selected: Option<Grant>,
-    holding: Option<f64>,
-    gate: Option<Gate>,
-    adult: Option<Instant>,
+    pick_requested: bool,
     remember: bool,
     message: Option<&'static str>,
 }
@@ -125,15 +117,10 @@ impl Panel {
         Ok(target)
     }
     pub(super) fn locked(&self) -> bool {
-        self.gate.is_some() || self.adult.is_some()
+        self.pick_requested
     }
     pub(super) fn back(&mut self) -> bool {
-        let was = self.locked();
-        self.gate = None;
-        self.adult = None;
-        self.holding = None;
-        self.remember = false;
-        was
+        std::mem::take(&mut self.pick_requested)
     }
 
     // The OS returns a suggestion only. Never create a file or apply a stale result here.
@@ -162,70 +149,28 @@ impl Panel {
         Ok(())
     }
 
-    /// Draw over the whole workspace, so no click can land in the editor.
+    // Process exactly one request on the next UI pass, outside the button response.
     pub(super) fn prompt(&mut self, ui: &mut Ui, remembered: &mut Option<Grant>, kind: Kind) {
-        if let Some(gate) = &mut self.gate {
-            match screen::gate(ui, gate) {
-                Some(Answer::Adult) => {
-                    self.gate = None;
-                    self.adult = Some(Instant::now());
-                }
-                Some(Answer::Exit) => {
-                    self.back();
-                }
-                _ => {}
-            }
+        if !std::mem::take(&mut self.pick_requested) {
             return;
         }
-        let Some(start) = self.adult else { return };
-        if start.elapsed() >= TIMEOUT {
-            self.message = Some("時間が経ったため、フォルダを選び直してください。");
-            self.back();
-            return;
+        #[cfg(not(any(target_arch = "wasm32", test)))]
+        let choice = rfd::FileDialog::new()
+            .set_title("tokapen の保存先を選ぶ")
+            .set_file_name(format!("{}.{}", if files::valid_name(&self.name) { &self.name } else { "tokapen" }, kind.ext()))
+            .add_filter(kind.label(), &[kind.ext()])
+            .save_file();
+        #[cfg(any(target_arch = "wasm32", test))]
+        let choice: Option<PathBuf> = None;
+        if let Some(path) = choice {
+            if let Err(msg) = crate::tokapen::data_dir().ok_or(AGAIN).and_then(|root| self.choose(remembered, &root, kind, Some(path), Instant::now())) {
+                self.message = Some(msg);
+            }
         }
-        ui.ctx().request_repaint_after(Duration::from_secs(1));
-        ui.vertical_centered(|ui| {
-            ui.add_space(36.);
-            ui.heading("大人用　保存先を選ぶ");
-            ui.add_space(24.);
-            ui.label("共有・同期フォルダに保存すると、他の人にも作品が届く場合があります。");
-            ui.label("子どもが保存してよい場所だけを選んでください。");
-            ui.add_space(22.);
-            ui.checkbox(&mut self.remember, "次回以降もこのフォルダを保存先の候補に登録");
-            ui.add_space(12.);
-            if remembered.is_some() && super::action(ui, "登録を解除", false, 210.) {
-                if remembered.as_ref().is_some_and(|previous| previous.unregister().is_ok()) {
-                    *remembered = None;
-                    self.selected = None;
-                    self.message = Some("登録を解除しました。");
-                } else {
-                    self.message = Some("登録を解除できませんでした。設定を確認してください。");
-                }
-                self.back();
-                return;
-            }
-            if super::action(ui, "フォルダを選ぶ", true, 230.) {
-                #[cfg(not(any(target_arch = "wasm32", test)))]
-                let choice = rfd::FileDialog::new()
-                    .set_title("tokapen の保存先を選ぶ")
-                    .set_file_name(format!("{}.{}", if files::valid_name(&self.name) { &self.name } else { "tokapen" }, kind.ext()))
-                    .add_filter(kind.label(), &[kind.ext()])
-                    .save_file();
-                #[cfg(any(target_arch = "wasm32", test))]
-                let choice: Option<PathBuf> = None;
-                if let Err(msg) = crate::tokapen::data_dir().ok_or(AGAIN).and_then(|root| self.choose(remembered, &root, kind, choice, start)) {
-                    self.message = Some(msg);
-                }
-                self.back();
-                return;
-            }
-            if super::action(ui, "キャンセル", false, 210.) {
-                self.back();
-            }
-        });
+        ui.ctx().request_repaint();
     }
 
-    pub(super) fn fields(&mut self, ui: &mut Ui, kind: Kind, remembered: &Option<Grant>) {
+    pub(super) fn fields(&mut self, ui: &mut Ui, kind: Kind, remembered: &mut Option<Grant>) {
         super::heading(ui, "どこに保存する？");
         ui.add_space(6.);
         if super::option(ui, "tokapen の書き出し", self.selected.is_none()) {
@@ -244,26 +189,20 @@ impl Panel {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
-            let hold = ui.add(super::button("別のフォルダを選ぶ　大人用・2秒長押し", false));
-            if let Some((start, down)) = ui.input(|i| gallery::gate_hold(i, hold.rect, self.holding)) {
-                let now = ui.input(|i| i.time);
-                if now - start >= 2. {
-                    self.holding = None;
-                    self.gate = Some(Gate::new((now * 1000.) as u64));
-                    ui.ctx().request_repaint();
-                } else if down {
-                    self.holding = Some(start);
-                    ui.painter().hline(
-                        hold.rect.left()..=hold.rect.left() + hold.rect.width() * (now - start) as f32 / 2.,
-                        hold.rect.bottom(),
-                        egui::Stroke::new(3., super::INK),
-                    );
-                    ui.ctx().request_repaint_after(Duration::from_millis(30));
+            ui.label("共有フォルダに保存すると、他の人にも作品が見える場合があります。");
+            ui.checkbox(&mut self.remember, "次に選ぶフォルダを保存先の候補に登録");
+            if ui.add(super::button("別のフォルダを選ぶ", false)).clicked() {
+                self.pick_requested = true;
+                ui.ctx().request_repaint();
+            }
+            if remembered.is_some() && ui.button("登録を解除").clicked() {
+                if remembered.as_ref().is_some_and(|previous| previous.unregister().is_ok()) {
+                    *remembered = None;
+                    self.selected = None;
+                    self.message = Some("登録を解除しました。");
                 } else {
-                    self.holding = None;
+                    self.message = Some("登録を解除できませんでした。設定を確認してください。");
                 }
-            } else {
-                self.holding = None;
             }
         }
         if let Some(message) = self.message {
@@ -272,9 +211,13 @@ impl Panel {
         ui.add_space(10.);
         super::heading(ui, "ファイル名");
         ui.horizontal(|ui| {
-            ui.add(
+            let filename = ui.add(
                 egui::TextEdit::singleline(&mut self.name).text_color(super::INK).char_limit(48).desired_width((ui.available_width() - 85.).clamp(80., 320.)),
             );
+            ui.ctx().accesskit_node_builder(filename.id, |node| {
+                node.set_label("ファイル名");
+                node.set_author_id("export.filename");
+            });
             ui.label(format!(".{}", kind.ext()));
         });
         if !self.name.is_empty() && !files::valid_name(&self.name) {
@@ -287,6 +230,31 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_click_chooses_once_and_cancel_preserves_name_and_target() {
+        use egui_kittest::{Harness, kittest::Queryable};
+        let mut panel = Panel::new();
+        panel.name = "空".into();
+        let mut remembered = None;
+        let count = std::cell::Cell::new(0);
+        {
+            let mut h = Harness::builder().allow_missing_glyphs().build_ui(|ui| {
+                if panel.locked() {
+                    count.set(count.get() + 1);
+                }
+                panel.prompt(ui, &mut remembered, Kind::Png);
+                panel.fields(ui, Kind::Png, &mut remembered);
+            });
+            h.run_steps(3);
+            assert_eq!(count.get(), 0);
+            h.get_by_label("別のフォルダを選ぶ").click();
+            h.run_steps(5);
+        }
+        assert_eq!(count.get(), 1);
+        assert_eq!(panel.name, "空");
+        assert!(!panel.locked() && panel.selected.is_none() && remembered.is_none());
+    }
+
     #[test]
     fn deny_private_paths_revocation_and_vanished_destinations() {
         let root = tempfile::tempdir().unwrap();

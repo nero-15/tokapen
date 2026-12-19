@@ -962,6 +962,11 @@ fn ui_fonts(ctx: &egui::Context, ui_language: &str) -> UiFonts<'static> {
     add("Inter-SemiBold", bundled(photocraft_text::fonts::INTER_SEMIBOLD.as_slice()), std::slice::from_ref(&semibold));
     add("JetBrainsMono", bundled(photocraft_text::fonts::JETBRAINS_MONO_REGULAR.as_slice()), std::slice::from_ref(&monospace));
     add("Inter", bundled(photocraft_text::fonts::INTER_REGULAR.as_slice()), &[proportional.clone(), medium.clone(), semibold.clone()]);
+    // tokapen: keep the local heading face separate from body text and numeric fields.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(title) = crate::tokapen::typography::installed_heading() {
+        add("tokapen-local-title", Some(title), &[FontRef::named(crate::tokapen::typography::DISPLAY)]);
+    }
     // The monochrome emoji face egui's `default_fonts` would add; the last resort after the system fonts.
     let mut emoji = Emoji::default();
     emoji.monochrome = craft::ui::fonts::noto_emoji();
@@ -971,6 +976,10 @@ fn ui_fonts(ctx: &egui::Context, ui_language: &str) -> UiFonts<'static> {
         .craft_faces(&crate::cjk_fonts::craft_faces())
         .ui_language(ui_language)
         .emoji(emoji);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        fonts = fonts.family(Family::named(crate::tokapen::typography::DISPLAY).weight(600));
+    }
     if let Some(locale) = crate::cjk_fonts::os_locale() {
         fonts = fonts.os_locale(locale);
     }

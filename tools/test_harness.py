@@ -57,6 +57,7 @@ class HarnessTests(unittest.TestCase):
             "test gallery_to_photo_and_back ... ok\n",
             "test stable_controls ... ok\n",
             "test tests::tokapen_launch ... ok\n",
+            "test cmd::print_cmds::tokapen_macos::tests::a4_media ... ok\n",
         )
 
         def fake_run(args, timeout_seconds, env=None):
@@ -103,13 +104,19 @@ class HarnessTests(unittest.TestCase):
     def test_app_command_uses_isolated_profiles_and_reports_manual_checks(self):
         code, commands, output = self.simulate_app()
         self.assertEqual(code, 0)
+        expected_mac = [["cargo", "test", "--locked", "-p", "photocraft-engine-core", "--lib",
+                         "--", "tokapen_macos", "--test-threads=1"]]
         self.assertEqual(commands, [
             ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--lib", "--", "tokapen",
              "theme::tests::every_palette_holds_text_contrast", "--test-threads=1"],
             ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--test", "tokapen_workflow"],
             ["cargo", "test", "--locked", "-p", "photocraft-ui-egui", "--test", "tokapen_ids"],
             ["cargo", "test", "--locked", "-p", "photocraft", "--bin", "photocraft", "tokapen"],
-        ])
+        ] + (expected_mac if sys.platform == "darwin" else []))
+        if sys.platform == "darwin":
+            self.assertEqual(output["mac_print"], "review_pending")
+        else:
+            self.assertNotIn("mac_print", output)
         self.assertEqual(output["WIN-01"], "manual_pending")
         self.assertEqual(output["KID-01"], "not_run")
         for check in ("verify", "catalog", "drawing", "workflow", "controls", "launch", "verify-app"):
@@ -136,6 +143,8 @@ class HarnessTests(unittest.TestCase):
             ({"timeout": 1}, 2, "workflow", "timeout", 124),
             ({"unavailable": True}, 1, "drawing", "environment_missing", 2),
         ]
+        if sys.platform == "darwin":
+            scenarios.append(({"empty": 4}, 5, "mac_print", "not_run", 1))
         for options, count, check, status, expected in scenarios:
             with self.subTest(options=options):
                 code, commands, output = self.simulate_app(**options)

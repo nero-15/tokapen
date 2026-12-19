@@ -22,7 +22,7 @@ fn panel(ui: &mut Ui, rect: Rect) -> Ui {
 }
 
 impl Preview {
-    pub(super) fn ui(&mut self, ui: &mut Ui, grants: &Option<Grant>) -> Action {
+    pub(super) fn ui(&mut self, ui: &mut Ui, grants: &mut Option<Grant>) -> Action {
         let full = ui.max_rect().shrink(12.);
         let mut outcome = Action::None;
         let mut top = panel(ui, Rect::from_min_size(full.min, vec2(full.width(), 50.)));

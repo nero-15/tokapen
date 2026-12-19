@@ -36,7 +36,7 @@ fn preview_escape_returns_to_adult_without_saving_or_switching_documents() {
     state.store = crate::tokapen::store::Store::at(root.path().join("art"));
     app.run("file.new", serde_json::json!({"width":16,"height":16,"background":"white"})).unwrap();
     app.child_canvas = false;
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     let st = app.session.active().unwrap();
     let id = st.doc.id;
     let running = state.photo_worker.clone();
@@ -89,7 +89,7 @@ fn handoff_preserves_adult_edits_and_allows_reopening_the_previous_paper() {
     state.store.refresh().unwrap();
     let previous = state.store.entries[0].dir.clone();
     app.child_canvas = false;
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     app.run("file.new", serde_json::json!({"width":16,"height":16,"background":"white"})).unwrap();
     app.run("layer.new.layer", serde_json::json!({})).unwrap();
     let st = app.session.active().unwrap();
@@ -120,7 +120,7 @@ fn copying_the_current_child_paper_releases_only_a_clean_gallery_source() {
         state.store.refresh().unwrap();
         let previous = state.store.entries[0].dir.clone();
         app.child_canvas = false;
-        state.scene = Scene::Adult { last_input: 0. };
+        state.scene = Scene::Adult;
         if dirty {
             app.run("layer.new.layer", serde_json::json!({})).unwrap();
         }
@@ -215,7 +215,7 @@ fn edits_after_preview_prevent_stale_handoff() {
     state.store = crate::tokapen::store::Store::at(root.path().join("art"));
     app.run("file.new", serde_json::json!({"width":16,"height":16,"background":"white"})).unwrap();
     app.child_canvas = false;
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     let st = app.session.active().unwrap();
     state.photo_job = Job::spawn(state.photo_worker.clone(), st.doc.clone(), st.revision, Mode::Coloring, Size::new(64, 48)).ok();
     let ctx = app.ctx().clone();
@@ -291,7 +291,7 @@ fn queued_pdf_page_invalidates_preview_before_registration_or_handoff() {
     state.album.root = root.path().join("album");
     app.run("file.new", serde_json::json!({"width":16,"height":16})).unwrap();
     app.child_canvas = false;
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     let ctx = app.ctx().clone();
     for register in [true, false] {
         let st = app.session.active().unwrap();

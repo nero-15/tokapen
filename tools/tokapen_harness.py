@@ -111,6 +111,9 @@ APP_TESTS = (
     ("launch", ["-p", "photocraft", "--bin", "photocraft", "tokapen"]),
 )
 
+if sys.platform == "darwin":
+    APP_TESTS += (("mac_print", ["-p", "photocraft-engine-core", "--lib", "--", "tokapen_macos", "--test-threads=1"]),)
+
 
 def app_result(name, output):
     # A successful Cargo exit can mean a stale filter selected no tests.

@@ -2,6 +2,17 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-19　UX-09　背景・筆棚・スタジオ・Mac印刷
+
+PhotoCraft `76fc61a093` の831コミットを統合。元の tokapen は `6d4c854b35`。[親課題](https://github.com/nero-15/tokapen/issues/106) · [スタジオの画面案](../product/studio/studio-ux09.md) · [操作別の試験](../verification/experience.md)
+
+- ホームは白紙と紙選びを分け、3〜7枚のおすすめから6カテゴリ・30枚の背景へ。写真とフォルダの選択は1操作。候補を確認してから追加し、子どもの写真選択中にはスタジオの別タブを表示しない。
+- 筆棚は5分類。続きがあれば常にスクロールバーを表示し、変形・型も選択後の一筆から使える。紙とつまみの境界を分け、左右入替・縦画面・同一フレームのドラッグを再検査した。
+- スタジオでは画像を開く、新規作成、編集が直接できる。検索は任意。固定ヘッダーから子どもの紙に戻る。未確定の変形は操作を案内し、離脱後の保存先選択は破棄する。写真の切り抜きボタンをプロパティ上部に固定し、960幅で実クリック入力を確認した。
+- Mac の A4 横1枚は CUPS の既定の物理プリンターと用紙・印刷範囲を送信前にも照合する。無効時は問い合わせず、結果不明時は再送を勧めない。毎回の `verify-app` に Mac の模擬試験を追加。書き出しのファイル名欄に読み上げ名を付けた。
+- Apple Silicon、Rust 1.99.1。UI・入力とテーマ309件、操作IDと通し試験3件、起動関連9件、Mac印刷7件が合格。`verify-app --timeout 3600` は終了値0。独立レビューでベンチマークの JPEG 識別子を照合し、履歴検査の対象を旧版の該当1行に限定した。[検査条件](../security/credentials.md)
+- 暫定版のMacホームを画面で確認。OSの写真選択から別名保存まで、実機での読み上げとペン、印刷物の余白、Windows、本人の初見試験は未確認。[Mac](https://github.com/nero-15/tokapen/issues/17)・[Windows](https://github.com/nero-15/tokapen/issues/7)・[初見観察](https://github.com/nero-15/tokapen/issues/16)で実測する。署名と公証を伴う一般配布は対象外。
+
 ## 2026-12-18　UX-08　ホーム、描画、写真、作品と出力
 
 PhotoCraft `98015d4d96` を含む tokapen `35bcf06a20` からの変更。[操作ガイド](../manual/README.md) · [素材30枚とお手本](../../ATTRIBUTION-tokapen.md) · [画面設計](../product/studio/README.md) · [親課題 #73](https://github.com/nero-15/tokapen/issues/73)

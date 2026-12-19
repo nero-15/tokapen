@@ -50,6 +50,11 @@ impl PhotocraftApp {
     pub(crate) fn home_screen_up(&mut self) -> bool {
         let opening = !self.jobs.opens.is_empty() || crate::open_prompt::waiting(self);
         let n = self.session.documents().len();
+        // tokapen: keep the studio launch surface available after closing the last document.
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.tokapen.is_some() && n == 0 {
+            return !opening;
+        }
         !opening && self.ui.chrome.shows_home(n, self.session.documents_generation(), self.session.prefs().general.auto_show_home_screen)
     }
 
@@ -134,7 +139,14 @@ impl PhotocraftApp {
             // `fired` and `delivered` come only from the runtime's last pass, so a hidden logic
             // tick finds them taken.
             crate::shortcut_dispatch::record_view_commands(self);
-            shortcuts::handle(self, ctx);
+            // tokapen: search text and Escape belong to the visible studio overlay.
+            #[cfg(not(target_arch = "wasm32"))]
+            let studio_input = self.studio_keys(ctx);
+            #[cfg(target_arch = "wasm32")]
+            let studio_input = false;
+            if !studio_input {
+                shortcuts::handle(self, ctx);
+            }
         }
         let arrived: Vec<(String, Vec<u8>)> =
             self.services.inbox.as_ref().map(|q| std::mem::take(&mut *q.lock().unwrap_or_else(|e| e.into_inner()))).unwrap_or_default();
@@ -182,7 +194,10 @@ impl PhotocraftApp {
         // Every frame that started its stage record closes it, whichever way `ui_body` returns.
         #[cfg(not(target_arch = "wasm32"))]
         if !crate::tokapen::render(self, ui) {
-            type_tool::insertion_style::with_plain_paste_availability(self, |app| app.ui_body(ui));
+            // tokapen: child imports need the picker pump but no desktop workspace.
+            if !self.studio_child_import(ui) {
+                type_tool::insertion_style::with_plain_paste_availability(self, |app| app.ui_body(ui));
+            }
             crate::tokapen::adult_controls(self, ui);
         }
         #[cfg(target_arch = "wasm32")]
@@ -275,14 +290,18 @@ impl PhotocraftApp {
             }
         }
         // The body is the dock layout whose canvas panel draws the document area, or Home.
-        AppShell::new(WindowKey::main())
+        let shell = AppShell::new(WindowKey::main())
             .window_title(window_title)
             .screen_mode(Bind::bound(&mut mode))
             // Auto-Show Hidden Panels: the pointer at the start or end edge shows the hidden toolbar or dock after a
             // short pause, and hides it a moment after the pointer leaves.
             .edge_reveal(auto_show_hidden_panels)
             .delay_side_reveal(true)
-            .title_bar_if(menu_bar, |app| Some(panels::region_versions::title_bar(app)), |ui, _cx, app| panels::title_bar(app, ui))
+            .title_bar_if(menu_bar, |app| Some(panels::region_versions::title_bar(app)), |ui, _cx, app| panels::title_bar(app, ui));
+        // tokapen: the studio strip is independent of document, panel and options visibility.
+        #[cfg(not(target_arch = "wasm32"))]
+        let shell = self.studio_shell(shell);
+        shell
             .options_bar(options_shown, |app| Some(panels::region_versions::options_bar(app)), |ui, _cx, app| panels::options_bar(app, ui))
             .options_bar_layout(|app| Some(panels::region_versions::options_bar_layout(app)))
             // The grip floats the bar and only the band under the menu bar docks it again.
@@ -298,6 +317,11 @@ impl PhotocraftApp {
                 } else {
                     // Shift+Tab hides the panels and keeps the tools: the toolbar is a panel of the dock.
                     let panels_hidden = cx.shell().is_some_and(|shell| shell.panels_hidden());
+                    // tokapen: overflowing studio panels reserve a visible scroll track before a hover.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if app.tokapen.is_some() {
+                        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
+                    }
                     crate::panel_docking::show(app, ui, panels_hidden);
                 }
                 notices::show(app, ui);
@@ -338,7 +362,13 @@ impl PhotocraftApp {
         screen_picker::show(self, ui);
         smart_svg_ui::poll(self, &ctx);
         // Esc and the view keys read the window's intents last, once every UI above had its chance at Esc.
-        if !crate::dialogs::match_font_ui::escape(self, &ctx)
+        // tokapen: process Escape in the topmost surface only.
+        #[cfg(not(target_arch = "wasm32"))]
+        let studio_overlay = self.studio_overlay();
+        #[cfg(target_arch = "wasm32")]
+        let studio_overlay = false;
+        if !studio_overlay
+            && !crate::dialogs::match_font_ui::escape(self, &ctx)
             && !crate::dialogs::find_replace_ui::escape(self, &ctx)
             && !canvas::start_screen::escape_home(self, &ctx, home_escape_blocked)
         {

@@ -186,7 +186,7 @@ impl State {
 
     pub(super) fn update_photo(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) {
         let Some(job) = &self.photo_job else { return };
-        if !matches!(self.scene, Scene::Adult { .. }) {
+        if !matches!(self.scene, Scene::Adult) {
             self.photo_job = None;
             return;
         }
@@ -214,7 +214,7 @@ impl State {
 
     pub(super) fn register_photo(&mut self, app: &PhotocraftApp, ctx: &egui::Context) {
         let Some(job) = self.photo_job.take() else { return };
-        if !matches!(self.scene, Scene::Adult { .. }) || !job.valid(app) {
+        if !matches!(self.scene, Scene::Adult) || !job.valid(app) {
             self.adult_menu.status = Some("画像が変わりました。もう一度選んでください。");
             return;
         }
@@ -229,7 +229,7 @@ impl State {
 
     pub(super) fn confirm_photo(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context) {
         let Some(job) = self.photo_job.take() else { return };
-        if !matches!(self.scene, Scene::Adult { .. }) || !job.valid(app) {
+        if !matches!(self.scene, Scene::Adult) || !job.valid(app) {
             self.adult_menu.status = Some("画像が変わりました。もう一度選んでください。");
             return;
         }

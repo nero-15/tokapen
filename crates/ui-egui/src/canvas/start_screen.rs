@@ -17,6 +17,12 @@ const HOME_CARD_ZOOM: f32 = 1.65;
 /// Handling › Recent File List Contains keeps (#12234). It is empty on the web, which has no paths to reopen, and with
 /// Show Home Recent Files off.
 pub(super) fn start_screen(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
+    // tokapen: offer direct creative actions without reading recent files.
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.tokapen.is_some() {
+        app.studio_start(ui);
+        return;
+    }
     let ctx = ui.ctx().clone();
     let show_recent = !cfg!(target_arch = "wasm32") && app.session.prefs().interface.show_home_recent_files;
     let cap = app.recent_cap();

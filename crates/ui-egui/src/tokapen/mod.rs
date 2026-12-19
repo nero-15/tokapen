@@ -25,13 +25,14 @@ mod store;
 mod studio;
 #[cfg(test)]
 mod tests;
+pub(crate) mod typography;
 
 use crate::PhotocraftApp;
 pub(super) use adult::adult_controls;
-use egui::{Color32, Ui, ViewportCommand};
+use egui::{Color32, Ui};
 pub(super) use input::filter;
 pub(super) use lifecycle::logic;
-use model::{Gate, Kit};
+use model::Kit;
 #[cfg(test)]
 use paper::history;
 use std::path::PathBuf;
@@ -57,17 +58,15 @@ enum Scene {
     Drawing,
     Gallery,
     Erase,
-    Gate(Gate),
+    PaperChoice,
     Returning,
-    Adult { last_input: f64 },
+    Adult,
 }
 
 pub(crate) struct State {
     studio: studio::Studio,
     book: book::Book,
     collage: collage::Collage,
-    import_requested: bool,
-    gate_home: bool,
     adult_menu: adult::MenuState,
     photo_worker: std::sync::Arc<()>,
     photo_job: Option<photo::Job>,
@@ -94,8 +93,6 @@ impl PhotocraftApp {
             studio: studio::Studio::load(),
             book: Default::default(),
             collage: Default::default(),
-            import_requested: false,
-            gate_home: false,
             adult_menu: Default::default(),
             photo_job: None,
             photo_worker: Default::default(),
@@ -198,33 +195,12 @@ impl State {
             Scene::Album => self.show_album(app, ui)?,
             Scene::Gallery if self.studio.page == studio::Page::Copy => self.show_studio(app, ui)?,
             Scene::Gallery => self.show_gallery(app, ui)?,
-            Scene::Gate(gate) => {
-                if let Some(answer) = screen::gate(ui, gate) {
-                    match answer {
-                        model::Answer::Retry => (),
-                        model::Answer::Exit => {
-                            self.cancel_gate();
-                            self.error = None;
-                        }
-                        model::Answer::Adult => {
-                            self.error = None;
-                            self.adult_menu = Default::default();
-                            if std::mem::take(&mut self.import_requested) {
-                                self.adult_menu.open_import();
-                            }
-                            if self.studio.unsaved {
-                                if let Some(index) = self.pending_adult(app) {
-                                    app.session.set_active(index);
-                                    app.sync_views();
-                                }
-                                self.studio.unsaved = false;
-                            }
-                            self.replay = Default::default();
-                            self.fill = None;
-                            self.scene = Scene::Adult { last_input: ctx.input(|i| i.time) };
-                            app.child_canvas = false;
-                            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(false));
-                        }
+            Scene::PaperChoice => {
+                if let Some(choice) = home::paper_choice(ui) {
+                    match choice {
+                        Some(model::Pen::Ink) => self.new_paper(app)?,
+                        Some(pen) => self.start_scratch(app, pen)?,
+                        None => self.scene = Scene::Home,
                     }
                     ctx.request_repaint();
                 }
@@ -245,7 +221,7 @@ impl State {
                     ctx.request_repaint();
                 }
             }
-            Scene::Adult { .. } | Scene::Returning | Scene::Start => {}
+            Scene::Adult | Scene::Returning | Scene::Start => {}
         }
         Ok(())
     }

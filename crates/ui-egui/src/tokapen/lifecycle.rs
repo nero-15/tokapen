@@ -1,11 +1,8 @@
-//! Window lifecycle, adult idle timeout and safe close.
+//! Window lifecycle, explicit workspace switches and safe close.
 use super::{Scene, State};
 use crate::PhotocraftApp;
 use craft::ui::shell::embed::{self, CloseDecision};
-use egui::{Context, Event, ViewportCommand};
-use std::time::Duration;
-
-const ADULT_IDLE_SECONDS: f64 = 300.;
+use egui::{Context, ViewportCommand};
 
 // Like the desktop save prompt, include a changed transform that has not landed in history yet.
 pub(super) fn pending_tabs(app: &PhotocraftApp, child: Option<super::paper::Paper>) -> impl Iterator<Item = usize> + '_ {
@@ -17,28 +14,6 @@ pub(super) fn pending_tabs(app: &PhotocraftApp, child: Option<super::paper::Pape
 }
 
 impl State {
-    pub(super) fn adult_expired(&self, now: f64) -> bool {
-        matches!(self.scene, Scene::Adult { last_input } if now - last_input >= ADULT_IDLE_SECONDS)
-    }
-
-    fn check_timeout(&mut self, app: &mut PhotocraftApp, ctx: &Context) {
-        let now = ctx.input(|i| i.time);
-        if self.adult_expired(now) || matches!(self.scene, Scene::Returning) {
-            self.scene = Scene::Returning;
-            self.back_to_child(app, ctx);
-            return;
-        }
-        let Scene::Adult { last_input } = &mut self.scene else { return };
-        if ctx.input(|i| {
-            i.events.iter().any(|event| {
-                matches!(event, Event::PointerMoved(_) | Event::PointerButton { .. } | Event::Key { .. } | Event::Touch { .. } | Event::MouseWheel { .. })
-            })
-        }) {
-            *last_input = now;
-        }
-        ctx.request_repaint_after(Duration::from_secs_f64((ADULT_IDLE_SECONDS - (now - *last_input)).clamp(0.1, ADULT_IDLE_SECONDS)));
-    }
-
     pub(super) fn close_requested(&mut self, app: &mut PhotocraftApp) -> CloseDecision {
         if self.pending_placement(app).is_some() {
             return CloseDecision::Hold;
@@ -58,7 +33,7 @@ impl State {
             self.persist_colors(app);
         }
         if self.studio.unsaved || app.session.documents().iter().any(|d| d.is_dirty()) {
-            self.error = Some("さくひん → おとな で ほぞんしてね".into());
+            self.error = Some("スタジオで未保存の作品を保存してください".into());
             return CloseDecision::Hold;
         }
         CloseDecision::Close
@@ -86,19 +61,19 @@ impl State {
         let from_album = self.adult_menu.cancel_import(app);
         self.photo_job = None;
         let placement = self.pending_placement(app);
-        if let Some((_, reason)) = placement
-            && matches!(self.scene, Scene::Adult { .. })
+        if matches!(self.scene, Scene::Adult)
+            && let Some(reason) =
+                placement.map(|(_, reason)| reason).or_else(|| app.session.active().and_then(|st| super::photo::placement_reason(app, st.doc.id)))
         {
             self.adult_menu.status = Some(reason);
             return;
         }
         // Cancelling a single dialog normally advances Save All to the next tab.
         // Stop that queue before dismissing anything. An active write can still finish.
-        if app.save_all.take().is_some() {
-            app.cancel_pending_pick();
-        }
+        app.save_all = None;
+        app.cancel_pending_pick();
         if let Some((id, _)) = placement {
-            // Idle lock hides the editor immediately. Cancel only provisional work on
+            // A late tab switch may need another frame. Cancel only provisional work on
             // this paper. Let explicit commits and cancellation events finish before saving.
             app.child_canvas = true;
             self.scene = Scene::Returning;
@@ -138,8 +113,10 @@ impl State {
         } else {
             Ok(())
         };
-        self.scene = self.leave_gate(from_album);
-        if let Err(error) = result.and_then(|_| self.store.refresh()) {
+        self.studio.unsaved = self.pending_adult(app).is_some();
+        self.scene = if from_album { self.album.return_scene() } else { Scene::Home };
+        let resume = !from_album && paper.is_some() && app.session.active().is_some_and(|st| st.path.is_some() || st.history.can_redo() || st.is_dirty());
+        if let Err(error) = result.and_then(|_| self.store.refresh()).and_then(|_| if resume { self.resume(app) } else { Ok(()) }) {
             self.error = Some(error);
         }
         ctx.request_repaint();
@@ -148,7 +125,9 @@ impl State {
 
 pub(crate) fn logic(app: &mut PhotocraftApp, ctx: &Context) -> bool {
     let Some(mut state) = app.tokapen.take() else { return false };
-    state.check_timeout(app, ctx);
+    if matches!(state.scene, Scene::Returning) {
+        state.back_to_child(app, ctx);
+    }
     state.update_photo(app, ctx);
     if app.child_canvas {
         if !state.fullscreen {

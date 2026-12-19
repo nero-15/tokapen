@@ -2,16 +2,6 @@
 mod tests {
     use super::*;
     #[test]
-    fn adult_gate_closes_after_three_misses() {
-        let mut gate = Gate::new(42);
-        assert_eq!(gate.enter(0), Answer::Retry);
-        assert_eq!(gate.enter(0), Answer::Retry);
-        assert_eq!(gate.enter(0), Answer::Exit);
-        let mut gate = Gate::new(2);
-        assert_eq!(gate.enter(gate.left * gate.right), Answer::Adult);
-    }
-
-    #[test]
     fn eraser_remembers_drawing_tool_and_sizes() {
         let mut kit = Kit::default();
         kit.select(Pen::Chalk);
@@ -119,8 +109,28 @@ pub const TOOLS: [Pen; 15] = [
     Pen::Confetti,
 ];
 
-// The basic pens keep their historical order. Stencils and new-paper
-// operations are present on the shelf but still require their own confirmation.
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tokapen) enum PenGroup {
+    #[default]
+    All,
+    Basic,
+    Effects,
+    Recent,
+    Favorites,
+}
+impl PenGroup {
+    pub const ALL: [Self; 5] = [Self::All, Self::Basic, Self::Effects, Self::Recent, Self::Favorites];
+    pub fn label(self, kana: bool) -> &'static str {
+        let labels = if kana {
+            ["すべて", "きほん", "こうか", "さいきん", "おきにいり"]
+        } else {
+            ["すべて", "基本", "効果", "最近", "お気に入り"]
+        };
+        labels[self as usize]
+    }
+}
+
+// A scratch tool is only selectable when its paper is active.
 pub(super) const EFFECTS: [Pen; 28] = {
     use Pen::*;
     [
@@ -129,6 +139,7 @@ pub(super) const EFFECTS: [Pen; 28] = {
     ]
 };
 pub(super) const PEN_COUNT: usize = TOOLS.len() + EFFECTS.len();
+#[cfg(test)]
 pub(super) fn shelf(index: usize) -> Option<Pen> {
     TOOLS.iter().chain(EFFECTS.iter()).nth(index).copied()
 }
@@ -158,7 +169,7 @@ pub struct Kit {
     pub(super) hide_tools: bool,
     pub(super) hide_palette: bool,
     pub(super) kana: bool,
-    pub(super) first_pen: usize,
+    pub(super) shelf: super::screen::Shelf,
     pub(super) scroll: f32,
     pub(super) rail: Option<egui::Rect>,
     pub(super) showing_color: bool,
@@ -183,7 +194,7 @@ impl Default for Kit {
             hide_tools: false,
             hide_palette: false,
             kana: false,
-            first_pen: 0,
+            shelf: Default::default(),
             scroll: 0.,
             rail: None,
             showing_color: false,
@@ -208,7 +219,7 @@ impl Kit {
 
     pub fn color(&mut self, shade: usize) {
         if self.pen == Pen::Eraser {
-            self.select(self.last);
+            self.select(if self.studio.available(self.last) { self.last } else { Pen::Ink });
         }
         self.mixed = None;
         self.shade = shade;
@@ -230,35 +241,4 @@ impl Kit {
 
 pub fn fit(w: f32, h: f32, doc_w: f32, doc_h: f32) -> f32 {
     (w / doc_w.max(1.)).min(h / doc_h.max(1.)).max(0.001)
-}
-
-pub struct Gate {
-    pub left: u8,
-    pub right: u8,
-    pub number: u8,
-    misses: u8,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum Answer {
-    Retry,
-    Exit,
-    Adult,
-}
-
-impl Gate {
-    pub fn new(seed: u64) -> Self {
-        Self { left: 6 + (seed % 4) as u8, right: 4 + ((seed / 4) % 6) as u8, number: 0, misses: 0 }
-    }
-    pub fn missed(&self) -> bool {
-        self.misses > 0
-    }
-    pub fn enter(&mut self, number: u8) -> Answer {
-        if number == self.left * self.right {
-            return Answer::Adult;
-        }
-        self.number = 0;
-        self.misses += 1;
-        if self.misses >= 3 { Answer::Exit } else { Answer::Retry }
-    }
 }

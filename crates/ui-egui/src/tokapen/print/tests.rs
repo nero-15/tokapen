@@ -121,3 +121,70 @@ fn unknown_result_spends_exactly_one_ticket_and_never_offers_pdf() {
     assert_eq!(send_checked(dir.path(), date, Ok(()), || true), Ok(()));
     assert_eq!(limit::remaining(dir.path(), date).unwrap(), 8);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_preview_denies_test_drivers_and_uses_the_same_single_page_as_the_file_print_pdf() {
+    assert_eq!(printer_page(), Err(DISABLED));
+    let mut doc = white_paper();
+    for (x, y) in [(0, 0), (63, 0), (0, 44), (63, 44)] {
+        doc.layers[0].surface_mut().unwrap().write_pixel(x, y, &[0., 0., 0., 1.]);
+    }
+    let (mut args, layout) = placement(
+        &doc,
+        &json!({
+            "printer":"Test","paper":[841.89,595.28],"printable":[20.,10.,781.89,555.28],
+            "media":"A4","device":"synthetic"
+        }),
+    )
+    .unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let output = folder.path().join("synthetic.pdf");
+    args["output"] = json!(output);
+    args["send"] = json!(false);
+    args["dryRun"] = json!(true);
+    let mut session = Session::new();
+    session.add_document(doc, None);
+    let reply = session.execute("file.print", args).unwrap();
+    assert_eq!(reply["sent"], false);
+    assert_eq!(reply["imageRect"], json!(layout.rect));
+    let pdf = std::fs::read(output).unwrap();
+    let text = String::from_utf8_lossy(&pdf);
+    assert!(text.contains("/MediaBox [0 0 841.89 595.28]"));
+    assert_eq!(text.matches("/Type /Page ").count(), 1);
+    assert!(text.contains("/Count 1 "));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_uses_only_the_checked_route_and_preserves_the_result_after_repeated_callbacks() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    for outcome in [Ok(()), Err(HELP), Err(CHANGED), Err(UNKNOWN)] {
+        let calls = Arc::new(AtomicUsize::default());
+        let count = calls.clone();
+        let result = mac_route(
+            move |_| {
+                count.fetch_add(1, Ordering::Relaxed);
+                outcome
+            },
+            |spooler| {
+                assert!(spooler.preferred);
+                let fake = print_cmds::PrintJob {
+                    pdf: vec![],
+                    printer: Some("Test".into()),
+                    copies: 1,
+                    title: "synthetic".into(),
+                    server: None,
+                    paper: (841.89, 595.28),
+                    landscape: true,
+                };
+                let result = (spooler.run)(&fake);
+                assert_eq!((spooler.run)(&fake), result);
+                result.is_ok()
+            },
+        );
+        assert_eq!(result, outcome);
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
+    }
+    assert_eq!(mac_route(|_| panic!("render failed"), |_| false), Err(HELP));
+}

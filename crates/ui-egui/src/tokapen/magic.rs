@@ -46,7 +46,8 @@ pub(crate) struct Studio {
     sheet: Option<Pen>,
     center: Vec2,
     radius: f32,
-    strength: f32,
+    warp_strength: [f32; 3],
+    direct_warp: bool,
     gesture: canvas::Gesture,
     pending_warp: Option<((photocraft_doc::DocId, photocraft_doc::LayerId, u64), Surface)>,
     warp_copy: Option<photocraft_doc::DocId>,
@@ -59,7 +60,8 @@ impl Default for Studio {
             stencil: None,
             center: Vec2::splat(0.5),
             radius: 0.25,
-            strength: 0.65,
+            warp_strength: [0.65; 3],
+            direct_warp: false,
             gesture: Default::default(),
             pending_warp: None,
             warp_copy: None,
@@ -72,7 +74,19 @@ impl Studio {
         self.gesture.source.is_some() || self.pending_warp.is_some()
     }
     pub(in crate::tokapen) fn available(&self, pen: Pen) -> bool {
-        pen != Cover || self.sheet.is_some()
+        match pen {
+            Spectrum | Sky => self.sheet == Some(pen),
+            Cover => self.sheet.is_some(),
+            _ => true,
+        }
+    }
+    fn strength(&self, pen: Pen) -> f32 {
+        match pen {
+            Pull => self.warp_strength[0],
+            Swirl => self.warp_strength[1],
+            Wave => self.warp_strength[2],
+            _ => 0.65,
+        }
     }
     fn set_stencil(&mut self, shape: Pen, width: usize) {
         self.stencil = Some(shape);
@@ -97,6 +111,7 @@ pub(crate) struct Pad {
     hint: hint::Hint,
     remove: bool,
     resume: bool,
+    direct: bool,
 }
 
 fn uv() -> Rect {
@@ -203,7 +218,7 @@ fn preview(ui: &Ui, kit: &Kit, pen: Pen, points: &[StrokePoint]) -> TextureHandl
                 surface.fill_rect(Area::new(i * 40, 0, i * 40 + 20, 160), &brush.color);
             }
             let center = points[points.len() / 2];
-            pixels::warp(&mut surface, pen, &[center, *points.last().unwrap()], brush.size * 0.5, kit.pad.strength.unwrap_or(kit.studio.strength), area);
+            pixels::warp(&mut surface, pen, &[center, *points.last().unwrap()], brush.size * 0.5, kit.pad.strength.unwrap_or(kit.studio.strength(pen)), area);
         }
         Round | CutStar | Leaf => {
             studio.set_stencil(pen, w);
@@ -303,6 +318,10 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
         let active = chosen == pen && tab != 9;
         let id = if pen == Snap { format!("magic.effect.snap.{i}") } else { format!("magic.effect.{pen:?}").to_ascii_lowercase() };
         if state_hit(ui, r, &id, label, pen != Cover || kit.studio.sheet.is_some(), Some(active)).clicked() {
+            if chosen != pen {
+                kit.pad.strength = None;
+                kit.pad.width = None;
+            }
             chosen = pen;
             kit.pad.choice = Some(pen);
             kit.pad.texture = None;
@@ -351,7 +370,7 @@ pub(super) fn show(ui: &Ui, kit: &mut Kit, pressure: f32) -> Option<bool> {
     if tab == 8 {
         for (i, (value, label)) in [(0.3, "よわく"), (0.65, "ふつうに"), (1., "つよく")].into_iter().enumerate() {
             let r = Rect::from_center_size(at(-345., -8. + i as f32 * 59.), vec2(132., 53.) * s);
-            if button(ui, r, label, WHITE, kit.pad.strength.unwrap_or(kit.studio.strength) == value).clicked() {
+            if button(ui, r, label, WHITE, kit.pad.strength.unwrap_or(kit.studio.strength(chosen)) == value).clicked() {
                 kit.pad.strength = Some(value);
                 kit.pad.texture = None;
                 kit.pad.cards.clear();
@@ -418,12 +437,16 @@ impl State {
         if !self.kit.studio.available(pen) {
             return Err("先に黒い紙を選んでね".into());
         }
-        self.prepare_trial(pen);
-        if matches!(pen, Spectrum | Sky | Round | CutStar | Leaf | Pull | Swirl | Wave) {
-            // Explain new sheets, stencils and copy-based transforms before applying them.
-            self.kit.magic_open = true;
-            return Ok(());
+        // The toolbar never creates or replaces a document. A scratch brush
+        // can only resume its own sheet, selected separately in New Paper.
+        self.kit.pad = Pad { choice: Some(pen), resume: true, direct: true, ..Default::default() };
+        self.finish_magic(app, true)
+    }
+    pub(in crate::tokapen) fn start_scratch(&mut self, app: &mut crate::PhotocraftApp, pen: Pen) -> Result<(), String> {
+        if !matches!(pen, Spectrum | Sky) {
+            return Err("紙を選んでください".into());
         }
+        self.prepare_trial(pen);
         self.finish_magic(app, true)
     }
     pub(crate) fn finish_magic(&mut self, app: &mut crate::PhotocraftApp, accept: bool) -> Result<(), String> {
@@ -438,11 +461,12 @@ impl State {
             return self.kit.apply(app);
         }
         let chosen = pad.choice.unwrap_or(self.kit.magic_pen);
-        if !self.kit.studio.available(chosen) && pad.tab != Some(10) {
+        let new_scratch = matches!(chosen, Spectrum | Sky) && !pad.resume;
+        if !new_scratch && !self.kit.studio.available(chosen) && pad.tab != Some(10) {
             return Err("先に黒い紙を選んでね".into());
         }
         let width = pad.width.unwrap_or(self.kit.magic_width(chosen));
-        if pad.tab == Some(10) || (matches!(chosen, Spectrum | Sky) && !pad.resume) {
+        if pad.tab == Some(10) || new_scratch {
             let pattern = pad.tile.map(|e| e.tile).unwrap_or_else(|| self.kit.studio.pattern.clone());
             let old = (self.kit.shade, self.kit.mixed, self.kit.pressure, self.kit.steady);
             self.new_paper(app)?;
@@ -468,6 +492,7 @@ impl State {
             self.kit.studio.pattern = pattern;
             if !dots {
                 self.kit.studio.sheet = Some(chosen);
+                self.set_pen_group(crate::tokapen::model::PenGroup::All);
             }
             if dots {
                 return self.kit.apply(app);
@@ -479,15 +504,19 @@ impl State {
             kit.studio.set_stencil(chosen, width);
             kit.set_magic_width(chosen, width);
             kit.magic_pen = chosen;
-            if matches!(kit.pen, Bucket | Water | Wash | Dry | Pull | Swirl | Wave | Spectrum | Sky | Cover) {
+            if matches!(kit.pen, Bucket | Eraser | Water | Wash | Dry | Pull | Swirl | Wave | Spectrum | Sky | Cover) {
                 kit.select(Ink);
             }
         } else {
-            if matches!(chosen, Water | Wash | Dry | Pull | Swirl | Wave | Spectrum | Sky | Cover) {
-                kit.studio.stencil = None;
-            }
+            kit.studio.stencil = None;
+            kit.studio.direct_warp = pad.direct;
             if let Some(strength) = pad.strength {
-                kit.studio.strength = strength;
+                match chosen {
+                    Pull => kit.studio.warp_strength[0] = strength,
+                    Swirl => kit.studio.warp_strength[1] = strength,
+                    Wave => kit.studio.warp_strength[2] = strength,
+                    _ => {}
+                }
             }
             kit.select(chosen);
             kit.set_width(width);
@@ -512,12 +541,18 @@ impl Kit {
             self.studio.pattern = tile;
         }
         self.studio.center = Vec2::splat(0.5);
+        self.sync_scratch(app);
+    }
+    // Undo can remove a scratch marker without replacing the document.
+    pub(super) fn sync_scratch(&mut self, app: &crate::PhotocraftApp) -> bool {
         self.studio.sheet = app
             .session
             .active()
             .and_then(|st| [Spectrum, Sky].into_iter().find(|pen| st.doc.channels.iter().any(|c| c.name == marker(*pen) && c.spot.is_none())));
-        if matches!(self.pen, Spectrum | Sky | Cover) && Some(self.pen) != self.studio.sheet {
+        if !self.studio.available(self.pen) {
             self.select(Ink);
+            return true;
         }
+        false
     }
 }

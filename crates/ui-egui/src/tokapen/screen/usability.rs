@@ -34,12 +34,13 @@ fn measure_visible_controls_and_nearest_gaps() {
             let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             let l = Layout::new(bounds).handed(left);
             let mut buttons =
-                vec![l.focus(), l.replay(), l.picker(), l.mix(), l.start(), l.forward(), l.library(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
+                vec![l.focus(), l.replay(), l.picker(), l.mix(), l.tool_status(), l.library(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
+            buttons.extend((0..5).map(|i| l.category(i)));
             buttons.extend((0..4).map(|i| l.header(i)));
             buttons.extend((0..3).map(|i| l.width(i)));
             buttons.extend((0..l.slots()).map(|i| l.tool(i)));
             buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
-            assert_eq!(buttons.len(), if l.portrait { 91 } else { 95 });
+            assert_eq!(buttons.len(), 79 + l.slots());
 
             let mut nearest = f32::INFINITY;
             let mut shortest = f32::INFINITY;
@@ -178,7 +179,7 @@ fn hidden_shelves_reclaim_only_their_own_space_and_all_recent_colors_remain_reac
         let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
         for left in [false, true] {
             let layout = Layout::new(bounds).handed(left);
-            let end = layout.clamp_start(usize::MAX);
+            let end = layout.clamp_start(usize::MAX, crate::tokapen::model::PEN_COUNT);
             assert!(end + layout.slots() >= crate::tokapen::model::PEN_COUNT);
             assert_eq!(end % layout.columns(), 0);
             let mut kit = Kit::default();

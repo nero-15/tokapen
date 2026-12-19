@@ -48,7 +48,7 @@ const SAVE: &str = "保存と書き出し";
 pub(super) const GROUPS: &[&str] = &[OPEN, LIGHT, SIZE, EFFECTS, LAYERS, SAVE];
 
 pub(super) const ITEMS: &[Item] = &[
-    item(OPEN, "写真を開く", "file.open", "読み込み ファイル 画像"),
+    item(OPEN, "写真を開く", "file.open", "読み込み ファイル 画像を開く"),
     item(OPEN, "新しい画像", "file.new", "新規 作成 白紙"),
     item(OPEN, "画面に合わせる", "view.fitOnScreen", "全体 ズーム"),
     item(OPEN, "実際のピクセル", "view.actualPixels", "等倍 100%"),

@@ -115,11 +115,10 @@ fn desktop_picker_cancel_and_late_answers_never_cross_adult_sessions() {
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Services { files: Some(service.clone()), ..Default::default() });
     app.enable_tokapen();
     let mut state = app.tokapen.take().unwrap();
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     app.child_canvas = false;
-    state.adult_menu.open_import();
+    state.adult_menu.open_import(&mut app, Source::Files, true);
     let import = state.adult_menu.import.as_mut().unwrap();
-    import.pick(&mut app, Source::Files);
     assert_eq!(service.requests()[0].kind, PickKind::OpenMany);
     service.answer(Picked::Cancelled).unwrap();
     app.poll_file_dialog();
@@ -127,7 +126,7 @@ fn desktop_picker_cancel_and_late_answers_never_cross_adult_sessions() {
     import.pick(&mut app, Source::Folder);
     assert_eq!(service.requests()[1].kind, PickKind::Folder);
     assert!(state.adult_menu.cancel_import(&mut app));
-    state.adult_menu.open_import();
+    state.adult_menu.import = Some(Import::default());
     assert!(service.answer(Picked::Paths(vec![PathBuf::from("/not-an-album")])).is_none());
     app.poll_file_dialog();
     let fresh = state.adult_menu.import.as_ref().unwrap();
@@ -212,12 +211,11 @@ fn selecting_twenty_files_and_timing_out_keeps_adult_history_unchanged() {
         assert_eq!(app.session.prefs().file_handling.recent_files, history.recent_files);
         assert_eq!(app.session.prefs().file_handling.recent_opened, history.recent_opened);
     };
-    state.scene = Scene::Adult { last_input: 0. };
+    state.scene = Scene::Adult;
     app.child_canvas = false;
-    state.adult_menu.open_import();
+    state.adult_menu.open_import(&mut app, Source::Files, true);
     let import = state.adult_menu.import.as_mut().unwrap();
     let ctx = egui::Context::default();
-    import.pick(&mut app, Source::Files);
     service.answer(Picked::Paths(paths.clone())).unwrap();
     app.poll_file_dialog();
     import.poll_picker(&state.photo_worker);
@@ -230,8 +228,7 @@ fn selecting_twenty_files_and_timing_out_keeps_adult_history_unchanged() {
     assert!(import.rows.is_empty());
     unchanged(&app);
     import.pick(&mut app, Source::Files);
-    assert!(state.adult_expired(3600.));
-    state.scene = Scene::Returning;
+    assert!(matches!(state.scene, Scene::Adult));
     state.back_to_child(&mut app, &ctx);
     assert!(app.child_canvas && matches!(state.scene, Scene::Album));
     assert!(service.answer(Picked::Paths(paths)).is_none());

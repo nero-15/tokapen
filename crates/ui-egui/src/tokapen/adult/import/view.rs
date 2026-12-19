@@ -95,60 +95,64 @@ impl Import {
         ui.set_width((size.x - 76.).clamp(240., 1120.));
         ui.visuals_mut().override_text_color = Some(INK);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("大人用　フォルダから追加").size(22.).strong());
+            ui.label(RichText::new("写真を追加").size(22.).strong());
             if !self.busy() && ui.add(button("写真と背景へ戻る", false)).clicked() {
                 action = Some(Action::Back);
             }
         });
         ui.add_space(8.);
-        egui::ScrollArea::vertical().auto_shrink([false, false]).max_height((size.y - 196.).clamp(130., 570.)).show(ui, |ui| {
-            ui.label("選んだ写真のコピーだけをアルバムに追加します。元のファイルは変更しません。");
-            ui.label("JPEG・PNG　最大50枚、合計256 MiB。1枚40 MiB・4000万画素まで。サブフォルダは含みません。");
-            ui.label("位置情報を取り除きます。同期フォルダから選ぶ場合は、端末の同期設定をご確認ください。");
-            ui.add_space(12.);
-            if self.busy() {
-                ui.spinner();
-                if self.picker.is_some() {
-                    ui.label("写真またはフォルダを選んでください。");
-                } else if self.scan.is_some() {
-                    ui.label("向きと内容を確認しています。まだ登録していません。");
+        egui::ScrollArea::vertical()
+            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+            .auto_shrink([false, false])
+            .max_height((size.y - 196.).clamp(130., 570.))
+            .show(ui, |ui| {
+                ui.label("選んだ写真のコピーだけをアルバムに追加します。元のファイルは変更しません。");
+                ui.label("JPEG・PNG　最大50枚、合計256 MiB。1枚40 MiB・4000万画素まで。サブフォルダは含みません。");
+                ui.label("位置情報を取り除きます。同期フォルダから選ぶ場合は、端末の同期設定をご確認ください。");
+                ui.add_space(12.);
+                if self.busy() {
+                    ui.spinner();
+                    if self.picker.is_some() {
+                        ui.label("写真またはフォルダを選んでください。");
+                    } else if self.scan.is_some() {
+                        ui.label("向きと内容を確認しています。まだ登録していません。");
+                    } else {
+                        ui.label(format!("追加中　残り {} 枚", self.queue.len()));
+                    }
                 } else {
-                    ui.label(format!("追加中　残り {} 枚", self.queue.len()));
+                    action = self.controls(ui, blocked).or_else(|| action.take());
                 }
-            } else {
-                action = self.controls(ui, blocked).or_else(|| action.take());
-            }
-            let counts = &self.counts;
-            if let Some(msg) = self.message {
-                ui.label(RichText::new(msg).strong());
-            }
-            if self.started || counts.excluded + counts.duplicates + counts.unreadable > 0 {
-                ui.label(format!(
-                    "追加 {} 枚　重複 {} 枚　対象外 {} 件　読み込み失敗 {} 件",
-                    counts.added, counts.duplicates, counts.excluded, counts.unreadable
-                ));
-                if self.started && !self.rows.is_empty() {
-                    ui.label(format!("登録失敗 {} 枚", self.rows.len()));
+                let counts = &self.counts;
+                if let Some(msg) = self.message {
+                    ui.label(RichText::new(msg).strong());
                 }
-            }
-            if counts.limited > 0 {
-                ui.label(format!("対象外のうち {} 件は上限を超えました。残りを個別に選んでください。", counts.limited));
-            }
-            if counts.unreadable > 0 {
-                ui.label("読み込み失敗分は、形式と読み取り権限を確認して選び直してください。");
-            }
-            ui.add_space(10.);
-            if !self.busy() {
-                let cols = (ui.available_width() / 210.).floor().clamp(1., 4.) as usize;
-                for line in self.rows.chunks_mut(cols) {
-                    ui.columns(cols, |uis| {
-                        for (ui, row) in uis.iter_mut().zip(line) {
-                            ui.push_id(row.number, |ui| row.tile(ui));
-                        }
-                    });
+                if self.started || counts.excluded + counts.duplicates + counts.unreadable > 0 {
+                    ui.label(format!(
+                        "追加 {} 枚　重複 {} 枚　対象外 {} 件　読み込み失敗 {} 件",
+                        counts.added, counts.duplicates, counts.excluded, counts.unreadable
+                    ));
+                    if self.started && !self.rows.is_empty() {
+                        ui.label(format!("登録失敗 {} 枚", self.rows.len()));
+                    }
                 }
-            }
-        });
+                if counts.limited > 0 {
+                    ui.label(format!("対象外のうち {} 件は上限を超えました。残りを個別に選んでください。", counts.limited));
+                }
+                if counts.unreadable > 0 {
+                    ui.label("読み込み失敗分は、形式と読み取り権限を確認して選び直してください。");
+                }
+                ui.add_space(10.);
+                if !self.busy() {
+                    let cols = (ui.available_width() / 210.).floor().clamp(1., 4.) as usize;
+                    for line in self.rows.chunks_mut(cols) {
+                        ui.columns(cols, |uis| {
+                            for (ui, row) in uis.iter_mut().zip(line) {
+                                ui.push_id(row.number, |ui| row.tile(ui));
+                            }
+                        });
+                    }
+                }
+            });
         ui.add_space(8.);
         ui.horizontal_wrapped(|ui| {
             if self.busy() {
@@ -175,13 +179,8 @@ impl Import {
 }
 
 pub(in crate::tokapen::adult) fn show(state: &mut State, app: &mut PhotocraftApp, ctx: &egui::Context) {
-    if !matches!(state.scene, Scene::Adult { .. }) {
+    if !matches!(state.scene, Scene::Adult) {
         state.adult_menu.cancel_import(app);
-        return;
-    }
-    if state.adult_expired(ctx.input(|i| i.time)) {
-        state.scene = Scene::Returning;
-        state.back_to_child(app, ctx);
         return;
     }
     let Some(import) = state.adult_menu.import.as_mut() else { return };

@@ -16,6 +16,8 @@ mod limit;
 #[cfg(test)]
 mod tests;
 
+const CONFIRM: &str = "1枚プリントする";
+const MAC_SETUP: &str = "通常使うプリンターと A4 用紙の印刷範囲を確認してください。";
 const HELP: &str = "プリンターの情報を確認できませんでした。";
 const SENT: &str = "プリンターに送りました。";
 const WAIT: &str = "プリントの準備中です。";
@@ -31,6 +33,8 @@ type Outcome<T> = Result<T, &'static str>;
 struct Preview {
     doc: Arc<Document>,
     args: Value,
+    #[cfg(target_os = "macos")]
+    page: Value,
     layout: print_cmds::PrintLayout,
     texture: egui::TextureHandle,
     remaining: usize,
@@ -114,14 +118,16 @@ fn offer_pdf(message: &str) -> bool {
 }
 
 fn printer_page() -> Outcome<Value> {
-    // The engine exposes physical page geometry only through the native Windows route.
-    available(cfg!(windows), cfg!(test) || print_cmds::printing_disabled())?;
-    Session::new().execute("file.print.page", json!({"orientation":"landscape"})).map_err(|err| {
+    available(cfg!(any(windows, target_os = "macos")), cfg!(test) || print_cmds::printing_disabled())?;
+    let query = if cfg!(target_os = "macos") { json!({"orientation":"landscape", "tokapenA4":true}) } else { json!({"orientation":"landscape"}) };
+    Session::new().execute("file.print.page", query).map_err(|err| {
         let message = err.to_string();
         if message.contains("no default printer is set") {
             NO_DEVICE
         } else if message.contains("printing is disabled") {
             DISABLED
+        } else if cfg!(target_os = "macos") {
+            MAC_SETUP
         } else {
             HELP
         }
@@ -141,9 +147,18 @@ fn prepare(doc: Arc<Document>, ctx: egui::Context) -> Outcome<Preview> {
     let thumb = photocraft_compose::thumbnail(&doc, 900);
     let image = egui::ColorImage::from_rgba_unmultiplied([thumb.width as usize, thumb.height as usize], &thumb.pixels);
     let texture = ctx.load_texture("tokapen-print", image, egui::TextureOptions::LINEAR);
-    Ok(Preview { doc, args, layout, texture, remaining })
+    Ok(Preview {
+        doc,
+        args,
+        layout,
+        texture,
+        remaining,
+        #[cfg(target_os = "macos")]
+        page,
+    })
 }
 
+#[cfg(any(test, not(target_os = "macos")))]
 fn send_checked(dir: &std::path::Path, date: &str, preflight: Outcome<()>, send: impl FnOnce() -> bool) -> Outcome<()> {
     preflight?;
     limit::reserve(dir, date)?;
@@ -151,6 +166,54 @@ fn send_checked(dir: &std::path::Path, date: &str, preflight: Outcome<()>, send:
     if send() { Ok(()) } else { Err(UNKNOWN) }
 }
 
+#[cfg(target_os = "macos")]
+fn submit(preview: Preview) -> Outcome<()> {
+    use print_cmds::{
+        PrintExt,
+        tokapen_macos::{self, Failure},
+    };
+
+    available(true, cfg!(test) || print_cmds::printing_disabled())?;
+    let dir = print_dir()?;
+    let mut session = Session::new();
+    session.add_document((*preview.doc).clone(), None);
+    // The engine renders a single PDF using the preview's original layout
+    // args. This route exists only on this disposable, child-owned session.
+    mac_route(
+        move |job| {
+            tokapen_macos::send(&preview.page, job, || limit::reserve(&dir, &today()).map(drop)).map_err(|e| match e {
+                Failure::Offline => MAC_SETUP,
+                Failure::Changed => CHANGED,
+                Failure::Blocked(reason) => reason,
+                Failure::Unknown => UNKNOWN,
+            })
+        },
+        |spooler| {
+            *session.print_spooler_mut() = Some(spooler);
+            session.execute("file.print", preview.args).is_ok_and(|v| v["sent"] == true && v["backend"] == "tokapen-cups")
+        },
+    )
+}
+
+#[cfg(target_os = "macos")]
+fn mac_route(send: impl Fn(&print_cmds::PrintJob) -> Outcome<()> + Send + Sync + 'static, execute: impl FnOnce(print_cmds::Spooler) -> bool) -> Outcome<()> {
+    // A preferred spooler failure is terminal. Preserve the typed outcome
+    // across this string-based callback and never spend a second ticket.
+    let receipt = Arc::new(std::sync::OnceLock::new());
+    let result = receipt.clone();
+    let sent = execute(print_cmds::Spooler {
+        preferred: true,
+        name: "tokapen-cups",
+        run: Arc::new(move |job| (*receipt.get_or_init(|| send(job))).map(|()| "tokapen".into()).map_err(str::to_owned)),
+    });
+    match result.get().copied() {
+        Some(Ok(())) if !sent => Err(UNKNOWN),
+        Some(outcome) => outcome,
+        None => Err(HELP), // no call into the spooler, e.g. a render failure
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 fn submit(preview: Preview) -> Outcome<()> {
     let (current, _) = placement(&preview.doc, &printer_page()?)?;
     if current != preview.args {
@@ -298,13 +361,13 @@ impl PrintState {
             }
             ui.add_space(14.0);
             if !self.busy() {
-                let width = if matches!(self.phase, Phase::Ready(_)) { 304.0 } else { 140.0 };
+                let width = if matches!(self.phase, Phase::Ready(_)) { 354.0 } else { 140.0 };
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - width) * 0.5).max(0.0));
                     back = action(ui, "絵に戻る", Color32::WHITE, INK);
                     if matches!(self.phase, Phase::Ready(_)) {
                         ui.add_space(12.0);
-                        confirm = action(ui, "プリント", super::screen::SUN, INK);
+                        confirm = action(ui, CONFIRM, super::screen::SUN, INK);
                     }
                 });
             }
@@ -329,7 +392,8 @@ impl PrintState {
 }
 
 fn action(ui: &mut Ui, text: &str, fill: Color32, ink: Color32) -> bool {
-    ui.add_sized([140.0, 58.0], egui::Button::new(RichText::new(text).size(21.0).strong().color(ink)).fill(fill).corner_radius(18)).clicked()
+    let width = if text == CONFIRM { 190.0 } else { 140.0 };
+    ui.add_sized([width, 58.0], egui::Button::new(RichText::new(text).size(21.0).strong().color(ink)).fill(fill).corner_radius(18)).clicked()
 }
 
 impl Preview {

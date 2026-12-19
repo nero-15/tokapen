@@ -1,6 +1,7 @@
 //! Adult shortcuts use the same gating, file pickers and dialogs as the desktop menus.
 mod catalog;
-mod import;
+pub(super) mod import;
+mod workspace;
 
 use crate::{PhotocraftApp, menus};
 use craft::keymap::CommandRef;
@@ -14,7 +15,11 @@ const TEAL: Color32 = Color32::from_rgb(12, 96, 122);
 #[derive(Default)]
 pub(super) struct MenuState {
     import: Option<import::Import>,
-    collapsed: bool,
+    search_open: bool,
+    focus_search: bool,
+    return_focus: Option<Id>,
+    pending: Option<Action>,
+    header_pass: Option<u64>,
     rescue_status: Option<String>,
     query: String,
     pending_remove: Option<u128>,
@@ -27,7 +32,12 @@ enum Action {
     Close,
     Child,
     Photo,
-    Import,
+    Import(import::Source),
+    Search,
+    Resume,
+    ToggleTools,
+    ToggleInspector,
+    Crop,
     Reset,
     Run(&'static str),
 }
@@ -86,11 +96,19 @@ fn describe(ui: &Ui, response: &egui::Response, reason: Option<&str>) {
 }
 
 impl MenuState {
-    /// Called only after the child's album gate succeeds.
-    pub(super) fn open_import(&mut self) {
+    pub(super) fn open_import(&mut self, app: &mut PhotocraftApp, source: import::Source, from_album: bool) {
         let mut import = import::Import::default();
-        import.from_album = true;
+        import.from_album = from_album;
+        import.pick(app, source);
         self.import = Some(import);
+    }
+
+    fn show_search(&mut self, ctx: &egui::Context) {
+        self.return_focus = ctx.memory(|m| m.focused());
+        self.search_open = true;
+        self.focus_search = true;
+        self.query.clear();
+        self.status = None;
     }
 
     pub(super) fn cancel_import(&mut self, app: &mut PhotocraftApp) -> bool {
@@ -117,7 +135,7 @@ impl MenuState {
         ui.visuals_mut().override_text_color = Some(INK);
         ui.visuals_mut().extreme_bg_color = Color32::WHITE;
         ui.horizontal(|ui| {
-            ui.label(RichText::new("機能一覧").strong().size(23.).color(INK));
+            ui.label(RichText::new("機能の検索").strong().size(23.).color(INK));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(button("閉じる", false)).clicked() {
                     action = Some(Action::Close);
@@ -131,7 +149,12 @@ impl MenuState {
             .desired_width(f32::INFINITY)
             .margin(9)
             .hint_text(RichText::new("機能を検索　例：明るさ、ぼかし、PNG").color(EDGE));
-        let changed = ui.add(query).changed();
+        let field = ui.add(query);
+        if std::mem::take(&mut self.focus_search) {
+            field.request_focus();
+        }
+        let changed = field.changed();
+        ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
         let mut scroll = egui::ScrollArea::vertical().auto_shrink([false, false]).max_height((size.y - 190.).clamp(96., 470.));
         if changed {
             scroll = scroll.vertical_scroll_offset(0.);
@@ -144,10 +167,12 @@ impl MenuState {
                 ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
             }
             ui.horizontal_wrapped(|ui| {
-                let add = ui.add_enabled(wait.is_none(), button("フォルダから追加", false));
-                describe(ui, &add, wait);
-                if add.clicked() {
-                    action = Some(Action::Import);
+                for (label, source) in [("写真を選ぶ", import::Source::Files), ("フォルダから追加", import::Source::Folder)] {
+                    let add = ui.add_enabled(wait.is_none(), button(label, false));
+                    describe(ui, &add, wait);
+                    if add.clicked() {
+                        action = Some(Action::Import(source));
+                    }
                 }
                 let handoff = ui.add_enabled(disabled.is_none(), button("この画像におえかき", true));
                 describe(ui, &handoff, disabled);
@@ -187,8 +212,8 @@ impl MenuState {
             }
             ui.collapsing("写真アルバムの管理", |ui| album.manage(ui, &mut self.pending_remove));
             ui.collapsing("書き出し先（画像・PDF）", |ui| {
-                ui.label("毎回、保存先とファイル名を確認します。専用フォルダーのほか、大人が登録したフォルダーを選べます。");
-                ui.label("別の保存先は書き出し画面から選べます。2秒長押しして大人用の確認を済ませてください。");
+                ui.label("書き出しのたびに保存先とファイル名を確認できます。");
+                ui.label("「別のフォルダを選ぶ」で好きな保存先を指定できます。");
                 if let Some(root) = super::data_dir() {
                     ui.label("専用フォルダー");
                     ui.add(egui::Label::new(root.join("exports").display().to_string()).selectable(true).wrap());
@@ -262,7 +287,7 @@ impl MenuState {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            if ui.add(button("こどもがめんへ", false)).clicked() {
+            if ui.add(button("子ども画面へ", false)).clicked() {
                 action = Some(Action::Child);
             }
             if let Some(message) = self.status {
@@ -326,8 +351,12 @@ fn preview(job: &super::photo::Job, ui: &mut Ui) -> Option<PreviewAction> {
 
 pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
     if app.child_canvas || app.dialog_open() {
+        if let Some(s) = app.tokapen.as_mut() {
+            s.adult_menu.pending = None;
+        }
         return;
     }
+    app.studio_hidden_header(ui.ctx());
     let Some(mut state) = app.tokapen.take() else { return };
     let ctx = ui.ctx();
     if state.adult_menu.import.is_some() {
@@ -347,23 +376,41 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
             Some(PreviewAction::Confirm) => state.confirm_photo(app, ctx),
             None => {}
         }
-    } else if state.adult_menu.collapsed {
-        let origin = ctx.content_rect().center_bottom() - vec2(54., 76.);
-        egui::Area::new(Id::unique("tokapen-features-launcher")).default_pos(origin).movable(true).show(ctx, |ui| {
-            if ui.add(button("機能一覧", true)).clicked() {
-                state.adult_menu.collapsed = false;
-                state.adult_menu.status = None;
-                ctx.request_repaint();
-            }
-        });
     } else {
-        let frame = Frame::popup(ui.style()).fill(SKY).stroke(Stroke::new(1., EDGE)).corner_radius(15).inner_margin(16);
         let busy = std::sync::Arc::strong_count(&state.photo_worker) > 1;
-        let modal = egui::Modal::new(Id::unique("tokapen-features"))
-            .frame(frame)
-            .show(ctx, |ui| state.adult_menu.panel(app, ui, &mut state.album, &state.store, state.paper, &mut state.studio.settings, busy));
-        let close = modal.should_close();
-        match modal.inner {
+        let pending = state.adult_menu.pending.take();
+        let action = if state.adult_menu.search_open {
+            let cancel = crate::window_keys::take_escape(ctx);
+            let frame = Frame::popup(ui.style()).fill(Color32::WHITE).stroke(Stroke::new(1., EDGE)).corner_radius(14).inner_margin(16);
+            let modal = egui::Modal::new(Id::unique("tokapen-features"))
+                .frame(frame)
+                .show(ctx, |ui| state.adult_menu.panel(app, ui, &mut state.album, &state.store, state.paper, &mut state.studio.settings, busy));
+            if cancel || modal.should_close() { Some(Action::Close) } else { modal.inner }
+        } else {
+            pending
+        };
+        if action.is_some() {
+            state.adult_menu.status = None;
+            ctx.request_repaint();
+        }
+        match action {
+            Some(Action::Search) => state.adult_menu.show_search(ctx),
+            Some(Action::Resume) => app.ui.chrome.home = None,
+            Some(Action::ToggleTools) => {
+                if crate::panel_docking::show_panel(app, "toolbar", None).is_err() {
+                    state.adult_menu.status = Some("道具の配置を変更できません。ワークスペースのロックを確認してください。");
+                }
+            }
+            Some(Action::ToggleInspector) => {
+                if workspace::toggle_inspector(app).is_err() {
+                    state.adult_menu.status = Some("パネルを変更できません。ワークスペースのロックを確認してください。");
+                }
+            }
+            Some(Action::Crop) => {
+                if waiting(app, busy).is_none() && app.session.active().is_some() {
+                    crate::tool_memory::select(app, crate::state::Tool::Crop);
+                }
+            }
             Some(Action::Rescue(dir)) => {
                 state.adult_menu.rescue_status = Some(match state.store.rescue(&dir) {
                     Ok(()) => "コピーを作品一覧に保存しました。".into(),
@@ -379,15 +426,15 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
             }
             Some(Action::Run(id)) => {
                 if run(app, ctx, id, busy) {
-                    state.adult_menu.collapsed = true;
+                    state.adult_menu.search_open = false;
                 } else {
                     state.adult_menu.status = Some("この操作を実行できません。画像とレイヤーを確認してください。");
                 }
             }
             Some(Action::Child) => state.back_to_child(app, ctx),
-            Some(Action::Import) => {
+            Some(Action::Import(source)) => {
                 if waiting(app, busy).is_none() {
-                    state.adult_menu.import = Some(import::Import::default());
+                    state.adult_menu.open_import(app, source, false);
                     ctx.request_repaint();
                 }
             }
@@ -398,8 +445,13 @@ pub(crate) fn adult_controls(app: &mut PhotocraftApp, ui: &mut Ui) {
                 state.adult_menu.status =
                     Some(if state.printer.reset_limit() { "印刷枚数をリセットしました" } else { "リセットできません" });
             }
-            Some(Action::Close) => state.adult_menu.collapsed = true,
-            None => state.adult_menu.collapsed = close,
+            Some(Action::Close) => {
+                state.adult_menu.search_open = false;
+                if let Some(id) = state.adult_menu.return_focus.take() {
+                    ctx.memory_mut(|m| m.request_focus(id));
+                }
+            }
+            None => {}
         }
     }
     app.tokapen = Some(state);
@@ -487,3 +539,6 @@ mod task_tests {
         assert!(crate::discard_ui::pending_command(&app).is_none());
     }
 }
+
+#[cfg(test)]
+mod workspace_tests;

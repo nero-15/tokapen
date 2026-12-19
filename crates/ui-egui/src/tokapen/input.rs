@@ -10,16 +10,6 @@ pub(super) enum Edit {
 }
 
 pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> bool {
-    // Before egui dispatches the first event after sleep, discard the stale
-    // gesture. The logic pass will restore the child's gallery.
-    if let (Some(state), Some(time)) = (app.tokapen.as_ref(), input.time)
-        && state.adult_expired(time)
-    {
-        input.events.clear();
-        input.dropped_files.clear();
-        input.hovered_files.clear();
-        return true;
-    }
     if !app.child_canvas {
         return false;
     }
@@ -75,7 +65,6 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
         }
         match e {
             // egui resolves these requests only against a matching visible widget.
-            // An assistive click does not synthesize a pointer hold at the adult gate.
             Event::AccessKitActionRequest(request) => {
                 request.data.is_none() && matches!(request.action, egui::accesskit::Action::Focus | egui::accesskit::Action::Click)
             }
@@ -126,7 +115,7 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
                     }
                     false
                 } else {
-                    navigate && !drawing && !contact && !ime && !matches!(state.scene, Scene::Gate(_) | Scene::Adult { .. }) && !state.replay.active()
+                    navigate && !drawing && !contact && !ime && !matches!(state.scene, Scene::Adult) && !state.replay.active()
                 }
             }
             Event::MouseWheel { unit, delta, modifiers, .. } if modifiers.is_none() => {

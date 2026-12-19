@@ -15,8 +15,9 @@ pub(super) enum Action {
     Album,
     Gallery,
     Adult,
-    Import,
-    Vehicles,
+    Import(super::adult::import::Source),
+    Backgrounds,
+    Papers,
     Reference,
     Pen(Pen),
     Open(PathBuf),
@@ -53,6 +54,17 @@ pub(super) fn button(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, siz
     let fit = ((r.width() - 8.) / label.chars().count().max(1) as f32).min(r.height() * 0.54);
     ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size.min(fit).max(9.)), INK);
     hit.clicked()
+}
+
+pub(super) fn studio_button(ui: &Ui, r: Rect, id: &str, scale: f32) -> bool {
+    let hint = "写真・図形・文字を編集";
+    let response = tile(ui, r, id, "スタジオ", true, SELECTED).on_hover_text(hint);
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(hint));
+    let s = scale.min(r.width() / 112.).min(r.height() / 32.);
+    let center = r.center();
+    screen::icons::tool_icon(ui.painter(), center - vec2(37. * s, 0.), 0.32 * s, Pen::Ink);
+    ui.painter().text(center + vec2(14. * s, 0.), Align2::CENTER_CENTER, "スタジオ", FontId::proportional(17. * s), INK);
+    response.clicked()
 }
 
 struct Layout {
@@ -99,9 +111,8 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_r
     let full = if l.narrow { 520. } else { 1366. };
     let mut result = None;
     let title = |r: Rect, name: &str, sz: f32| {
-        let font = FontId::proportional(sz * s);
-        p.text(r.left_center(), Align2::LEFT_CENTER, name, font.clone(), INK);
-        p.text(r.left_center() + vec2(0.65 * s, 0.), Align2::LEFT_CENTER, name, font, INK);
+        let font = super::typography::heading(ui, sz * s);
+        p.text(r.left_center(), Align2::LEFT_CENTER, name, font, INK);
     };
     p.rect_filled(a, 0, Color32::from_rgb(245, 250, 253));
     p.rect_filled(rect(0., 0., full, 72.), 0, white);
@@ -109,7 +120,7 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_r
     if l.narrow {
         brand(ui, true, rect(14., 15., 147., 42.));
         title(rect(20., 86., 470., 52.), "今日は、何を描く？", 29.);
-        brand(ui, false, rect(46., 130., 158., 58.));
+        brand(ui, false, rect(430., 77., 75., 65.));
     } else {
         brand(ui, true, rect(40., 12., 198., 47.));
         brand(ui, false, rect(77., 85., 251., 231.));
@@ -117,22 +128,29 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_r
         p.line_segment([rect(368., 181., 1., 1.).min, rect(521., 176., 1., 1.).min], Stroke::new(4. * s, Color32::from_rgb(115, 200, 237)));
         p.rect_filled(rect(1021., 85., 106., 26.), 3, SUN);
     }
-    let (gallery, add, adult) = if l.narrow {
-        (rect(169., 14., 79., 44.), rect(255., 14., 126., 44.), rect(388., 14., 119., 44.))
+    let (gallery, files, folder, adult) = if l.narrow {
+        (rect(163., 14., 53., 44.), rect(221., 14., 90., 44.), rect(316., 14., 105., 44.), rect(426., 14., 88., 44.))
     } else {
-        (rect(318., 13., 126., 46.), rect(952., 13., 182., 46.), rect(1152., 13., 175., 46.))
+        (rect(282., 13., 104., 46.), rect(765., 13., 158., 46.), rect(935., 13., 180., 46.), rect(1127., 13., 194., 46.))
     };
     if button(ui, gallery, "home.gallery", "作品", white, 18. * s) {
         result = Some(Action::Gallery);
     }
-    if !l.narrow && button(ui, rect(456., 13., 164., 46.), "home.photos", "写真と背景", white, 18. * s) {
+    if !l.narrow && button(ui, rect(398., 13., 164., 46.), "home.photos", "写真と背景", white, 18. * s) {
         result = Some(Action::Album);
     }
-    if gallery::adult_hold(ui, add, "home.import", "写真を追加　2秒長押し") {
-        result = Some(Action::Import);
+    if button(ui, files, "home.files", "写真を選ぶ", white, 17. * s) {
+        result = Some(Action::Import(super::adult::import::Source::Files));
     }
-    if gallery::adult_hold(ui, adult, "home.adult", "大人用　2秒長押し") {
+    if button(ui, folder, "home.import", "フォルダから追加", white, 17. * s) {
+        result = Some(Action::Import(super::adult::import::Source::Folder));
+    }
+    if studio_button(ui, adult, "home.adult", s) {
         result = Some(Action::Adult);
+    }
+    let papers = if l.narrow { rect(27., 134., 194., 44.) } else { rect(365., 276., 232., 42.) };
+    if button(ui, papers, "home.papers", "紙を選ぶ", white, 16. * s) {
+        result = Some(Action::Papers);
     }
     if button(ui, l.new_button(), "home.new", "新しく描く", SUN, 23. * s) {
         result = Some(Action::New);
@@ -196,12 +214,12 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_r
             p.text(r.center_bottom() - vec2(0., 10. * s), Align2::CENTER_BOTTOM, label, FontId::proportional(17. * s), INK);
         }
     }
-    title(rect(margin, 570., 220., 45.), "乗り物に描く", 23.);
-    if button(ui, rect(full - margin - 180., 570., 180., 45.), "home.vehicles", "乗り物 10枚を見る", SELECTED, 16. * s) {
-        result = Some(Action::Vehicles);
+    title(rect(margin, 570., 220., 45.), "おすすめの背景", 23.);
+    if button(ui, rect(full - margin - 180., 570., 180., 45.), "home.backgrounds", "すべて見る →", SELECTED, 16. * s) {
+        result = Some(Action::Backgrounds);
     }
     let n = if l.narrow { 3 } else { 7 };
-    for (i, index) in [20, 24, 27, 21, 28, 22, 25].into_iter().take(n).enumerate() {
+    for (i, index) in backgrounds::recommended().take(n).enumerate() {
         let r = l.row(i, n, 628., 120.);
         if tile(ui, r, &format!("home.background.{index}"), backgrounds::NAMES[index], true, white).clicked() {
             result = Some(Action::Background(index));
@@ -211,6 +229,49 @@ pub(super) fn show(ui: &mut Ui, store: &mut Store, current: Option<&Path>, can_r
         }
     }
     result
+}
+
+/// The primary action still opens white paper with one tap. A new scratch
+/// sheet is always an explicit choice, never a side effect of changing tools.
+pub(super) fn paper_choice(ui: &Ui) -> Option<Option<Pen>> {
+    let a = ui.max_rect();
+    let p = ui.painter();
+    p.rect_filled(a, 0, Color32::from_rgb(245, 250, 253));
+    let s = (a.width() / 680.).min(a.height() / 420.).clamp(0.46, 1.45);
+    let at = |x, y, w, h| Rect::from_center_size(a.center() + vec2(x, y) * s, vec2(w, h) * s);
+    p.text(at(0., -156., 1., 1.).center(), Align2::CENTER_CENTER, "紙を選ぶ", super::typography::heading(ui, 26. * s), INK);
+    for (i, (label, id, pen)) in
+        [("白い紙", "paper.white", Pen::Ink), ("虹を削る", "paper.rainbow", Pen::Spectrum), ("星空", "paper.sky", Pen::Sky)].into_iter().enumerate()
+    {
+        let x = (i as f32 - 1.) * 211.;
+        let r = at(x, -12., 198., 184.);
+        let hit = tile(ui, r, id, label, true, Color32::WHITE);
+        let sample = at(x, -34., 175., 121.);
+        p.rect(sample, 8, if i == 0 { Color32::WHITE } else { Color32::from_rgb(12, 21, 47) }, Stroke::new(1., Color32::LIGHT_GRAY), StrokeKind::Inside);
+        let colors =
+            [Color32::from_rgb(249, 116, 141), SUN, Color32::from_rgb(100, 214, 177), Color32::from_rgb(89, 185, 242), Color32::from_rgb(173, 148, 244)];
+        if i == 1 {
+            for (n, color) in colors.into_iter().enumerate() {
+                let points = (0..=36)
+                    .map(|k| {
+                        let t = std::f32::consts::PI * k as f32 / 36.;
+                        sample.center() + vec2(0., 33.) * s + vec2(t.cos(), -t.sin()) * (69. - n as f32 * 8.) * s
+                    })
+                    .collect();
+                p.add(egui::Shape::line(points, Stroke::new(6. * s, color)));
+            }
+        } else if i == 2 {
+            for n in 0..29 {
+                let pt = sample.min + vec2(9. + (n * 71 % 155) as f32, 9. + (n * 43 % 101) as f32) * s;
+                p.circle_filled(pt, (1. + (n % 3) as f32) * s, if n % 3 == 0 { SUN } else { Color32::WHITE });
+            }
+        }
+        p.text(r.center_bottom() - vec2(0., 24.) * s, Align2::CENTER_CENTER, label, FontId::proportional(18. * s), INK);
+        if hit.clicked() {
+            return Some(Some(pen));
+        }
+    }
+    button(ui, at(0., 141., 162., 48.), "paper.back", "← 戻る", SELECTED, 17. * s).then_some(None)
 }
 
 #[cfg(test)]

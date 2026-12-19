@@ -55,6 +55,7 @@ RUSTUP_TOOLCHAIN=1.99.1 python3 -B tools/tokapen_harness.py verify-app
 | `workflow` | 合成画像と仮想操作によるデスクトップの通し試験 |
 | `controls` | 960幅と1366幅で操作ID・選択状態・履歴・再読込を確認 |
 | `launch` | `photocraft` の tokapen 起動引数の試験 |
+| `mac_print` | Mac のみ。合成 A4 用紙で余白・確認後の変更・多重送信防止を検証する。実機への問い合わせや送信は行わない |
 
 各 Rust 試験で別の一時ディレクトリを `TOKAPEN_CONFIG_DIR` に設定し、`PHOTOCRAFT_NO_PRINT=1` と `CRAFT_I18N_REQUIRED=1` を指定する。各段階の制限時間は既定で1,800秒。初回ビルドなどに時間がかかる場合は `verify-app --timeout 3600` のように秒単位で指定する。
 

@@ -20,6 +20,9 @@
 
 use std::io::Write as _;
 
+// tokapen: opt in only for the two-tap A4 print workflow.
+#[cfg(target_os = "macos")]
+pub mod tokapen_macos;
 mod windows_marks;
 
 use photocraft_color::ColorMode;
@@ -1677,6 +1680,16 @@ fn page_of_printer(p: &Value, disabled: bool) -> Result<Value> {
     if disabled {
         return Err(other("printing is disabled in this process (disable_printing or PHOTOCRAFT_NO_PRINT); file.print.page asks no printer driver"));
     }
+    // tokapen: queue discovery stays behind the process-wide driver guard.
+    if p.get("tokapenA4") == Some(&Value::Bool(true)) {
+        if landscape != Some(true) || settings.is_some() || p.get("printer").is_some() {
+            return Err(bad("file.print.page", "tokapenA4 requires landscape and the default printer"));
+        }
+        #[cfg(target_os = "macos")]
+        return tokapen_macos::page();
+        #[cfg(not(target_os = "macos"))]
+        return Err(other("tokapenA4 requires macOS"));
+    }
     let printer = printer_name(p)?;
     if let Some(landscape) = landscape {
         let base = match settings {
@@ -2215,7 +2228,7 @@ pub fn specs() -> Vec<CommandSpec> {
             label: "Printer Page",
             menu: &[],
             shortcut: None,
-            params: r##"{"printer":name? (default printer),"printerSettings":hex?,"orientation":"portrait|landscape"? (turn the settings, or the printer's own, that way)} → {printer, paper: [w,h] pt, printable: [x,y,w,h] pt from the top-left, dpi: [x,y], printerSettings: hex (only with orientation: the turned settings)} (Windows)"##,
+            params: r##"{"tokapenA4":bool? (macOS default A4 landscape route returning printer, paper, printable, media and device),"printer":name? (default printer),"printerSettings":hex?,"orientation":"portrait|landscape"? (turn the settings, or the printer's own, that way)} → {printer, paper: [w,h] pt, printable: [x,y,w,h] pt from the top-left, dpi: [x,y], printerSettings: hex (only with orientation: the turned settings)} (Windows)"##,
             enabled: |_| Ok(()),
             journal: false,
             run: printer_page,

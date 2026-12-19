@@ -1,6 +1,4 @@
-//! Local photo selection lives only inside an authenticated adult session.
-//! OS callbacks carry no authority to register a picture. Only this screen
-//! may publish a prepared copy, after another adult confirmation.
+//! The OS picker only proposes files. Register local copies after explicit selection.
 mod load;
 mod read;
 mod view;
@@ -25,8 +23,8 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
-enum Source {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::tokapen) enum Source {
     Files,
     Folder,
 }
@@ -65,13 +63,13 @@ impl Import {
         self.picker.is_some()
     }
 
-    fn pick(&mut self, app: &mut PhotocraftApp, source: Source) {
+    pub(super) fn pick(&mut self, app: &mut PhotocraftApp, source: Source) {
         let request = match source {
             Source::Files => PickRequest::open_many("file").filter("JPEG・PNG", &["jpg", "jpeg", "png"]).title("アルバムに追加する写真を選択".to_owned()),
             Source::Folder => PickRequest::folder("folder").title("写真のあるフォルダを選択".to_owned()),
         };
         // Replacing/closing the screen drops this particular receiver. A late
-        // callback cannot reach another adult session or the child's workspace.
+        // callback cannot reach another import or the child's workspace.
         let (tx, rx) = mpsc::channel();
         let result = app.ask_file(request, move |_, picked| {
             if let Picked::Paths(paths) = picked {
@@ -93,7 +91,7 @@ impl Import {
             Err(TryRecvError::Disconnected) => {
                 self.picker = None;
                 self.leave = self.rows.is_empty();
-                self.message = Some("写真を選びませんでした。");
+                self.message = None;
                 return;
             }
             Ok(paths) => paths,

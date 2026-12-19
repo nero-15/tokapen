@@ -191,13 +191,13 @@ fn switching_tabs_and_cancelling_from_drawing_restores_the_current_paper() {
     state.browse_photos(&mut app).unwrap();
     assert!(photo(&state.album).plan.use_as == Use::Sticker);
     state.album.choose_background(&ctx, 29).unwrap();
-    assert!(state.album.tab == Tab::Vehicles);
+    assert!(state.album.tab == Tab::Backgrounds);
     assert!(state.album.choice.as_ref().unwrap().plan.use_as == Use::Paper);
     state.leave_album();
     assert!(matches!(state.scene, Scene::Drawing));
     assert_eq!(app.session.active().unwrap().doc.id, original);
     state.album.browse(true);
-    assert_eq!(state.album.last_vehicle, 29);
+    assert_eq!(state.album.last_background, 29);
     assert!(state.album.choose_background(&ctx, 30).is_err());
     state.browse_photos(&mut app).unwrap();
     let mut guide = photo(&state.album);
@@ -216,7 +216,7 @@ fn switching_tabs_and_cancelling_from_drawing_restores_the_current_paper() {
 }
 
 #[test]
-fn only_a_successful_adult_gate_can_start_an_import() {
+fn each_import_button_immediately_opens_one_picker_and_cancels_to_origin() {
     let tmp = tempfile::tempdir().unwrap();
     let service = std::sync::Arc::new(craft::host::ScriptedFiles::held());
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services { files: Some(service.clone()), ..Default::default() });
@@ -224,13 +224,17 @@ fn only_a_successful_adult_gate_can_start_an_import() {
     let mut state = app.tokapen.take().unwrap();
     state.store = crate::tokapen::store::Store::at(tmp.path().join("art"));
     state.album.root = tmp.path().join("album");
-    for source in [Scene::Home, Scene::Album] {
+    for (n, source) in [Scene::Home, Scene::Album].into_iter().enumerate() {
         let home = matches!(source, Scene::Home);
         state.scene = source;
-        state.request_import(&mut app, &egui::Context::default()).unwrap();
-        assert!(state.import_requested && matches!(state.scene, Scene::Gate(_)));
-        assert_eq!(matches!(state.album.return_scene(), Scene::Home), home);
-        assert!(service.requests().is_empty());
+        let ctx = egui::Context::default();
+        let kind = if home { super::Source::Files } else { super::Source::Folder };
+        state.request_import(&mut app, &ctx, kind).unwrap();
+        assert_eq!(service.requests().len(), n + 1);
+        assert_eq!(service.requests()[n].kind, if home { craft::host::PickKind::OpenMany } else { craft::host::PickKind::Folder });
+        state.back_to_child(&mut app, &ctx);
+        assert_eq!(matches!(state.scene, Scene::Home), home);
+        assert!(service.answer(craft::host::Picked::Cancelled).is_none());
         assert!(!state.album.root.exists());
     }
 }

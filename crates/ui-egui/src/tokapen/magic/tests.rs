@@ -303,26 +303,126 @@ fn shelf_items_cover_the_effect_groups_and_do_not_edit_on_selection() {
     let (mut app, mut state, _dir) = fixture(Ink);
     let original = app.session.active().unwrap().doc.clone();
     let revision = app.session.active().unwrap().revision;
+    let pane = Rect::from_min_size(Pos2::ZERO, Vec2::splat(500.));
+    let view = state.paper_transform(pane, 1., 400., 400.);
+    state.kit.shelf.first = 4;
     for pen in TOOLS.into_iter().chain(EFFECTS) {
         let old = state.kit.pen;
-        if pen == Cover {
+        if matches!(pen, Cover | Spectrum | Sky) {
             assert!(state.select_brush(&mut app, pen).is_err());
             assert_eq!(state.kit.pen, old);
         } else {
             state.select_brush(&mut app, pen).unwrap();
-            if matches!(pen, Spectrum | Sky | Round | CutStar | Leaf | Pull | Swirl | Wave) {
-                assert!(state.kit.magic_open);
-                assert_eq!(state.kit.pad.choice, Some(pen));
-                state.finish_magic(&mut app, false).unwrap();
-                assert_eq!(state.kit.pen, old);
-            } else {
-                assert!(!state.kit.magic_open);
-                assert_eq!(state.kit.pen, pen);
-            }
+            assert!(!state.kit.magic_open, "{pen:?} unexpectedly left the canvas");
+            assert_eq!(state.kit.studio.stencil.unwrap_or(state.kit.pen), pen);
         }
+        assert!(state.studio.page == crate::tokapen::studio::Page::Draw);
+        assert_eq!(state.paper_transform(pane, 1., 400., 400.), view);
+        assert_eq!(state.kit.shelf.first, 4);
         let doc = app.session.active().unwrap();
         assert_eq!(doc.revision, revision);
         assert!(!doc.history.can_undo());
         assert!(std::sync::Arc::ptr_eq(&doc.doc, &original));
     }
+}
+
+#[test]
+fn neon_from_the_bottom_of_effects_is_immediately_available_in_recent_after_erasing() {
+    use crate::tokapen::{model::PenGroup, screen::Layout};
+    let (mut app, mut state, _dir) = fixture(Ink);
+    for (w, h) in [(960., 540.), (1366., 768.), (500., 800.)] {
+        state.set_pen_group(PenGroup::Effects);
+        let layout = Layout::new(Rect::from_min_size(Pos2::ZERO, vec2(w, h)));
+        let effects = state.studio.pens(&state.kit);
+        let last = layout.clamp_start(usize::MAX, effects.len());
+        assert!(last > 0 && effects[last..].contains(&Neon));
+        state.kit.shelf.first = last;
+        state.select_brush(&mut app, Neon).unwrap();
+        assert_eq!(state.kit.shelf.first, last);
+        state.set_pen_group(PenGroup::Basic);
+        state.select_brush(&mut app, Eraser).unwrap();
+        state.set_pen_group(PenGroup::Recent);
+        assert_eq!(state.studio.pens(&state.kit), [Eraser, Neon]);
+        state.select_brush(&mut app, Neon).unwrap();
+        assert_eq!(state.kit.pen, Neon);
+        assert!(!state.kit.magic_open);
+    }
+}
+
+#[test]
+fn tap_a_stencil_then_a_normal_pen_removes_the_mask() {
+    let (mut app, mut state, _dir) = fixture(Ink);
+    for shape in [Round, Leaf, CutStar] {
+        state.select_brush(&mut app, shape).unwrap();
+        assert_eq!(state.kit.studio.stencil, Some(shape));
+        assert!(!state.kit.magic_open);
+        state.select_brush(&mut app, Ink).unwrap();
+        assert_eq!(state.kit.studio.stencil, None);
+        assert!(!state.kit.custom_stroke());
+    }
+    assert!(!app.session.active().unwrap().history.can_undo());
+}
+
+#[test]
+fn a_direct_swirl_copies_only_on_contact_and_undo_restores_the_original_pixels() {
+    let (mut app, mut state, _dir) = fixture(Heart);
+    app.run("paint.stroke", serde_json::json!({"points":[[150,80,1],[150,230,1]],"size":26,"color":"#d34c51"})).unwrap();
+    let pixels = |app: &crate::PhotocraftApp| photocraft_io::pcraft_full_composite(&app.session.active().unwrap().doc).unwrap().pixels;
+    let original = pixels(&app);
+    let source = app.session.active().unwrap().doc.id;
+    state.select_brush(&mut app, Swirl).unwrap();
+    assert!(!state.kit.magic_open);
+    assert_eq!(app.session.active().unwrap().doc.id, source);
+    gesture(&mut app, &mut state, egui::pos2(150., 160.), egui::pos2(220., 160.));
+    assert_ne!(app.session.active().unwrap().doc.id, source);
+    assert_ne!(pixels(&app), original);
+    state.step_history(&mut app, false).unwrap();
+    assert_eq!(pixels(&app), original);
+    state.store.refresh().unwrap();
+    assert_eq!(state.store.entries.len(), 2);
+}
+
+#[test]
+fn every_scratch_tool_resumes_its_own_sheet_without_creating_another() {
+    for (paint, other) in [(Spectrum, Sky), (Sky, Spectrum)] {
+        let (mut app, mut state, _dir) = fixture(Ink);
+        let old = app.session.active().unwrap().doc.id;
+        state.start_scratch(&mut app, paint).unwrap();
+        let id = app.session.active().unwrap().doc.id;
+        assert_ne!(old, id);
+        let revision = app.session.active().unwrap().revision;
+        let choices = state.studio.pens(&state.kit);
+        assert_eq!(&choices[..2], &[paint, Cover]);
+        assert!(!choices.contains(&other));
+        for pen in [Cover, Ink, paint] {
+            state.select_brush(&mut app, pen).unwrap();
+            assert_eq!(state.kit.pen, pen);
+            assert!(!state.kit.magic_open);
+            assert_eq!(id, app.session.active().unwrap().doc.id);
+            assert_eq!(revision, app.session.active().unwrap().revision);
+        }
+        state.select_brush(&mut app, Eraser).unwrap();
+        state.step_history(&mut app, false).unwrap();
+        state.kit.sync_scratch(&app);
+        state.kit.color(5);
+        assert_eq!(state.kit.pen, Ink);
+        assert!(!state.kit.studio.available(Cover));
+        assert!(!state.kit.studio.available(paint));
+    }
+}
+#[test]
+fn warp_strength_and_radius_are_scoped_to_the_selected_tool() {
+    let (mut app, mut state, _dir) = fixture(Ink);
+    state.prepare_trial(Pull);
+    state.kit.pad.strength = Some(1.);
+    state.kit.pad.width = Some(2);
+    state.finish_magic(&mut app, true).unwrap();
+    for other in [Wave, Swirl] {
+        state.select_brush(&mut app, other).unwrap();
+        assert_eq!(state.kit.studio.strength(other), 0.65);
+        assert_eq!(state.kit.width(), 1);
+    }
+    state.select_brush(&mut app, Pull).unwrap();
+    assert_eq!(state.kit.studio.strength(Pull), 1.);
+    assert_eq!(state.kit.width(), 2);
 }

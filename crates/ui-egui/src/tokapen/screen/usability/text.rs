@@ -37,7 +37,7 @@ fn clear_print_and_cancel_remain_distinct_at_native_and_fractional_display_scale
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
     app.run("file.new", serde_json::json!({"width":64,"height":64})).unwrap();
     let kit = Kit::default();
-    let kana = "ぜんぶけすぷりんとやめる？";
+    let kana = "ぜんぶけすぷりんとやめる？ぺべばぱシツ17";
     for _ in 0..12 {
         ctx.run_ui(Default::default(), |ui| {
             ui.label(kana);
@@ -52,7 +52,7 @@ fn clear_print_and_cancel_remain_distinct_at_native_and_fractional_display_scale
         eprintln!("No Japanese font on this host. Measuring fallback bounds only.");
     }
     for (w, h) in SCREENS {
-        for ppp in [1., 1.5, 2.] {
+        for ppp in [1., 1.25, 1.5, 2.] {
             let bounds = Rect::from_min_size(Pos2::ZERO, vec2(w, h));
             for left in [false, true] {
                 let layout = Layout::new(bounds).handed(left);
@@ -60,6 +60,11 @@ fn clear_print_and_cancel_remain_distinct_at_native_and_fractional_display_scale
                     controls::show(&app, ui, &kit, &layout);
                 };
                 let regular = frame(&ctx, bounds, ppp, vec![], draw);
+                for (index, name) in [(0, "すべて"), (4, "お気に入り")] {
+                    let target = layout.category(index);
+                    let ink = label(&regular, name, 0.);
+                    assert!(target.expand(1. / ppp).contains_rect(ink), "{w}x{h}@{ppp} {name} {ink:?} outside {target:?}");
+                }
                 let dust = layout.tool(15);
                 let print = layout.header(3);
                 for (target, name, full) in [(dust, "星くず", "星くず"), (print, "プリント", "プリント")] {

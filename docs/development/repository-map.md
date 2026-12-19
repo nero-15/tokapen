@@ -29,7 +29,7 @@
 | 遊びと色（KID-07〜10） | [ブラシ](../../crates/ui-egui/src/tokapen/brushes.rs) · [道具](../../crates/ui-egui/src/tokapen/model.rs) · [色と紙](../../crates/ui-egui/src/tokapen/screen.rs) |
 | 混色・再生・ぬりえ（KID-11〜13） | [色の決定](../../crates/ui-egui/src/tokapen/mix.rs) · [縮小画像の再生](../../crates/ui-egui/src/tokapen/replay.rs) · [バケツの範囲](../../crates/ui-egui/src/tokapen/bucket.rs) · [線画](../../crates/ui-egui/src/tokapen/photo/lines.rs) |
 | 機能一覧と写真（UX-01・02・04） | [一覧](../../crates/ui-egui/src/tokapen/adult.rs) · [検索対象](../../crates/ui-egui/src/tokapen/adult/catalog.rs) · [写真から新しい紙へ](../../crates/ui-egui/src/tokapen/photo.rs) |
-| 大人の画面への切り替え（KID-06） | [長押しの入口](../../crates/ui-egui/src/tokapen/gallery.rs) → [かけ算の判定](../../crates/ui-egui/src/tokapen/model.rs) → [画面の切り替え](../../crates/ui-egui/src/tokapen/mod.rs) → [無操作時の復帰と終了](../../crates/ui-egui/src/tokapen/lifecycle.rs)。大人用の配色は [theme_tokapen.rs](../../crates/ui-egui/src/theme_tokapen.rs)。 |
+| スタジオへの切り替え（KID-06、UX-09） | [入口](../../crates/ui-egui/src/tokapen/navigation.rs) → [編集画面](../../crates/ui-egui/src/tokapen/adult/workspace.rs) → [復帰と終了](../../crates/ui-egui/src/tokapen/lifecycle.rs)。[筆棚](../../crates/ui-egui/src/tokapen/screen/shelf.rs) · [文字](../../crates/ui-egui/src/tokapen/typography.rs) · [Mac印刷](../../crates/engine-core/src/cmd/print_cmds/tokapen_macos.rs) |
 
 ## tokapen と上流の境界
 

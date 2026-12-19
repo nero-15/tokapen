@@ -2,6 +2,8 @@ mod controls;
 pub(super) use controls::pen_name;
 pub(super) mod icons;
 mod layout;
+mod shelf;
+pub(super) use shelf::Shelf;
 #[path = "magic.rs"]
 pub(super) mod magic;
 #[cfg(test)]
@@ -10,7 +12,7 @@ pub(super) use layout::Layout;
 
 use super::{
     Scene, State,
-    model::{Answer, Gate, Pen},
+    model::{Pen, PenGroup},
 };
 use crate::{PhotocraftApp, canvas};
 use egui::{Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, vec2};
@@ -168,8 +170,8 @@ pub(super) enum Action {
     Search,
     Shortcuts,
     Library,
-    Forward,
-    Start,
+    Group(PenGroup),
+    Unmask,
     Recent,
     Custom([u8; 3]),
     Picker,
@@ -205,28 +207,29 @@ impl State {
             }
             return Ok(());
         }
-        let mixing = self.kit.mixing();
-        self.kit.rail = Some(layout.tools());
-        if self.kit.scroll.abs() >= 36. {
-            let rows = (self.kit.scroll / 36.).trunc() as isize;
-            self.kit.scroll %= 36.;
-            self.kit.first_pen = self.kit.first_pen.saturating_add_signed(rows.saturating_mul(layout.columns() as isize));
-            self.studio.focus = None;
+        if self.kit.sync_scratch(app) {
+            self.kit.apply(app)?;
         }
-        self.kit.first_pen = layout.clamp_start(self.kit.first_pen);
-        let action = controls::show_recent(app, ui, &self.kit, &layout, &self.studio.recent).or_else(|| self.keyboard(ui, &layout));
+        let mixing = self.kit.mixing();
+        if !mixing && !self.kit.focused && !self.kit.hide_tools {
+            self.kit.rail = Some(layout.tools());
+            let count = self.studio.pens(&self.kit).len();
+            if self.kit.shelf.scroll(ui, &layout, count, &mut self.kit.scroll) {
+                self.studio.focus = None;
+            }
+        } else {
+            self.kit.rail = None;
+            self.kit.scroll = 0.;
+            self.kit.shelf.cancel();
+        }
+        let action = controls::show_recent(app, ui, &self.kit, &layout, &self.studio).or_else(|| self.keyboard(ui, &layout));
         if ui.input(|i| i.pointer.primary_pressed()) {
             self.studio.focus = None;
         }
         // Finish the current stroke before changing tools or leaving the drawing surface.
         if let Some(action) = action.filter(|_| app.live_stroke.is_none() && self.fill.is_none() && !self.kit.studio.active()) {
             self.studio.queued.clear();
-            if matches!(action, Action::Forward) {
-                let end = layout.clamp_start(usize::MAX);
-                self.kit.first_pen = if self.kit.first_pen == end { 0 } else { layout.clamp_start(self.kit.first_pen + layout.slots()) };
-            } else {
-                self.dispatch(app, ui.ctx(), action)?;
-            }
+            self.dispatch(app, ui.ctx(), action)?;
             ui.ctx().request_repaint();
             if self.studio.page != super::studio::Page::Draw || !matches!(self.scene, Scene::Drawing) || self.printer.is_open() || self.exporter.is_open() {
                 return Ok(());
@@ -272,10 +275,10 @@ impl State {
             }
             Action::Shortcuts => self.studio.page = super::studio::Page::Keys,
             Action::Library => self.begin_library(),
-            Action::Forward => unreachable!("page size belongs to the shelf layout"),
-            Action::Start => {
-                self.kit.first_pen = 0;
-                self.kit.scroll = 0.;
+            Action::Group(group) => self.set_pen_group(group),
+            Action::Unmask => {
+                self.kit.studio.stencil = None;
+                self.kit.apply(app)?;
             }
             Action::Recent => self.kit.showing_color = !self.kit.showing_color,
             Action::Custom(rgb) => {
@@ -385,6 +388,10 @@ impl State {
         if self.studio.grid {
             super::studio::sheets::grid(&surface, rect, (zoom * 96.).max(6.));
         }
+        // Fill and effect brushes read raw input, outside egui's click capture.
+        if self.kit.shelf.dragging {
+            return;
+        }
         if self.kit.custom_stroke() {
             magic::record_pressure(app, ui, self.kit.pressure);
             if self.error.is_none()
@@ -432,38 +439,6 @@ pub(super) fn erase(ui: &Ui, question: &str) -> Option<bool> {
         if choice.clicked() {
             return Some(i == 1);
         }
-    }
-    None
-}
-
-pub(super) fn gate(ui: &Ui, gate: &mut Gate) -> Option<Answer> {
-    let r = ui.max_rect();
-    let s = (r.height() / 590.).min(r.width() / 480.).min(1.);
-    let c = r.center();
-    if gate.missed() {
-        ui.painter().text(c + vec2(0., 253.) * s, Align2::CENTER_CENTER, "もういちど", FontId::proportional(22. * s), INK);
-    }
-    let number = if gate.number == 0 { "？".into() } else { gate.number.to_string() };
-    ui.painter().text(
-        c - vec2(0., 215.) * s,
-        Align2::CENTER_CENTER,
-        format!("{} × {} = {}", gate.left, gate.right, number),
-        FontId::proportional(42. * s),
-        INK,
-    );
-    for (i, label) in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "けす", "0", "OK"].into_iter().enumerate() {
-        let center = c + vec2((i % 3) as f32 * 108. - 108., (i / 3) as f32 * 96. - 110.) * s;
-        if button(ui, Rect::from_center_size(center, vec2(96., 82.) * s), label, if i == 11 { SELECTED } else { WHITE }, false).clicked() {
-            match i {
-                9 => gate.number /= 10,
-                11 => return Some(gate.enter(gate.number)),
-                _ => gate.number = (gate.number % 10) * 10 + ((i + 1) % 11) as u8,
-            }
-        }
-    }
-    let back = Rect::from_min_size(r.min + vec2(16., 16.) * s, vec2(134., 68.) * s);
-    if button(ui, back, "もどる", WHITE, false).clicked() {
-        return Some(Answer::Exit);
     }
     None
 }
@@ -542,7 +517,6 @@ impl State {
         selected
     }
     fn navigate(&mut self, ui: &Ui, l: &Layout, key: Option<egui::Key>, reverse: bool, paint: bool) -> Option<Action> {
-        use super::model::{PEN_COUNT, shelf};
         use egui::Key::*;
         match key {
             Some(K) => return Some(Action::Search),
@@ -554,10 +528,21 @@ impl State {
         }
         if key == Some(Tab) {
             let group = if reverse { self.studio.focus.map_or(3, |(g, _)| (g + 3) % 4) } else { self.studio.focus.map_or(0, |(g, _)| (g + 1) % 4) };
-            self.studio.focus = Some((group, if group == 0 { self.kit.first_pen } else { 0 }));
+            // On first Tab an empty shelf leads to its category controls.
+            // Subsequent Tab presses must still reach colours and widths.
+            let group = if group == 0 && !reverse && self.studio.focus.is_some() && self.studio.pens(&self.kit).is_empty() { 1 } else { group };
+            self.studio.focus = Some((group, if group == 0 { self.kit.shelf.first } else { 0 }));
         }
-        let (group, mut index) = self.studio.focus?;
-        let (count, columns) = [(PEN_COUNT as isize, l.columns()), (56, 4), (3, 3), (16, 16)][group];
+        let (mut group, mut index) = self.studio.focus?;
+        let pens = self.studio.pens(&self.kit);
+        // If a category is empty, focus its filter so the next arrow can
+        // immediately reach another group instead of landing on a missing pen.
+        if group == 0 && pens.is_empty() {
+            group = 3;
+            index = 12 + self.studio.category as usize;
+        }
+        let commands = 19 + self.kit.studio.stencil.is_some() as isize;
+        let (count, columns) = [(pens.len() as isize, l.columns()), (56, 4), (3, 3), (commands, commands as usize)][group];
         let delta = match key {
             Some(ArrowUp) if group == 1 && l.portrait => -1,
             Some(ArrowDown) if group == 1 && l.portrait => 1,
@@ -572,14 +557,15 @@ impl State {
         index = (index as isize + delta).rem_euclid(count) as usize;
         self.studio.focus = Some((group, index));
         if group == 0 {
-            if index < self.kit.first_pen {
-                self.kit.first_pen = l.clamp_start(index);
-            } else if index >= self.kit.first_pen + l.slots() {
-                self.kit.first_pen = l.clamp_start(index + l.columns() - l.slots());
+            self.kit.shelf.first = l.clamp_start(self.kit.shelf.first, pens.len());
+            if index < self.kit.shelf.first {
+                self.kit.shelf.first = l.clamp_start(index, pens.len());
+            } else if index >= self.kit.shelf.first + l.slots() {
+                self.kit.shelf.first = l.clamp_start(index + l.columns() - l.slots(), pens.len());
             }
         }
         let (r, action) = match group {
-            0 => (l.tool(index - self.kit.first_pen), Action::Tool(shelf(index)?)),
+            0 => (l.tool(index - self.kit.shelf.first), Action::Tool(*pens.get(index)?)),
             1 => (l.color(index), Action::Color(index)),
             2 => (l.width(index), Action::Width(index)),
             _ => match index {
@@ -595,14 +581,14 @@ impl State {
                 9 => (l.replay(), Action::Replay),
                 10 => (l.export(), Action::Export),
                 11 => (l.library(), Action::Library),
-                12 => (l.start(), Action::Start),
-                13 => (l.forward(), Action::Forward),
-                14 => (l.sample(), Action::Recent),
+                12..=16 => (l.category(index - 12), Action::Group(PenGroup::ALL[index - 12])),
+                17 if self.kit.studio.stencil.is_some() => (l.tool_status(), Action::Unmask),
+                i if i == count as usize - 2 => (l.sample(), Action::Recent),
                 _ => (l.header(3), Action::Print),
             },
         };
-        let needs_tools = group == 0 || group == 3 && matches!(index, 5 | 11..=13);
-        let needs_palette = group == 1 || group == 3 && matches!(index, 7 | 8 | 14);
+        let needs_tools = group == 0 || group == 3 && (matches!(index, 5 | 11..=16) || (index == 17 && self.kit.studio.stencil.is_some()));
+        let needs_palette = group == 1 || group == 3 && (matches!(index, 7 | 8) || index == count as usize - 2);
         if key.is_none() && ((needs_tools && (self.kit.focused || self.kit.hide_tools)) || (needs_palette && (self.kit.focused || self.kit.hide_palette))) {
             self.studio.focus = None;
             return None;

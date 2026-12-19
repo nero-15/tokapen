@@ -105,6 +105,16 @@ fn body(app: &mut PhotocraftApp, ui: &mut egui::Ui) -> bool {
         }
         _ => inspector.header(tl!("Document")).icon(IconSpec::svg(IconId::new("file"))),
     };
+    // tokapen: keep single-image actions above the measured, scrolling inspector
+    // so they remain reachable with a short dock and when the user scrolls its fields.
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.tokapen.is_some()
+        && selected == 1
+        && matches!(shown, Body::Document | Body::Layer)
+        && layer.is_some_and(|l| matches!(l.content, LayerContent::Raster(_)))
+    {
+        app.studio_photo_actions(ui);
+    }
     inspector.show(ui, |ui, _| {
         if selected > 1 && matches!(shown, Body::Document | Body::Layer) {
             crate::layer_props_ui::combine_shapes(app, ui);
