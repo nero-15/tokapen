@@ -1,6 +1,7 @@
 //! Window lifecycle, explicit workspace switches and safe close.
 use super::{Scene, State};
 use crate::PhotocraftApp;
+use craft::ui::runtime::windows::{WindowAction, WindowHost};
 use craft::ui::shell::embed::{self, CloseDecision};
 use egui::{Context, ViewportCommand};
 
@@ -131,6 +132,10 @@ pub(crate) fn logic(app: &mut PhotocraftApp, ctx: &Context) -> bool {
     state.update_photo(app, ctx);
     if app.child_canvas {
         if !state.fullscreen {
+            // The child view skips the studio shell that normally maintains the OS title.
+            // Use the same host so returning to the same tab restores its title too.
+            let title = crate::os_window::name_for(crate::os_window::identity());
+            WindowHost::of(ctx).act(egui::ViewportId::ROOT, WindowAction::SetTitle(title.into()));
             ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
             state.fullscreen = true;
         }

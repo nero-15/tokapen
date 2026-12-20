@@ -89,6 +89,24 @@ fn edited_tabs_have_independent_panels_and_a_permanent_return() {
     }
 }
 
+#[test]
+fn returning_to_a_child_removes_the_studio_document_name_from_the_window() {
+    let (mut h, _root) = studio(960., 540., 1);
+    let title = crate::os_window::name_for(crate::os_window::identity());
+    h.query_all_by_label("子ども画面へ").next().unwrap().click_accesskit();
+    let mut last = None;
+    for _ in 0..5 {
+        h.step();
+        for cmd in &h.output().viewport_output[&egui::ViewportId::ROOT].commands {
+            if let egui::ViewportCommand::Title(text) = cmd {
+                last = Some(text.clone());
+            }
+        }
+    }
+    assert!(h.state().child_canvas);
+    assert_eq!(last.as_deref(), Some(title));
+}
+
 // Feed physical events through the shell so a panel covering the canvas fails this test.
 fn drag(h: &mut App, start: [f64; 2], end: [f64; 2]) {
     use crate::canvas::testing::to_screen;

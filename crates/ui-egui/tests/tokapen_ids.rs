@@ -182,6 +182,7 @@ fn workflow(width: f32) {
     let mut reopened = desktop(width);
     assert!(reopened.state().session.active().is_none());
     click(&mut reopened, "home.resume");
+    assert!(reopened.query_all_by(|n| n.author_id() == Some("draw.home")).any(|n| n.accesskit_node().description().as_deref() == Some("保存済み")));
     for (a, b) in pixel(&reopened).iter().zip(red) {
         assert!((a - b).abs() < 0.005);
     }

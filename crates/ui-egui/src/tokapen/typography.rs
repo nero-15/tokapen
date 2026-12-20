@@ -58,6 +58,9 @@ mod tests {
                     let measure = |s: &str, f: &FontId| ui.fonts_mut(|fonts| fonts.layout_no_wrap(s.into(), f.clone(), egui::Color32::BLACK).size());
                     if has_local_heading {
                         assert!(ui.fonts_mut(|fonts| fonts.has_glyphs(&title, "ぺべばぱシツ17写真と背景")));
+                        for face in [crate::theme::medium(14.), crate::theme::semibold(16.)] {
+                            assert!(ui.fonts_mut(|fonts| fonts.has_glyphs(&face, "環境設定保存済み")));
+                        }
                     }
                     for text in ["ぺ／べ", "ば／ぱ", "シ／ツ", "1／7"] {
                         for face in [&title, &FontId::proportional(17.)] {

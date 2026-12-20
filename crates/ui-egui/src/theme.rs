@@ -965,7 +965,9 @@ fn ui_fonts(ctx: &egui::Context, ui_language: &str) -> UiFonts<'static> {
     // tokapen: keep the local heading face separate from body text and numeric fields.
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(title) = crate::tokapen::typography::installed_heading() {
-        add("tokapen-local-title", Some(title), &[FontRef::named(crate::tokapen::typography::DISPLAY)]);
+        // Inter stays first for Latin labels. Japanese studio headings need a local fallback
+        // even before the platform's on-demand font provider is ready.
+        add("tokapen-local-title", Some(title), &[FontRef::named(crate::tokapen::typography::DISPLAY), medium, semibold]);
     }
     // The monochrome emoji face egui's `default_fonts` would add; the last resort after the system fonts.
     let mut emoji = Emoji::default();

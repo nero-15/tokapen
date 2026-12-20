@@ -30,6 +30,10 @@ pub(super) fn magnify(ui: &Ui, target: Rect, label: &str) {
 
 /// Keep the whole control clickable, including the gap around its painted face.
 fn control(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, selected: Option<bool>, s: f32) -> bool {
+    control_response(ui, r, id, label, fill, selected, s).clicked()
+}
+
+fn control_response(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, selected: Option<bool>, s: f32) -> egui::Response {
     let response = state_hit(ui, r, id, label, true, selected);
     if response.is_pointer_button_down_on() {
         magnify(ui, r, label);
@@ -47,7 +51,7 @@ fn control(ui: &Ui, r: Rect, id: &str, label: &str, fill: Color32, selected: Opt
         Stroke::NONE
     };
     ui.painter().rect(r.shrink(1.5 * s), (10. * s) as u8, face, outline, StrokeKind::Inside);
-    response.clicked()
+    response
 }
 
 // Pointer, keyboard magnifier and assistive names follow the same setting.
@@ -94,11 +98,12 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         [(layout.more(), "draw.more", Action::More), (layout.home(), "draw.home", Action::Home), (layout.export(), "draw.export", Action::Export)]
     {
         let label = action_id.label(kit);
-        if control(ui, r, id, label, WHITE, None, s) {
+        let response = control_response(ui, r, id, label, WHITE, None, s);
+        if response.clicked() {
             action = Some(action_id);
         }
         let paper = app.session.active().filter(|_| id == "draw.home");
-        let offset = if paper.is_some() { 8. * s } else { 0. };
+        let offset = if paper.is_some() { 9. * s } else { 0. };
         ui.painter().text(
             r.center() - vec2(0., offset),
             Align2::CENTER_CENTER,
@@ -109,7 +114,6 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         if let Some(doc) = paper {
             let dirty = doc.is_dirty() || app.live_stroke.is_some();
             let at = r.center() + vec2(0., 10.) * s;
-            ui.painter().circle_filled(at - vec2(21., 0.) * s, 3.5 * s, if dirty { SUN } else { INK });
             let status = if dirty {
                 "まだ"
             } else if doc.path.is_some() {
@@ -117,7 +121,14 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
             } else {
                 "さら"
             };
-            ui.painter().text(at + vec2(5., 0.) * s, Align2::CENTER_CENTER, status, FontId::proportional((10. * s).max(9.)), INK);
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(status));
+            // Keep the longer saved label centered. A dot only marks pending changes.
+            let size = (14. * s).max(10.).min((r.width() - 6. * s) / status.chars().count() as f32);
+            let shift = if dirty { 5. * s } else { 0. };
+            if dirty {
+                ui.painter().circle_filled(at - vec2(size + s, 0.), 3.5 * s, SUN);
+            }
+            ui.painter().text(at + vec2(shift, 0.), Align2::CENTER_CENTER, status, FontId::proportional(size), INK);
         }
     }
     for (i, command) in [Action::Gallery, Action::Undo, Action::Redo, Action::Print].into_iter().enumerate() {

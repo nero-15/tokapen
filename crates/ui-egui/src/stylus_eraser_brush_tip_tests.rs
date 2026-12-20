@@ -156,7 +156,10 @@ fn tools_page_exposes_the_default_off_preference_and_cancel_keeps_it_off() {
     use egui_kittest::kittest::{NodeT as _, Queryable};
     let mut h = Harness::builder().with_size(egui::vec2(1600.0, 1200.0)).with_max_steps(64).build_eframe(|cc| {
         PhotocraftApp::setup_context(&cc.egui_ctx, Default::default());
-        let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), photocraft_engine::Session::new(), Default::default());
+        // tokapen: this test looks up an English checkbox label even on a Japanese desktop.
+        let mut session = photocraft_engine::Session::new();
+        session.edit_prefs(|prefs| prefs.interface.language = "en".into());
+        let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), session, Default::default());
         app.background_jobs = false;
         crate::prefs_ui::open_preferences(&mut app, "tools");
         app
