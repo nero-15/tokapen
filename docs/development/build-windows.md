@@ -44,4 +44,4 @@ python3 -B tools/package-tokapen.py --candidate --exe target/winbuild/x86_64-pc-
 
 [Windows release smoke test](https://github.com/nero-15/tokapen/actions/workflows/tokapen-windows.yml) を main で手動実行する。検査する版を変えるときは、検証済みの ZIP と手元のハッシュを照合し、[ワークフロー](../../.github/workflows/tokapen-windows.yml) の版、完全なコミット、SHA-256 を一緒に更新する。実行時に別の URL や任意のコードは渡せない。
 
-専用の Windows x64 環境で公開ファイルを照合してから日本語と空白を含むパスに展開し、エクスプローラーとコマンドラインの版表示、互換モードでの描画初期化、ウィンドウの応答、正常終了を確認する。印刷は無効。通常の GPU、ペン、再起動後の復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) の実機試験に残す。
+専用の Windows x64 環境で公開ファイルを照合してから日本語と空白を含むパスに展開し、エクスプローラーとコマンドラインの版表示、通常起動と互換モードでの描画初期化、ウィンドウの応答、正常終了を確認する。印刷は無効。引数なしの起動では ZIP 内の portable.txt に従った保存先も検査する。利用先 PC の GPU、ペン、再起動後の復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) の実機試験に残す。

@@ -8,6 +8,10 @@ permissions: {}
 jobs:
   windows:
     if: github.repository == 'nero-15/tokapen' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, compatibility]
     runs-on: windows-2025
     timeout-minutes: 7
     env:
@@ -16,6 +20,7 @@ jobs:
       REVISION: '7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019'
       ZIP_SHA256: 'e31644c75e0fcfbc9bf33fc87c7192470c74e2877c9ddd13c3cd5e9f4bd4b5dc'
       PHOTOCRAFT_NO_PRINT: '1'
+      MODE: ${{ matrix.mode }}
     steps:
       - name: Verify the published ZIP before extracting
         shell: pwsh
@@ -39,7 +44,7 @@ jobs:
               $v.ProductVersion -cne $env:VERSION -or $v.FileVersion -cne $env:VERSION) {
             throw 'Wrong Explorer version information'
           }
-      - name: Check version and start the desktop app in graphics compatibility mode
+      - name: Check version, desktop startup and clean exit
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -56,9 +61,17 @@ jobs:
           } finally {
             if (-not $cli.HasExited) { $cli.Kill() }
           }
-          $log = Join-Path $env:TOKAPEN_CONFIG_DIR 'logs\photocraft.log'
-          $marker = Join-Path $env:TOKAPEN_CONFIG_DIR 'gpu-starting.json'
-          $app = Start-Process $exe -ArgumentList '--new-instance','--safe-gpu' -PassThru
+          if ($env:MODE -eq 'normal') {
+            # Same as a double-click. Use the portable profile beside the executable.
+            Remove-Item Env:TOKAPEN_CONFIG_DIR
+            $data = Join-Path (Split-Path $exe) 'tokapenData'
+            $app = Start-Process $exe -PassThru
+          } else {
+            $data = $env:TOKAPEN_CONFIG_DIR
+            $app = Start-Process $exe -ArgumentList '--new-instance','--safe-gpu' -PassThru
+          }
+          $log = Join-Path $data 'logs\photocraft.log'
+          $marker = Join-Path $data 'gpu-starting.json'
           try {
             $timer = [Diagnostics.Stopwatch]::StartNew()
             $ready = 0
@@ -79,7 +92,7 @@ jobs:
             if (Select-String -LiteralPath $log -SimpleMatch 'GPU startup marker','could not clear the graphics start marker' -Quiet) {
               throw 'Cannot confirm graphics initialization'
             }
-            Write-Host "Verified $version on Windows x64 with --safe-gpu. Pen, drawing, recovery and printing untested."
+            Write-Host "Verified $version on Windows x64 in $env:MODE mode. Pen, drawing, recovery and printing untested."
           } finally {
             if (-not $app.HasExited) { $app.Kill() }
           }
