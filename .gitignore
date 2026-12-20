@@ -23,6 +23,8 @@ __pycache__/
 .claude/
 .codex/
 .cursor/
+.agents/
+.ssh/
 .mcp.json
 *.pcraft
 *.pcraft.*
@@ -39,6 +41,14 @@ service_account*.json
 *.p8
 *.p12
 *.pfx
+*.pkcs12
+*.keychain
+*.keychain-db
+*.keychain-db-*
+*.mobileprovision
+*.provisionprofile
+*.token
+token.txt
 *.ppk
 *.jks
 *.keystore
@@ -70,3 +80,10 @@ tokapenData/
 **/photo-stickers/[0-9]*/
 **/exports/tokapen-*
 **/exports/PC??????.TM[12]
+**/exports/**/*.[pP][nN][gG]
+**/exports/**/*.[jJ][pP][gG]
+**/exports/**/*.[jJ][pP][eE][gG]
+**/exports/**/*.[wW][eE][bB][pP]
+**/exports/**/*.[tT][iI][fF]
+**/exports/**/*.[tT][iI][fF][fF]
+**/exports/**/*.[pP][dD][fF]

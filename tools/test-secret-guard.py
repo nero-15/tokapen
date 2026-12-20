@@ -175,7 +175,9 @@ class SecretGuardTests(unittest.TestCase):
                      "exports/PC123ABC.TM1", "exports/PCFF0001.TM2",
                      "album/1850000000000000000/photo.png", "draft/album/42/thumb.png",
                      "art/1850000000000-012/colors.json", "local/art/colors.json",
-                     "stickers/42/photo.png", "local/photo-stickers/42/thumb.png"):
+                     "stickers/42/photo.png", "local/photo-stickers/42/thumb.png",
+                     "exports/作品.pdf", "dev/token.txt", "dev/.agents/profile.json",
+                     "local/.ssh/identity", "signing/login.keychain-db"):
             with self.subTest(path=path):
                 self.write(path, b"synthetic")
                 self.assertEqual(self.execute(["git", "add", path]).returncode, 1)
@@ -183,6 +185,24 @@ class SecretGuardTests(unittest.TestCase):
                 self.guard("staged", ok=False)
                 self.guard("tracked", ok=False)
                 self.git("reset", "-q")
+
+    def test_local_credentials_and_named_exports(self):
+        shutil.copy2(ROOT/".gitignore", self.repo/".gitignore")
+        denied = runpy.run_path(str(ROOT/"tools/secret-guard"))["denied"]
+        paths = (".ssh/config", "dev/.ssh/keys/test", ".agents/local.json",
+                 "dev/.agents/cache/state.json", "auth.token", "dev/token.txt",
+                 "signing/AuthKey_test.p8", "signing/local.p12", "local.pfx",
+                 "dev/signing.pkcs12", "login.keychain", "dev/login.keychain-db",
+                 "dev/login.keychain-db-wal", "signing/profile.mobileprovision",
+                 "signing/local.provisionprofile",
+                 "exports/旅の絵.png", "dev/exports/車 1.jpg", "exports/copy.jpeg",
+                 "dev/exports/book/1.PDF", "exports/sheet.webp",
+                 "exports/slides.tif", "dev/exports/preview.tiff")
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertTrue(denied(os.fsencode(path)))
+                self.assertTrue(denied(os.fsencode(path.upper())))
+                self.assertEqual(self.execute(["git", "check-ignore", "-q", "--", path]).returncode, 0)
 
     def test_private_album_in_deleted_history_still_blocks_push(self):
         path = "draft/ALBUM/42/photo.png"
@@ -197,7 +217,8 @@ class SecretGuardTests(unittest.TestCase):
 
     def test_private_stickers_and_colors_in_history_block_push(self):
         for path in ("local/STICKERS/42/photo.png", "Photo-Stickers/42/thumb.png",
-                     "draft/ART/colors.json"):
+                     "draft/ART/colors.json", "exports/作品.png", "dev/session.token",
+                     "dev/.ssh/config", "private/login.keychain-db"):
             with self.subTest(path=path):
                 base = self.git("rev-parse", "HEAD").strip()
                 self.write(path, b"synthetic")
@@ -211,7 +232,9 @@ class SecretGuardTests(unittest.TestCase):
     def test_source_and_examples_are_not_private_profiles(self):
         shutil.copy2(ROOT/".gitignore", self.repo/".gitignore")
         for path in ("crates/ui-egui/src/tokapen/album/files.rs", "art/icons/thumb.png",
-                     "docs/exports/README.md", "tokapenData-model/tests.rs"):
+                     "docs/exports/README.md", "tokapenData-model/tests.rs",
+                     "src/exports/image.rs", "assets/exports-demo/photo.png",
+                     "src/token.rs", "docs/token.txt.md", "AGENTS.md"):
             self.write(path, "example")
             self.git("add", path)
         self.guard("staged", ok=True)
