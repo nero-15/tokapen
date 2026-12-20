@@ -4,6 +4,7 @@
   {"id":"DOC-01","feature":"foundation","requires":["BASE-02"],"check":"handbook"},
   {"id":"PKG-01","feature":"foundation","requires":["BASE-02"],"check":"package"},
   {"id":"PKG-02","feature":"foundation","requires":["BASE-02"],"check":"icons"},
+  {"id":"PKG-03","feature":"foundation","requires":["PKG-01","PKG-02"],"check":"mac_package"},
   {"id":"WIN-01","feature":"foundation","requires":["PKG-01"],"check":"manual"},
   {"id":"KID-01","feature":"drawing","requires":["WIN-01"],"check":"manual"},
   {"id":"KID-02","feature":"drawing","requires":["KID-01"],"check":"manual"},

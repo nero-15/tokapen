@@ -2,7 +2,7 @@
 
 [体験設計](../product/README.md) → [開発課題を選ぶ](issues.md) → [一枚を通して試す](../verification/experience.md)
 
-[文書一覧](../README.md) · [マイルストーン](milestones.md) · [検証一覧](../verification/README.md) · [Windows 版の作成](build-windows.md)
+[文書一覧](../README.md) · [マイルストーン](milestones.md) · [検証一覧](../verification/README.md) · [Mac 版の作成](build-macos.md) · [Windows 版の作成](build-windows.md)
 
 [作業台](progress.md)で前回の結果と次の一手を確認し、[仕様一覧](../specs/README.md)から受入条件を一つ選ぶ。担当するファイルは[ディレクトリ案内](repository-map.md)で探せる。
 

@@ -4,7 +4,7 @@
 
 | 範囲 | 受入条件 | 設計 | 作業 |
 | --- | --- | --- | --- |
-| BASE-01〜03、DOC-01、PKG-01〜02、WIN-01 | [開発基盤](foundation/requirements.md) | [検査と依存](foundation/design.md) | [基盤作業](foundation/tasks.md) |
+| BASE-01〜03、DOC-01、PKG-01〜03、WIN-01 | [開発基盤](foundation/requirements.md) | [検査と依存](foundation/design.md) | [基盤作業](foundation/tasks.md) |
 | KID-01〜22 | [描画・保存・印刷](drawing/requirements.md) | [画面と作品](drawing/design.md) | [検証項目](drawing/tasks.md) |
 | UX-10 | [文字スタンプ](drawing/requirements.md#ux-10) | [筆棚と文字の配置](drawing/design.md#ux-10) | [描画と出力の確認](drawing/tasks.md#ux-10) |
 | UX-01〜09 | [大人の機能検索・写真・Mac 検証](drawing/requirements.md#ux-01) | [編集と受け渡し](drawing/design.md#ux-01) | [通し検証](drawing/tasks.md#ux-03) |

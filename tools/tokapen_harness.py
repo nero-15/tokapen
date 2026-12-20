@@ -19,6 +19,7 @@ CHECKS = {
     "guard": [["tools/secret-guard", "tracked"], ["tools/check_suite.py", "test-secret-guard"]],
     "package": [["tools/check_suite.py", "test-package-tokapen"], ["tools/check_suite.py", "test_collect_licenses"]],
     "icons": [["tools/test_app_icons.py"]],
+    "mac_package": [["tools/check_suite.py", "test_package_macos"]],
     "graph": [["tools/check_suite.py", "test_harness"]],
 }
 
@@ -212,6 +213,8 @@ def fingerprint(job):
     inputs = {"graph": ["docs/specs", "tools/test_harness.py"],
               "handbook": ["docs", "README.md", "tools/test_handbook.py", "tools/check_handbook.py"],
               "icons": ["assets/app-icon", "packaging/icons.sh", "tools/test_app_icons.py"],
+              "mac_package": ["tools/package_macos.py", "tools/test_package_macos.py", "tools/package_notices.py",
+                              "TOKAPEN_VERSION", "Cargo.toml", "docs/manual", "assets/app-icon"],
               "package": ["tools/package_notices.py", "tools/package-tokapen.py", "tools/test-package-tokapen.py",
                           "docs/manual/windows.md", "tools/test_collect_licenses.py", "tools/collect_licenses.py",
                           "TOKAPEN_VERSION", "Cargo.lock", "licenses", "assets/app-icon"],

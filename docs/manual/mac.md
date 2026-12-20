@@ -2,7 +2,9 @@
 
 ## 起動する
 
-手元に検証用アプリ `target/tokapen-UX10.app` があれば、Finder からダブルクリックします。
+[Mac 版の作成手順](../development/build-macos.md)で作った `tokapen.app` を、ビルドした Mac の Finder からダブルクリックします。標準の保存場所は `target/tokapen-macos/` の中の、版とコミット番号が付いたフォルダです。以前の検証版は終了してから開きます。
+
+ファイル名に `local` とある ZIP はビルドした Mac での保管用です。別の Mac で警告が出た場合は起動を中止し、セキュリティ設定は変更しないでください。
 
 [ソースからビルド](../development/harness.md)した場合は、新しいターミナルでリポジトリのルートを開き、`./target/debug/photocraft` で起動します。通常のビルドでは `.app` は作成されません。テスト用の `TOKAPEN_CONFIG_DIR` や `PHOTOCRAFT_NO_PRINT` が残っていると、保存先が変わったり印刷が無効になったりします。
 
