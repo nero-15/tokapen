@@ -9,7 +9,7 @@
 //!   covers X11 sessions, and Wayland sessions where the `Preferences › Performance › Linux
 //!   display server` preference opens the window through XWayland.
 //! - **Windows**: `GetKeyState(VK_CAPITAL)` through the safe `winsafe` binding.
-//! - **macOS**: `CGEventSourceFlagsState` (`kCGEventFlagAlphaShift`) through `core-graphics2`.
+//! - **macOS**: AppKit's current modifier flags through the `NSEvent` class method.
 //! - **Native Wayland**: there is no global keyboard-state query (no equivalent of XKB GetState or
 //!   VK_CAPITAL); the service is `None` there and Caps Lock leaves the cursor preference alone.
 //!
@@ -19,15 +19,12 @@ pub use platform::service;
 
 #[cfg(target_os = "macos")]
 mod platform {
-    use core_graphics2::event_source::CGEventSource;
-    use core_graphics2::event_types::{CGEventFlags, CGEventSourceStateID};
+    use objc2_app_kit::{NSEvent, NSEventModifierFlags};
     use photocraft_ui_egui::CapsLockFn;
 
     pub fn service(_cc: &eframe::CreationContext<'_>) -> Option<CapsLockFn> {
-        Some(Box::new(|| {
-            let flags = CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState);
-            flags.contains(CGEventFlags::MaskAlphaShift)
-        }))
+        // tokapen: the class method polls live state even if no key event was delivered.
+        Some(Box::new(|| NSEvent::modifierFlags_class().contains(NSEventModifierFlags::CapsLock)))
     }
 }
 

@@ -31,11 +31,15 @@ shasum -a 256 -c ./*.zip.sha256
 
 ### 依存ライセンスの確認
 
-`Contents/Resources/THIRD-PARTY.txt` に収録結果を残す。Apple Silicon 版の初回照合で、`block 0.1.6` と `dispatch 0.2.0` は MIT 宣言のみで、対象の版に対応する原文の確認が残った。著作権者の表示を推測して埋めない。一般配布前に両方の原文と配布条件を確認し、次の検査と目視確認を完了する。
+`Contents/Resources/THIRD-PARTY.txt` に収録結果を残す。検証版 rc.1 の初回ビルドでは、旧版の `block` と `dispatch` に対応する許諾原文を確認できなかった。以降の開発版では Caps Lock を既存の AppKit で参照し、メインスレッドへの同期は [tokapen の互換処理](../../compat/tokapen-dispatch/src/lib.rs) から [dispatch2](https://docs.rs/dispatch2/0.3.1/dispatch2/fn.run_on_main.html) に委ねる。どちらの旧パッケージも使わない。メインスレッド上で処理が1回だけ実行され、呼び出し元へ結果が戻るかを次のコマンドで確認する。
 
 ```sh
+cargo test --locked -p dispatch --test it
+cargo tree --locked --target aarch64-apple-darwin -p photocraft --edges normal --invert dispatch
 python3 -B tools/collect_licenses.py --target aarch64-apple-darwin --strict --output target/mac-notices.txt
 ```
+
+Intel 版を調べる際はターゲットを `x86_64-apple-darwin` に替える。依存更新時には、ローカルの `dispatch` を参照するのが `objc2-foundation 0.2.2` だけであることを確認する。参照がなくなったら Cargo の置き換え指定と互換処理を削除する。原文の収録検査は配布条件の確認や公証を兼ねない。
 
 ## 正式版を他の Mac に配る前に
 

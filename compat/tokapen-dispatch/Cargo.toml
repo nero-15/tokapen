@@ -1,0 +1,22 @@
+[package]
+name = "dispatch"
+version = "0.2.0+tokapen.1"
+description = "Private tokapen main-thread adapter for objc2-foundation 0.2.2"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "objc2"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSDate", "NSRunLoop"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+harness = false

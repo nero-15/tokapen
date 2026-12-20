@@ -82,13 +82,11 @@ mimalloc = { version = "0.1", default-features = false }
 craft-win32 = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# Safe CoreGraphics bindings, compatible with the existing macOS 11 deployment target.
-# `event` (CGEventSource) is used for the Caps Lock poll (#1758).
-core-graphics2 = { version = "=0.6.1", default-features = false, features = ["display", "window", "link", "event"] }
 # Finder double-click / Open With / Dock drops arrive as Apple events; this small audited crate
 # registers the handler (Objective-C interop needs unsafe, which our workspace forbids) behind a
 # safe API. Pinned exactly: review the diff before bumping.
 fmv-macos-events = "=0.1.0"
+# tokapen: NSEvent also supplies the Caps Lock state without a separate CoreGraphics wrapper.
 # Safe AppKit calls only: turn off AppKit's title bar dragging (mac_window.rs) and find where the
 # pointer is when files are dropped (cursor.rs; winit 0.30 drops carry no position), and play the
 # system alert sound for Beep When Done (services.rs, NSBeep). Already in

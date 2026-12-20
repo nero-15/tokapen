@@ -2,6 +2,10 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-21　PKG-03　Mac の依存ライブラリの整理
+
+旧 block と dispatch の許諾原文2件が不足していた。既存の AppKit と dispatch2 に置き換え、互換処理はワークスペース内に限定した。[確認手順](build-macos.md#依存ライセンスの確認)の同期試験は Apple Silicon で成功。厳格な原文収録検査は Apple Silicon 581件、Intel Mac 586件、Windows x64 613件で不足0件。Intel Mac は依存表のみ確認。証明書、Apple への提出、一般配布は別途扱う。
+
 ## 2026-12-21　WIN-01　公開ファイルの起動検査
 
 [Windows 起動検査](build-windows.md#公開した-zip-での起動検査)は公開済み [rc.1](https://github.com/nero-15/tokapen/commit/7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019) のみを対象とする。ZIP の照合と actionlint が成功。初回利用者にも同時起動の注意を表示し、描画初期化を判定できない場合に成功としない。[Windows Server 2025 での初回検査](https://github.com/nero-15/tokapen/actions/runs/50642907849)は互換モードで版、ウィンドウ応答、正常終了まで合格。次回から引数なしのポータブル起動も追加。利用先 PC の起動、ペン、復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) で別に記録する。

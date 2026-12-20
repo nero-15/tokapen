@@ -18,6 +18,8 @@ NOTICE は PhotoCraft の原文です。今回使用する craft-libs のリビ�
 
 ### 依存ソフトウェアのソース
 
+macOS のメインスレッド処理には [dispatch2 0.3.1](https://docs.rs/crate/dispatch2/0.3.1/source/) を使います。`dispatch 0.2.0+tokapen.1` は、古い objc2-foundation から同じ処理を呼ぶための [tokapen 独自のコード](compat/tokapen-dispatch/src/lib.rs) です。crates.io の `dispatch 0.2.0` のコードを含みません。
+
 `option-ext 0.2.0` は変更せず [MPL-2.0](https://www.mozilla.org/MPL/2.0/) のもとで使用しています。[ソースを取得](https://crates.io/api/v1/crates/option-ext/0.2.0/download) · [ソースを閲覧](https://docs.rs/crate/option-ext/0.2.0/source/)。配布元のアーカイブの SHA-256 は `04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d` です。`self_cell 1.3.0` については Apache-2.0 の選択肢を使用しています。
 
 ## 背景とお手本
