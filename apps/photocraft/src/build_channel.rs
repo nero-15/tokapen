@@ -13,6 +13,21 @@ pub fn is_nightly_version(version: &str) -> bool {
         && digits(parts[2])
         && parts[3].strip_prefix('g').is_some_and(|sha| sha.len() == 12 && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
+/// tokapen: the four unsigned 16-bit fields in Windows VERSIONINFO.
+pub fn windows_version(version: &str) -> Option<u64> {
+    fn component(text: &str) -> Option<u64> {
+        let value = text.parse::<u16>().ok()?;
+        (value.to_string() == text).then_some(u64::from(value))
+    }
+    let (base, candidate) = match version.split_once("-rc.") {
+        Some((base, rc)) => (base, component(rc).filter(|n| *n > 0)?),
+        None => (version, 0),
+    };
+    let mut fields = base.split('.');
+    let number = component(fields.next()?)? << 48 | component(fields.next()?)? << 32 | component(fields.next()?)? << 16 | candidate;
+    fields.next().is_none().then_some(number)
+}
+
 pub fn windows_icon_path(nightly: bool) -> &'static str {
     if nightly { "../../assets/app-icon/photocraft-nightly.ico" } else { "../../assets/app-icon/photocraft.ico" }
 }
@@ -20,6 +35,15 @@ pub fn windows_icon_path(nightly: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tokapen_windows_resources_accept_only_numeric_versions_and_candidates() {
+        assert_eq!(windows_version("1.0.0-rc.1"), Some(0x0001_0000_0000_0001));
+        assert_eq!(windows_version("2.3.4"), Some(0x0002_0003_0004_0000));
+        for invalid in ["1.0", "1.2.3-rc.0", "01.0.0", "1.2.3-rc.65536", "1.2.3\n", "1.2.3.4", "1.2.3-dev"] {
+            assert_eq!(windows_version(invalid), None);
+        }
+    }
+
     #[test]
     fn windows_resource_uses_the_flavor_specific_icon_without_changing_stable() {
         assert_eq!(windows_icon_path(false), "../../assets/app-icon/photocraft.ico");

@@ -1,0 +1,20 @@
+objc2-foundation 0.3.2
+Published crate: https://crates.io/crates/objc2-foundation/0.3.2
+Crate SHA-256: e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272
+Declared license: MIT
+Commit from .cargo_vcs_info.json: 7b1abfd750a2cacaea71d6a56ecfb83cb7de560b
+Original manifest: https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-foundation/Cargo.toml
+
+LICENSE.md is the original licensing statement at the crate revision.
+It includes guidance on the use of bindings derived from Apple SDKs.
+This revision links to MIT terms in place of a full MIT text.
+LICENSE-NOTICE-1.txt preserves the historical copyright and MIT notice
+from the last revision before the upstream LICENSE.txt was removed.
+It is a historical supplement, not a new claim about copyright ownership.
+Upstream change: https://github.com/madsmtm/objc2/commit/cfb199226661ec6e4939fcd7cd7531b3c5453076
+
+LICENSE-NOTICE-1.txt: https://raw.githubusercontent.com/madsmtm/objc2/757cd841d0293341dbefd9b99d7548dec244ffde/LICENSE.txt
+SHA-256: e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5
+
+LICENSE.md: https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md
+SHA-256: 7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54

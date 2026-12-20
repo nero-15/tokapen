@@ -1,0 +1,27 @@
+Package: zune-inflate 0.2.54
+Registry: https://crates.io/crates/zune-inflate/0.2.54
+Declared license: MIT OR Apache-2.0 OR Zlib
+Source revision (.cargo_vcs_info.json): 69502ce83fdfecdd0beefd677e2abb3781b29d98
+Manifest: https://github.com/etemesi254/zune-image/blob/69502ce83fdfecdd0beefd677e2abb3781b29d98/zune-inflate/Cargo.toml
+
+The crate offers Zlib as a license option. LICENSE-ZLIB is the full text.
+LICENSE.md is the repository overview. Its linked LICENSE-MIT and
+LICENSE-APACHE files are not present at this revision.
+
+LICENSE-ZLIB (verbatim)
+https://raw.githubusercontent.com/etemesi254/zune-image/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE-ZLIB
+SHA-256: 7fa429541e55b1509909e058f2d21a37467e4958ec713b357f6e0cf9dc4ee352
+
+LICENSE.md (verbatim)
+https://raw.githubusercontent.com/etemesi254/zune-image/69502ce83fdfecdd0beefd677e2abb3781b29d98/LICENSE.md
+SHA-256: e870d7fd7819a9f0453c62798cb52ae95d148a8c91dc2de1d983f997143c72de
+
+LICENSE-NOTICE-1.txt (verbatim leading license comment)
+https://github.com/etemesi254/zune-image/blob/69502ce83fdfecdd0beefd677e2abb3781b29d98/zune-inflate/src/encoder/fast_match_finder.rs#L1-L7
+
+SHA-256: 46bf4a3cf8bcf22124b4404bd8a640d684399f3f3229a116594a64acae3b2091
+
+LICENSE-NOTICE-2.txt (verbatim leading license comment)
+https://github.com/etemesi254/zune-image/blob/69502ce83fdfecdd0beefd677e2abb3781b29d98/zune-inflate/src/encoder.rs#L1-L5
+Also covers: src/lib.rs
+SHA-256: 82dadd3c4a4df0d55d055f78f0fbb14e2fc3f66516a45d57dbcc5aadf32ebbb0

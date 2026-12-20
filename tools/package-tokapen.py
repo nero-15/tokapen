@@ -2,25 +2,17 @@
 """Stage a local, unsigned Windows x64 GUI archive using an explicit allowlist."""
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import shutil
 import struct
 import tempfile
 import zipfile
 
+from package_notices import NOTICES
+
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTICES = (
-    "LICENSE-MIT", "LICENSE-APACHE", "NOTICE", "ATTRIBUTION.md", "ATTRIBUTION-tokapen.md",
-    "docs/reference/cutset/LICENSE-MIT", "docs/brand/LICENSE-brand.txt",
-    "assets/fonts/OFL-Inter.txt", "assets/fonts/OFL-JetBrainsMono.txt",
-    "assets/icons/LICENSE-lucide.txt", "assets/icons/LICENSE-noun-magnetic-lasso.txt",
-    "assets/icons/LICENSE-symmetry-axes.txt", "assets/app-icon/LICENSE.txt",
-    "assets/dict/LICENSE-DE-MORPHY.txt", "assets/dict/LICENSE-SCOWL.txt",
-    "crates/algo/data/LICENSE-libfacedetection.txt",
-    "licenses/craft-i18n/LICENSE-MIT",
-    "licenses/jpeg-encoder-0.6.1/LICENSE-MIT", "licenses/jpeg-encoder-0.6.1/LICENSE-APACHE",
-)
 
 
 def check_binary(path, dll):
@@ -53,10 +45,32 @@ def inputs(exe, dll_dir):
     return files
 
 
-def package(exe, output, dll_dir):
+def candidate_notes(exe, output, dll_dir):
+    """The public portable build is the native x64 LLVM-MinGW flavor only."""
+    from collect_licenses import generate
+
+    version = (ROOT / "TOKAPEN_VERSION").read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9]+(?:[.][0-9]+){2}-rc[.][1-9][0-9]*", version):
+        raise ValueError("Expected a numbered release candidate.")
+    if not dll_dir or output.name != f"tokapen-{version}-windows-x64.zip":
+        raise ValueError("Expected the candidate filename and the LLVM-MinGW runtime.")
+    data = exe.read_bytes()
+    if version.encode("utf-16le") not in data or version.encode("ascii") not in data:
+        raise ValueError("Windows resource and application must both carry the candidate version.")
+    if any(prefix in data for path in ("/Users/", "/private/var/folders/", "C:\\Users\\")
+           for prefix in (path.encode("utf-8"), path.encode("utf-16le"))):
+        raise ValueError("Found a local build path. Check the path mappings.")
+    notices, missing = generate("x86_64-pc-windows-gnullvm")
+    if missing:
+        raise ValueError("Incomplete dependency notices.")
+    return notices
+
+
+def package(exe, output, dll_dir, candidate=False):
     if output.suffix.lower() != ".zip" or any(c in output.name for c in "\r\n"):
         raise ValueError("Specify a ZIP filename.")
     files = inputs(exe, dll_dir)
+    notices = candidate_notes(exe, output, dll_dir) if candidate else None
     digest_file = output.with_suffix(output.suffix + ".sha256")
     if output.is_symlink() or digest_file.is_symlink():
         raise ValueError("Refusing symlink outputs.")
@@ -65,9 +79,18 @@ def package(exe, output, dll_dir):
         staged = Path(work) / "archive.zip"
         with zipfile.ZipFile(staged, "w") as archive:
             archive.writestr(zipfile.ZipInfo("tokapen/portable.txt"), "tokapen portable mode\r\n")
+            if notices:
+                archive.writestr(zipfile.ZipInfo("tokapen/THIRD-PARTY.txt"), notices, zipfile.ZIP_DEFLATED)
             for name, path in files.items():
                 entry = zipfile.ZipInfo("tokapen/" + name)
                 entry.compress_type = zipfile.ZIP_DEFLATED
+                if name in ("はじめに.txt", "おとなのかたへ.txt"):
+                    text = path.read_text(encoding="utf-8")
+                    if name == "はじめに.txt":
+                        text = re.sub(r'^<img [^>]+>$', "", text, flags=re.M)
+                        text = re.sub(r'^\*\*保護者の方へ.*$', "保護者の方へ　同じフォルダーの「おとなのかたへ.txt」をお読みください。", text, flags=re.M)
+                    archive.writestr(entry, text.replace("\n", "\r\n").encode("utf-8-sig"))
+                    continue
                 with path.open("rb") as source, archive.open(entry, "w", force_zip64=path.stat().st_size >= 2**31) as dest:
                     shutil.copyfileobj(source, dest, 1024 * 1024)
         sha = hashlib.sha256()
@@ -86,8 +109,9 @@ if __name__ == "__main__":
     parser.add_argument("--exe", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--dll-dir", type=Path, help="LLVM-MinGW x86_64-w64-mingw32/bin")
+    parser.add_argument("--candidate", action="store_true", help="Check the RC identity and collect locked dependency notices")
     args = parser.parse_args()
     try:
-        package(args.exe, args.output, args.dll_dir)
+        package(args.exe, args.output, args.dll_dir, args.candidate)
     except (OSError, struct.error, ValueError, zipfile.LargeZipFile) as err:
         parser.error(str(err) if isinstance(err, ValueError) else "Cannot read a complete input or write the package.")

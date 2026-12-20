@@ -2,6 +2,12 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-20　PKG-01　Windows の検証版と同梱表示
+
+- `TOKAPEN_VERSION` を 1.0.0-rc.1 に設定。上流の Cargo バージョンと区別し、Windows のプロパティと CLI の表示を合わせる。正式版のタグはまだ作成しない。
+- 版・アイコンの Rust テスト4件、合成 ZIP 5件、依存表示の収集7件が合格。Windows x64 の通常依存613件でライセンス本文の不足は0件。内容と条件は別途確認が必要。Solarized、jpeg-encoder 0.7.1、MPL 対象のソース入手先を補った。履歴上の NOTICE は変更していない。
+- 配布時は [Windows 検証版の作成手順](build-windows.md)で ZIP と SHA-256 を確認する。未署名。実機の初回確認は [#7](https://github.com/nero-15/tokapen/issues/7)、ストアや署名方式は [#108](https://github.com/nero-15/tokapen/issues/108) で扱う。
+
 ## 2026-12-20　BASE-01　公開前の履歴確認と予防
 
 - ローカルで到達可能な35,530コミットを Gitleaks で点検した。18件の候補は上流の署名ポリシーの検査 ID 15件、公開鍵の説明、ベンチマーク識別子、テスト用文字列だった。統合前の独自56コミットは作者・コミッターとも公開用メール表記だった。機密値は記録しない。

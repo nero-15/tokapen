@@ -1,0 +1,13 @@
+Package: wasmi_ir 2.0.0
+Registry: https://crates.io/crates/wasmi_ir/2.0.0
+Declared license: MIT/Apache-2.0
+Source revision (.cargo_vcs_info.json): 2970aa871cc1001b57b267ccecdcd1e42306199e
+Manifest: https://github.com/wasmi-labs/wasmi/blob/2970aa871cc1001b57b267ccecdcd1e42306199e/crates/ir/Cargo.toml
+
+LICENSE-APACHE (verbatim)
+https://raw.githubusercontent.com/wasmi-labs/wasmi/2970aa871cc1001b57b267ccecdcd1e42306199e/LICENSE-APACHE
+SHA-256: f031c1608e4a19e8cbcc3394cdba838067e79189610227459e8ffcd669e6f52d
+
+LICENSE-MIT (verbatim)
+https://raw.githubusercontent.com/wasmi-labs/wasmi/2970aa871cc1001b57b267ccecdcd1e42306199e/LICENSE-MIT
+SHA-256: 172bc1497507c1c363496bc23b0f16de8fa8e94befa85db6c8d9fa790e0a8657

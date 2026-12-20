@@ -1,0 +1,17 @@
+objc2-metal 0.3.2
+Published crate: https://crates.io/crates/objc2-metal/0.3.2
+Crate SHA-256: a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794
+Declared license: Zlib OR Apache-2.0 OR MIT
+Commit from .cargo_vcs_info.json: 7b1abfd750a2cacaea71d6a56ecfb83cb7de560b
+Original manifest: https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/framework-crates/objc2-metal/Cargo.toml
+
+LICENSE.md is the original licensing statement at the crate revision.
+It includes guidance on the use of bindings derived from Apple SDKs.
+For this distribution, tokapen uses the Apache-2.0 option in the crate manifest.
+The unmodified licence text comes from the Apache Software Foundation.
+
+LICENSE-APACHE: https://www.apache.org/licenses/LICENSE-2.0.txt
+SHA-256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30
+
+LICENSE.md: https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md
+SHA-256: 7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54

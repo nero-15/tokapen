@@ -1,0 +1,17 @@
+accesskit_consumer 0.39.2
+Published crate: https://crates.io/crates/accesskit_consumer/0.39.2
+Crate SHA-256: f3da8f27636015191b2264ee1df681503170a632cafd832fdc1edfdd4e3a2fd3
+Declared license: MIT OR Apache-2.0
+Commit from .cargo_vcs_info.json: f3026222559c7f5f46d8f25cb7404de68eb149f0
+Original manifest: https://raw.githubusercontent.com/AccessKit/accesskit/f3026222559c7f5f46d8f25cb7404de68eb149f0/accesskit_consumer/Cargo.toml
+
+Chromium notice referenced by src/iterators.rs, src/node.rs.
+
+LICENSE-APACHE: https://raw.githubusercontent.com/AccessKit/accesskit/f3026222559c7f5f46d8f25cb7404de68eb149f0/LICENSE-APACHE
+SHA-256: 62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+
+LICENSE-MIT: https://raw.githubusercontent.com/AccessKit/accesskit/f3026222559c7f5f46d8f25cb7404de68eb149f0/LICENSE-MIT
+SHA-256: 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+LICENSE.chromium: https://raw.githubusercontent.com/AccessKit/accesskit/f3026222559c7f5f46d8f25cb7404de68eb149f0/LICENSE.chromium
+SHA-256: 845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308

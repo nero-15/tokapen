@@ -1,0 +1,42 @@
+Package: wasmparser 0.228.0
+Registry: https://crates.io/crates/wasmparser/0.228.0
+Declared license: Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+Source revision (.cargo_vcs_info.json): e66235859a6ec0502bf6f9dcc358953eda4cafcc
+Manifest: https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/Cargo.toml
+
+LICENSE-APACHE (verbatim)
+https://raw.githubusercontent.com/bytecodealliance/wasm-tools/e66235859a6ec0502bf6f9dcc358953eda4cafcc/LICENSE-APACHE
+SHA-256: a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2
+
+LICENSE-Apache-2.0_WITH_LLVM-exception (verbatim)
+https://raw.githubusercontent.com/bytecodealliance/wasm-tools/e66235859a6ec0502bf6f9dcc358953eda4cafcc/LICENSE-Apache-2.0_WITH_LLVM-exception
+SHA-256: 268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5
+
+LICENSE-MIT (verbatim)
+https://raw.githubusercontent.com/bytecodealliance/wasm-tools/e66235859a6ec0502bf6f9dcc358953eda4cafcc/LICENSE-MIT
+SHA-256: 23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3
+
+LICENSE-NOTICE-1.txt (verbatim leading license comment)
+https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/src/arity.rs#L1-L14
+
+SHA-256: edb28f237f598b6e909a74a536f422307f61ef9c2789254a66d0f519eb79ec8d
+
+LICENSE-NOTICE-2.txt (verbatim leading license comment)
+https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/src/binary_reader.rs#L1-L14
+Also covers: src/readers/core/code.rs, src/readers/core/data.rs, src/readers/core/elements.rs, src/readers/core/exports.rs, src/readers/core/functions.rs, src/readers/core/globals.rs, src/readers/core/imports.rs, src/readers/core/init.rs, src/readers/core/memories.rs, src/readers/core/names.rs, src/readers/core/operators.rs, src/readers/core/tables.rs, src/readers/core/types.rs, src/readers.rs, src/validator.rs
+SHA-256: 06c834ba5f0eba2644ed4ef6d90d1de49e65c9ed7795d500117390898943c20f
+
+LICENSE-NOTICE-3.txt (verbatim leading license comment)
+https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/src/lib.rs#L1-L14
+Also covers: src/limits.rs
+SHA-256: fa835d546b5f42f7f998792868436eb8f32775876adfbc680f0beaf126095af4
+
+LICENSE-NOTICE-4.txt (verbatim leading license comment)
+https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/src/readers/core/producers.rs#L1-L14
+Also covers: src/resources.rs, src/validator/operators.rs
+SHA-256: c63102073c08c248e4ae0ca1d8bc856edcbed81607e4b71ea804ac4d83af328f
+
+LICENSE-NOTICE-5.txt (verbatim leading license comment)
+https://github.com/bytecodealliance/wasm-tools/blob/e66235859a6ec0502bf6f9dcc358953eda4cafcc/crates/wasmparser/src/readers/core/tags.rs#L1-L14
+
+SHA-256: 1891d1a07cd13492116239e23ef3cafa035a46d977ae8df1966212810eeb6ee9

@@ -1,0 +1,34 @@
+{
+  "package": "jpeg-encoder",
+  "version": "0.7.1",
+  "source": "https://crates.io/crates/jpeg-encoder/0.7.1",
+  "registry_checksum": "a0370574b86f7eca156b9f298392b5e69a23f8c86f3f865add60bbc2e79467a6",
+  "license": "(MIT OR Apache-2.0) AND IJG",
+  "files": {
+    "LICENSE-MIT": {
+      "source": "LICENSE-MIT",
+      "source_sha256": "4d022727ea392ebba2fe5e9a5f78c610a0eae506b491f3db29c78b6d430d6503",
+      "sha256": "4d022727ea392ebba2fe5e9a5f78c610a0eae506b491f3db29c78b6d430d6503"
+    },
+    "LICENSE-APACHE": {
+      "source": "LICENSE-APACHE",
+      "source_sha256": "85a884980abd6032fc6b5439ba918ab16db9ac9051b5cf18db9c27c587df07c0",
+      "sha256": "85a884980abd6032fc6b5439ba918ab16db9ac9051b5cf18db9c27c587df07c0"
+    },
+    "LICENSE-IJG": {
+      "source": "LICENSE-IJG",
+      "source_sha256": "a21e92ec88aefc6823f0c51994783571a849e8d9b43d9ade61ec9d886776721e",
+      "sha256": "a21e92ec88aefc6823f0c51994783571a849e8d9b43d9ade61ec9d886776721e"
+    },
+    "IJG-NOTICE.txt": {
+      "source": "src/fdct.rs",
+      "source_sha256": "e3f0fc38274c240548ac4604d5dca4107a4f0fe7cd6d617e3ce458dc061beafa",
+      "sha256": "432424ca69caaa82565c0491c11cdab311a2e7d39180970b8ba22017996bf678"
+    },
+    "SIMD-NOTICE.txt": {
+      "source": "src/avx2/fdct.rs",
+      "source_sha256": "c9c77c0feddbb4bf0f929754321b2d03af123d2b82b661d8caee6a9ead7b15eb",
+      "sha256": "ee36eeaa9df1f7f09c7046f428ce4a848fcf518394e63d3e2125ec261949e8ba"
+    }
+  }
+}

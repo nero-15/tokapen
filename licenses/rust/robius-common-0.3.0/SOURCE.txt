@@ -1,0 +1,9 @@
+Package: robius-common 0.3.0
+Registry: https://crates.io/crates/robius-common/0.3.0
+Declared license: MIT
+Source revision (.cargo_vcs_info.json): b766e62b0600f5d2ee21cc6995648346fc277bd8
+Manifest: https://github.com/project-robius/robius/blob/b766e62b0600f5d2ee21cc6995648346fc277bd8/crates/common/Cargo.toml
+
+LICENSE (verbatim)
+https://raw.githubusercontent.com/project-robius/robius/b766e62b0600f5d2ee21cc6995648346fc277bd8/LICENSE
+SHA-256: 4411ed6ac0ab8ea859b56748e0b654a951a15205c165c63c0f1b63342ed55fac

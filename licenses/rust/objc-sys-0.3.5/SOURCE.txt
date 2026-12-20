@@ -1,0 +1,9 @@
+objc-sys 0.3.5
+Published crate: https://crates.io/crates/objc-sys/0.3.5
+Crate SHA-256: cdb91bdd390c7ce1a8607f35f3ca7151b65afc0ff5ff3b34fa350f7d7c7e4310
+Declared license: MIT
+Commit from .cargo_vcs_info.json: 4fc083f1c6d6784577e38b0ee8dbd344481e2fd2
+Original manifest: https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/crates/objc-sys/Cargo.toml
+
+LICENSE.txt: https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt
+SHA-256: e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5

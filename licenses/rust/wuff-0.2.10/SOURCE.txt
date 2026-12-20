@@ -1,0 +1,19 @@
+Package: wuff 0.2.10
+Registry: https://crates.io/crates/wuff/0.2.10
+Declared license: MIT
+Source revision (.cargo_vcs_info.json): 0bb77cb3448100b8f560abf796014c8b85d75e23
+Manifest: https://github.com/nicoburns/wuff/blob/0bb77cb3448100b8f560abf796014c8b85d75e23/wuff/Cargo.toml
+
+LICENSE (verbatim)
+https://raw.githubusercontent.com/nicoburns/wuff/0bb77cb3448100b8f560abf796014c8b85d75e23/LICENSE
+SHA-256: 4b373ba4395e35d44ba1f41202c179b57ca3c5ba5e4a1aaafa1547aede7e1eb7
+
+LICENSE-NOTICE-1.txt (verbatim leading license comment)
+https://github.com/nicoburns/wuff/blob/0bb77cb3448100b8f560abf796014c8b85d75e23/wuff/src/table_tags.rs#L1-L5
+
+SHA-256: b067863f46929466e5f39ed0932b2e356a8ad7ee1182040f737e4d6d910a443d
+
+LICENSE-NOTICE-2.txt (verbatim leading license comment)
+https://github.com/nicoburns/wuff/blob/0bb77cb3448100b8f560abf796014c8b85d75e23/wuff/src/variable_length.rs#L1-L5
+
+SHA-256: 8f299b78488da0596cca002972b0a647f829d90452a51f4f59d71ca63a0b41e7

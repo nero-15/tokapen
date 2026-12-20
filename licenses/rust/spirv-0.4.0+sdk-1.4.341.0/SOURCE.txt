@@ -1,0 +1,9 @@
+Package: spirv 0.4.0+sdk-1.4.341.0
+Registry: https://crates.io/crates/spirv/0.4.0+sdk-1.4.341.0
+Declared license: Apache-2.0
+Source revision (.cargo_vcs_info.json): 8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4
+Manifest: https://github.com/gfx-rs/rspirv/blob/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/spirv/Cargo.toml
+
+LICENSE (verbatim)
+https://raw.githubusercontent.com/gfx-rs/rspirv/8afc3d0ac8e158128cd1410bb2e4b4c26ab11bb4/LICENSE
+SHA-256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30

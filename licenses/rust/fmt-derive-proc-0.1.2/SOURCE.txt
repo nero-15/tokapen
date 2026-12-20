@@ -1,0 +1,13 @@
+fmt-derive-proc 0.1.2
+Published crate: https://crates.io/crates/fmt-derive-proc/0.1.2
+Crate SHA-256: 7704da0760734344ce8753f15b21e97c6be85dc5a8f2c3a963fbd042b3380d23
+Declared license: MIT OR Apache-2.0
+Commit from .cargo_vcs_info.json: 3f1abe44dc5e36e467565d3bf636faba5193f2a1
+Original manifest: https://raw.githubusercontent.com/danielschemmel/fmt-derive/3f1abe44dc5e36e467565d3bf636faba5193f2a1/fmt-derive-proc/Cargo.toml
+
+The repository at this commit contains no license file.
+For this distribution, tokapen uses the Apache-2.0 option in the crate manifest.
+The unmodified text below comes from the Apache Software Foundation.
+
+LICENSE-APACHE: https://www.apache.org/licenses/LICENSE-2.0.txt
+SHA-256: cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30

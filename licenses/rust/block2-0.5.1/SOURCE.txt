@@ -1,0 +1,9 @@
+block2 0.5.1
+Published crate: https://crates.io/crates/block2/0.5.1
+Crate SHA-256: 2c132eebf10f5cad5289222520a4a058514204aed6d791f1cf4fe8088b82d15f
+Declared license: MIT
+Commit from .cargo_vcs_info.json: 4fc083f1c6d6784577e38b0ee8dbd344481e2fd2
+Original manifest: https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/crates/block2/Cargo.toml
+
+LICENSE.txt: https://raw.githubusercontent.com/madsmtm/objc2/4fc083f1c6d6784577e38b0ee8dbd344481e2fd2/LICENSE.txt
+SHA-256: e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5

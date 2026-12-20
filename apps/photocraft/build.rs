@@ -84,6 +84,17 @@ fn main() {
         .set("LegalCopyright", "Copyright (c) the PhotoCraft and tokapen authors. MIT OR Apache-2.0.")
         .set("OriginalFilename", "photocraft.exe")
         .set("InternalName", "tokapen");
+    // tokapen: keep Explorer's product and file versions aligned with the packaged GUI.
+    println!("cargo:rerun-if-env-changed=PHOTOCRAFT_OVERRIDE_VERSION");
+    if !nightly && let Ok(version) = std::env::var("PHOTOCRAFT_OVERRIDE_VERSION") {
+        let Some(number) = build_channel::windows_version(&version) else {
+            panic!("expected a numeric tokapen version or release candidate");
+        };
+        res.set("ProductVersion", &version)
+            .set("FileVersion", &version)
+            .set_version_info(winresource::VersionInfo::PRODUCTVERSION, number)
+            .set_version_info(winresource::VersionInfo::FILEVERSION, number);
+    }
     if nightly {
         // Launcher verifies the PE ProductVersion against the exact feed identity, not FileVersion.
         res.set("ProductVersion", &built_version);

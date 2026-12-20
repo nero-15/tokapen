@@ -6,9 +6,19 @@
 
 [PhotoCraft の分岐元](https://github.com/storytold/photocraft/commit/85bd4c8947ae0dcaa06496c4905567deff99a659) のライセンス、NOTICE、ATTRIBUTION.md、個別素材の条件を保持する。上流用の商標画像は削除し、[利用条件](docs/brand/LICENSE-brand.txt)を残した。tokapen は独立したプロジェクトで、上流の公式配布ではない。
 
-[PhotoCraft の統合版](https://github.com/storytold/photocraft/commit/86d944445a261fab9a06d22e3d85d70441246161) には [craft-ai-integrations](https://github.com/storytold/craft-ai-integrations/tree/9baaaa79b3c09368b7104b8a935c5e16e1c70317)（MIT または Apache-2.0）を使う被写体選択のアダプタが含まれます。tokapen の通常ビルドにはこのアダプタを組み込みません。モデルの重みも同梱しません。
+[PhotoCraft の統合版](https://github.com/storytold/photocraft/commit/c5f05869d51186b0b4472dddcee272c0720317a9) には [craft-ai-integrations](https://github.com/storytold/craft-ai-integrations/tree/9baaaa79b3c09368b7104b8a935c5e16e1c70317)（MIT または Apache-2.0）を使う被写体選択のアダプタが含まれます。tokapen の通常ビルドにはこのアダプタを組み込みません。モデルの重みも同梱しません。
 
 翻訳は [craft-i18n のカタログと訳者一覧](https://github.com/storytold/craft-i18n/blob/e56d26244bbac099bfd42e23fb12f78a4be418a7/ATTRIBUTION.md) を参照。[MIT 条件](licenses/craft-i18n/LICENSE-MIT)を配布物に含める。
+
+## コードと配布物
+
+tokapen は PhotoCraft のソースを変更し、子ども向けの描画・自動保存・写真・文字スタンプ、スタジオへの切り替え、印刷、起動設定の分離、配布物の組み立てを追加・変更しています。アプリ名やアイコンも変更しました。上流コードは [MIT](LICENSE-MIT) の条件を満たす形で利用し、その著作権・許諾表示、[Apache-2.0](LICENSE-APACHE) と [NOTICE](NOTICE) を保持します。上流が提供しているライセンスの選択肢は変わりません。個別指定があるコードや素材にはその条件が適用されます。
+
+NOTICE は PhotoCraft の原文です。今回使用する craft-libs のリビジョン、jpeg-encoder 0.7.1 と Solarized の帰属・ライセンスは [同梱物の一覧](ATTRIBUTION.md)に記載しています。手元の OS から読み込む日本語書体のファイルを配布物に含めません。
+
+### 依存ソフトウェアのソース
+
+`option-ext 0.2.0` は変更せず [MPL-2.0](https://www.mozilla.org/MPL/2.0/) のもとで使用しています。[ソースを取得](https://crates.io/api/v1/crates/option-ext/0.2.0/download) · [ソースを閲覧](https://docs.rs/crate/option-ext/0.2.0/source/)。配布元のアーカイブの SHA-256 は `04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d` です。`self_cell 1.3.0` については Apache-2.0 の選択肢を使用しています。
 
 ## 背景とお手本
 

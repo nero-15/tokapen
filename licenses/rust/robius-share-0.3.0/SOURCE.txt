@@ -1,0 +1,9 @@
+Package: robius-share 0.3.0
+Registry: https://crates.io/crates/robius-share/0.3.0
+Declared license: MIT
+Source revision (.cargo_vcs_info.json): 02d082362b04eafd1d49b3842c8ae5495b056a06
+Manifest: https://github.com/project-robius/robius/blob/02d082362b04eafd1d49b3842c8ae5495b056a06/crates/share/Cargo.toml
+
+LICENSE (verbatim)
+https://raw.githubusercontent.com/project-robius/robius/02d082362b04eafd1d49b3842c8ae5495b056a06/LICENSE
+SHA-256: 4411ed6ac0ab8ea859b56748e0b654a951a15205c165c63c0f1b63342ed55fac

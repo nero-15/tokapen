@@ -1,0 +1,9 @@
+objc2 0.5.3
+Published crate: https://crates.io/crates/objc2/0.5.3
+Crate SHA-256: 19d5490aaf8f1d7cf7688dfa9b0ce07900e168852c45cd2c03f534dfd27cfd0b
+Declared license: MIT
+Commit from .cargo_vcs_info.json: 5237cbf081d04ef75a1f6a207b4018e7c1ae7438
+Original manifest: https://raw.githubusercontent.com/madsmtm/objc2/5237cbf081d04ef75a1f6a207b4018e7c1ae7438/crates/objc2/Cargo.toml
+
+LICENSE.txt: https://raw.githubusercontent.com/madsmtm/objc2/5237cbf081d04ef75a1f6a207b4018e7c1ae7438/LICENSE.txt
+SHA-256: e353f37b12aefbb9f9b29490e837cfee05d9bda70804b3562839a3285c1df1e5

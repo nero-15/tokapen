@@ -141,22 +141,29 @@ Shape Tools changes from that branch are not included.
 
 ## Assets bundled by the PDF reader dependency (craft-pdf)
 
-PhotoCraft imports PDF pages through `craft-pdf`, pinned to the craft-libs revision
-`c5a1cbfb5f9049f9270955caffb5bee5997aebf7`. The renderer vendors Hayro and the assets below;
+tokapen imports PDF pages through `craft-pdf`, pinned to the craft-libs revision
+`49a8278fe134fba1d09f5a4a7507b4b693d526a4`. The renderer vendors Hayro and the assets below;
 they ship inside the dependency rather than being copied into this repository. PDFium is no
-longer used or shipped.
+longer used or shipped. The original [NOTICE](NOTICE) records an earlier craft-libs revision.
 
 | Crate / file | Author | Source | Licence | Use |
 | --- | --- | --- | --- | --- |
-| `hayro-interpret 0.7.0 / assets/Foxit*.pfb` (13 standard-14 font files) | Foxit Software Inc. / PDFium Authors | <https://github.com/storytold/craft-libs/tree/c5a1cbfb5f9049f9270955caffb5bee5997aebf7/vendor/hayro-interpret/assets> | BSD-3-Clause | Renders non-embedded standard-14 PDF fonts |
-| `hayro-interpret 0.7.0 / assets/CGATS001Compat-v2-micro.icc` | Clinton Ingram (saucecontrol/Compact-ICC-Profiles) | <https://github.com/storytold/craft-libs/tree/c5a1cbfb5f9049f9270955caffb5bee5997aebf7/vendor/hayro-interpret/assets> | CC0-1.0 | Default CMYK colour conversion |
-| `hayro-cmap 0.1.0 / assets/cmaps.brotli` | Adobe | <https://github.com/storytold/craft-libs/tree/c5a1cbfb5f9049f9270955caffb5bee5997aebf7/vendor/hayro-cmap/assets> | BSD-3-Clause | Character-code mapping for CJK PDFs |
+| `hayro-interpret 0.7.0 / assets/Foxit*.pfb` (14 standard-14 font files) | Foxit Software Inc. / PDFium Authors | <https://github.com/storytold/craft-libs/tree/49a8278fe134fba1d09f5a4a7507b4b693d526a4/vendor/hayro-interpret/assets> | BSD-3-Clause | Renders non-embedded standard-14 PDF fonts |
+| `hayro-interpret 0.7.0 / assets/CGATS001Compat-v2-micro.icc` | Clinton Ingram (saucecontrol/Compact-ICC-Profiles) | <https://github.com/storytold/craft-libs/tree/49a8278fe134fba1d09f5a4a7507b4b693d526a4/vendor/hayro-interpret/assets> | CC0-1.0 | Default CMYK colour conversion |
+| `hayro-cmap 0.1.0 / assets/cmaps.brotli` | Adobe | <https://github.com/storytold/craft-libs/tree/49a8278fe134fba1d09f5a4a7507b4b693d526a4/vendor/hayro-cmap/assets> | BSD-3-Clause | Character-code mapping for CJK PDFs |
 
 ## Code dependency notices
 
 | Dependency | Authors | Source | License and notices |
 |---|---|---|---|
-| `jpeg-encoder` 0.6.1, through `craft-image-codecs` | Upstream jpeg-encoder, IJG and SIMD authors named in the notices | [Published crate](https://crates.io/crates/jpeg-encoder/0.6.1) | `(MIT OR Apache-2.0) AND IJG`; complete notices in [NOTICE](NOTICE), source texts and checksums in [licenses/jpeg-encoder-0.6.1](licenses/jpeg-encoder-0.6.1) |
+| `jpeg-encoder` 0.7.1, through `photocraft-io` and `craft-image-codecs` | Upstream jpeg-encoder, IJG and SIMD authors named in the notices | [Published crate](https://crates.io/crates/jpeg-encoder/0.7.1) | `(MIT OR Apache-2.0) AND IJG`; licences and source notices in [licenses/jpeg-encoder-0.7.1](licenses/jpeg-encoder-0.7.1) |
+
+This software is based in part on the work of the Independent JPEG Group.
+
+The original [NOTICE](NOTICE) covers `jpeg-encoder` 0.6.1.
+The MIT and Apache licence files and both source notices are unchanged in 0.7.1.
+The [IJG licence](licenses/jpeg-encoder-0.7.1/LICENSE-IJG) is included as published in 0.7.1.
+The source repository records the checksums in `licenses/jpeg-encoder-0.7.1/SOURCE.json`.
 
 Mac Nightly metadata tests (`packaging/macos/nightly_plist_tests.py`) generate plist dictionaries and owned sentinel bytes from this repository's app-owned Info.plist template. They use no native binaries, signing credentials, external products or archives; @skylartaylor.
 

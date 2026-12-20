@@ -17,7 +17,7 @@ DOCS = ("requirements", "design", "tasks")
 CHECKS = {
     "handbook": [["tools/check_suite.py", "test_handbook"], ["tools/check_handbook.py"]],
     "guard": [["tools/secret-guard", "tracked"], ["tools/check_suite.py", "test-secret-guard"]],
-    "package": [["tools/check_suite.py", "test-package-tokapen"]],
+    "package": [["tools/check_suite.py", "test-package-tokapen"], ["tools/check_suite.py", "test_collect_licenses"]],
     "icons": [["tools/test_app_icons.py"]],
     "graph": [["tools/check_suite.py", "test_harness"]],
 }
@@ -212,8 +212,9 @@ def fingerprint(job):
     inputs = {"graph": ["docs/specs", "tools/test_harness.py"],
               "handbook": ["docs", "README.md", "tools/test_handbook.py", "tools/check_handbook.py"],
               "icons": ["assets/app-icon", "packaging/icons.sh", "tools/test_app_icons.py"],
-              "package": ["tools/package-tokapen.py", "tools/test-package-tokapen.py",
-                          "docs/manual/windows.md", "LICENSE", "assets/app-icon"],
+              "package": ["tools/package_notices.py", "tools/package-tokapen.py", "tools/test-package-tokapen.py",
+                          "docs/manual/windows.md", "tools/test_collect_licenses.py", "tools/collect_licenses.py",
+                          "TOKAPEN_VERSION", "Cargo.lock", "licenses", "assets/app-icon"],
               "guard": ["tools/secret-guard", "tools/test-secret-guard.py", ".gitignore", ".gitleaks.toml"]}
     if check == "guard":
         digest.update(git("ls-files", "--stage", "-z"))

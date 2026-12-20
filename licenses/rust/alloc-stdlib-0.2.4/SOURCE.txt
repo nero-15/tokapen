@@ -1,0 +1,9 @@
+alloc-stdlib 0.2.4
+Published crate: https://crates.io/crates/alloc-stdlib/0.2.4
+Crate SHA-256: 0e76a019e91224d279006ff972f1e984179a6e9feb050adba6ce8274aef23195
+Declared license: BSD-3-Clause
+Commit from .cargo_vcs_info.json: ae42d22078b98549e987d2f03d12df7b984fde47
+Original manifest: https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/ae42d22078b98549e987d2f03d12df7b984fde47/alloc-stdlib/Cargo.toml
+
+LICENSE: https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/ae42d22078b98549e987d2f03d12df7b984fde47/LICENSE
+SHA-256: c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae
