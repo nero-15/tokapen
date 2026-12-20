@@ -8,7 +8,8 @@
 
 ```sh
 set -e
-unset PHOTOCRAFT_NO_PRINT TOKAPEN_CONFIG_DIR
+unset PHOTOCRAFT_NO_PRINT TOKAPEN_CONFIG_DIR CRAFT_FONTS_DIR
+unset PHOTOCRAFT_BUILD_SHA PHOTOCRAFT_BUILD_DATE PHOTOCRAFT_BUILD_CHANNEL
 export RUSTUP_TOOLCHAIN=1.99.1
 test "$(git -C target/tokapen-build/i18n rev-parse HEAD)" = "$(cat craft-i18n.rev)"
 export CC_x86_64_pc_windows_gnullvm=x86_64-w64-mingw32-clang
@@ -38,3 +39,9 @@ python3 -B tools/package-tokapen.py --candidate --exe target/winbuild/x86_64-pc-
 配布前に exe と DLL の依存先、埋め込みパス、ライセンス、秘密情報の検査を行う。Windows 上での起動、印刷、ペンタブレットの確認は別途必要。
 
 `--candidate` は製品の版と固定された依存関係を照合し、ライセンス表示を `THIRD-PARTY.txt` に集約する。依存の収録元は [収集ツール](../../tools/collect_licenses.py)を参照する。通常依存から本文を確認できない場合は出典を照合し `licenses/rust/<名前>-<版>/` に原文と出典を補う。収録件数は法的な判断を代替しない。公開時には検証版を明記して ZIP と SHA-256 のみを添付する。
+
+## 公開した ZIP での起動検査
+
+[Windows release smoke test](https://github.com/nero-15/tokapen/actions/workflows/tokapen-windows.yml) を main で手動実行する。検査する版を変えるときは、検証済みの ZIP と手元のハッシュを照合し、[ワークフロー](../../.github/workflows/tokapen-windows.yml) の版、完全なコミット、SHA-256 を一緒に更新する。実行時に別の URL や任意のコードは渡せない。
+
+専用の Windows x64 環境で公開ファイルを照合してから日本語と空白を含むパスに展開し、エクスプローラーとコマンドラインの版表示、互換モードでの描画初期化、ウィンドウの応答、正常終了を確認する。印刷は無効。通常の GPU、ペン、再起動後の復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) の実機試験に残す。

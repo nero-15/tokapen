@@ -1,0 +1,85 @@
+name: Windows release smoke test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  windows:
+    if: github.repository == 'nero-15/tokapen' && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 7
+    env:
+      # Pin the exact public build, independently of the downloadable sidecar.
+      VERSION: '1.0.0-rc.1'
+      REVISION: '7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019'
+      ZIP_SHA256: 'e31644c75e0fcfbc9bf33fc87c7192470c74e2877c9ddd13c3cd5e9f4bd4b5dc'
+      PHOTOCRAFT_NO_PRINT: '1'
+    steps:
+      - name: Verify the published ZIP before extracting
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = "tokapen-$env:VERSION-windows-x64.zip"
+          $uri = "https://github.com/nero-15/tokapen/releases/download/v$env:VERSION/$zip"
+          Invoke-WebRequest "$uri.sha256" -OutFile "$zip.sha256" -TimeoutSec 60
+          $expected = "$env:ZIP_SHA256  $zip"
+          if ((Get-Content "$zip.sha256" -Raw).TrimEnd() -cne $expected) { throw 'Incorrect SHA-256 file' }
+          Invoke-WebRequest $uri -OutFile $zip -TimeoutSec 180
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ZIP_SHA256) { throw 'ZIP digest mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath '検証用 フォルダー'
+          Set-Location -LiteralPath '検証用 フォルダー\tokapen'
+          foreach ($name in 'photocraft.exe','portable.txt','libc++.dll','libunwind.dll','libwinpthread-1.dll',
+                            'はじめに.txt','おとなのかたへ.txt','NOTICE','LICENSE-MIT','THIRD-PARTY.txt') {
+            if ((Get-Item -LiteralPath $name).Length -le 0) { throw "Empty file: $name" }
+          }
+          $v = (Get-Item -LiteralPath 'photocraft.exe').VersionInfo
+          if ($v.ProductName -cne 'tokapen' -or $v.OriginalFilename -cne 'photocraft.exe' -or
+              $v.ProductVersion -cne $env:VERSION -or $v.FileVersion -cne $env:VERSION) {
+            throw 'Wrong Explorer version information'
+          }
+      - name: Check version and start the desktop app in graphics compatibility mode
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Resolve-Path '検証用 フォルダー\tokapen\photocraft.exe').Path
+          $env:TOKAPEN_CONFIG_DIR = Join-Path $env:RUNNER_TEMP '独立 テスト'
+          New-Item -ItemType Directory -Path $env:TOKAPEN_CONFIG_DIR | Out-Null
+          $stdout = Join-Path $env:RUNNER_TEMP 'version.txt'
+          $cli = Start-Process $exe -ArgumentList '--version' -PassThru -RedirectStandardOutput $stdout
+          try {
+            if (-not $cli.WaitForExit(30000) -or $cli.ExitCode -ne 0) { throw 'Version query failed' }
+            $cli.WaitForExit()
+            $version = "tokapen $env:VERSION (dev build, $($env:REVISION.Substring(0,9)))"
+            if ((Get-Content $stdout -Raw).Trim() -cne $version) { throw 'Wrong version or revision' }
+          } finally {
+            if (-not $cli.HasExited) { $cli.Kill() }
+          }
+          $log = Join-Path $env:TOKAPEN_CONFIG_DIR 'logs\photocraft.log'
+          $marker = Join-Path $env:TOKAPEN_CONFIG_DIR 'gpu-starting.json'
+          $app = Start-Process $exe -ArgumentList '--new-instance','--safe-gpu' -PassThru
+          try {
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            $ready = 0
+            do {
+              Start-Sleep -Milliseconds 500
+              $app.Refresh()
+              if ($app.HasExited) { throw "Premature exit ($($app.ExitCode))" }
+              $window = $app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -ceq 'tokapen' -and $app.Responding
+              $started = (Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'GPU startup:' -Quiet)
+              try { $pending = Get-Item -LiteralPath $marker -ErrorAction Stop }
+              catch [System.Management.Automation.ItemNotFoundException] { $pending = $null }
+              if ($window -and $started -and (!$pending -or $pending.Length -eq 0)) { $ready++ } else { $ready = 0 }
+            } while ($ready -lt 5 -and $timer.Elapsed.TotalSeconds -lt 90)
+            if ($ready -lt 5) { throw "No stable window (responding=$window startup=$started marker=$([bool]$pending))" }
+            if (-not $app.CloseMainWindow() -or -not $app.WaitForExit(30000) -or $app.ExitCode -ne 0) {
+              throw 'Desktop did not close cleanly'
+            }
+            if (Select-String -LiteralPath $log -SimpleMatch 'GPU startup marker','could not clear the graphics start marker' -Quiet) {
+              throw 'Cannot confirm graphics initialization'
+            }
+            Write-Host "Verified $version on Windows x64 with --safe-gpu. Pen, drawing, recovery and printing untested."
+          } finally {
+            if (-not $app.HasExited) { $app.Kill() }
+          }

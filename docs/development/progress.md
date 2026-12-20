@@ -2,6 +2,10 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-21　WIN-01　公開ファイルの起動検査
+
+[Windows 起動検査](build-windows.md#公開した-zip-での起動検査)は公開済み [rc.1](https://github.com/nero-15/tokapen/commit/7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019) のみを対象とする。ZIP の照合と actionlint が成功。初回利用者にも同時起動の注意を表示し、描画初期化を判定できない場合に成功としない。通常起動、ペン、復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) で別に記録する。
+
 ## 2026-12-21　PKG-01　候補番号の混同を検出
 
 合成した Windows 実行ファイルで、公開候補の番号が別の番号の先頭と一致するだけでも通る問題を再現した。製品版とファイル版、GUI、エントリーポイント、スタックを検査する。梱包試験7件と公開済み [rc.1](https://github.com/nero-15/tokapen/releases/tag/v1.0.0-rc.1) の ZIP 34ファイルの整合性、SHA-256、実行ファイルの検査に合格。配布物は変更していない。
