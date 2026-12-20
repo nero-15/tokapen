@@ -52,6 +52,63 @@ fn visible_pixels_only_round_trip_each_copy_with_white_paper() {
 }
 
 #[test]
+fn letter_stamp_on_photo_survives_reopen_and_png_and_pdf_export() {
+    use crate::tokapen::{letters, photo, store::Store};
+    use egui::{Event, PointerButton, Pos2, RawInput, Rect, pos2};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut store = Store::at(root.path().join("art"));
+    let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), Default::default());
+    let doc = photo::make_copy(&drawing(), Size::new(384, 192), photo::Mode::Photo).unwrap();
+    let photo = render(&doc).unwrap();
+    let ink = doc.layers[1].id;
+    app.session.add_document(doc, None);
+    app.run("layer.select", serde_json::json!({"layer": ink.0})).unwrap();
+    let ctx = app.ctx().clone();
+    crate::theme::install_fonts(&ctx);
+    let paper = Rect::from_min_size(Pos2::ZERO, vec2(384., 192.));
+    let pos = pos2(96., 96.);
+    let press = Event::PointerButton { pos, button: PointerButton::Primary, pressed: true, modifiers: Default::default() };
+    for event in [Event::PointerMoved(pos), press] {
+        let input = RawInput { screen_rect: Some(paper), events: vec![event], ..Default::default() };
+        ctx.run_ui(input, |ui| letters::paint(&mut app, ui, paper, 'R', [0, 0, 255], 1).unwrap()).textures_delta.clear();
+    }
+
+    let expected = render(&app.session.active().unwrap().doc).unwrap();
+    let blue = |p: &[u8]| p[2] > 127 && p[0] < 128;
+    let mark: Vec<_> = expected.data.chunks_exact(3).map(blue).collect();
+    let area = mark.iter().filter(|&&b| b).count();
+    assert!(area > 0 && mark.iter().enumerate().all(|(i, &b)| !b || i % 384 < 192));
+    store.flush(&mut app).unwrap();
+    store.refresh().unwrap();
+    let mut saved = store.snapshot(&store.entries[0].dir).unwrap();
+    assert!(render(&saved).unwrap().data == expected.data);
+    for kind in [Kind::Png, Kind::Pdf] {
+        let bytes = encode(render(&saved).unwrap(), kind).unwrap();
+        let options = photocraft_io::ImportOptions { pdf_dpi: 144., ..Default::default() };
+        let imported = photocraft_io::import_with_options(&format!("stamp.{}", kind.ext()), &bytes, &options).unwrap().document;
+        let copy = render(&imported).unwrap();
+        if kind == Kind::Png {
+            assert_eq!((copy.width, copy.height), (384, 192));
+            assert!(copy.data == expected.data);
+            continue;
+        }
+        // Compare every source pixel at its centre on A4. Allow antialiasing at the letter outline.
+        let (x, y, w, h) = image::fit(384, 192);
+        let mut changed = 0;
+        for (i, &painted) in mark.iter().enumerate() {
+            let px = (2. * (x + ((i % 384) as f64 + 0.5) * w / 384.)) as usize;
+            let py = (2. * (y + ((i / 384) as f64 + 0.5) * h / 192.)) as usize;
+            let offset = 3 * (py * copy.width as usize + px);
+            changed += usize::from(blue(&copy.data[offset..offset + 3]) != painted);
+        }
+        assert!(changed * 5 < area, "{changed} mask differences for {area} ink pixels");
+    }
+    saved.layers[1].visible = false;
+    assert!(render(&saved).unwrap().data == photo.data);
+}
+
+#[test]
 fn repeated_names_do_not_replace_a_previous_copy_or_the_original() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("exports");

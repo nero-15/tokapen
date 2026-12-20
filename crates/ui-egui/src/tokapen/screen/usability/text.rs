@@ -60,7 +60,7 @@ fn clear_print_and_cancel_remain_distinct_at_native_and_fractional_display_scale
                     controls::show(&app, ui, &kit, &layout);
                 };
                 let regular = frame(&ctx, bounds, ppp, vec![], draw);
-                for (index, name) in [(0, "すべて"), (4, "お気に入り")] {
+                for (index, name) in [(0, "すべて"), (4, "★"), (5, "あA")] {
                     let target = layout.category(index);
                     let ink = label(&regular, name, 0.);
                     assert!(target.expand(1. / ppp).contains_rect(ink), "{w}x{h}@{ppp} {name} {ink:?} outside {target:?}");

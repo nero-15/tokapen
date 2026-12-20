@@ -6,8 +6,8 @@ mod tests {
     fn buttons_stay_separate_from_paper_and_each_other_even_on_small_windows() {
         for (w, h) in [(1366., 768.), (1920., 1080.), (1024., 600.), (800., 600.), (500., 800.), (240., 200.), (640., 180.)] {
             let bounds = Rect::from_min_size(pos2(12., 17.), vec2(w, h));
-            for left in [false, true] {
-                let layout = Layout::new(bounds).handed(left);
+            for (left, letters) in [(false, false), (true, false), (false, true), (true, true)] {
+                let layout = Layout::new(bounds).handed(left).letters(letters);
                 for accept in [true, false] {
                     assert!(!layout.paper.intersects(layout.mix_choice(accept)));
                     assert!(bounds.contains_rect(layout.mix_choice(accept)));
@@ -28,7 +28,10 @@ mod tests {
                     layout.magic(),
                     layout.more(),
                 ];
-                targets.extend((0..5).map(|i| layout.category(i)));
+                targets.extend((0..6).map(|i| layout.category(i)));
+                if letters {
+                    targets.extend((0..5).map(|i| layout.alphabet(i)));
+                }
                 targets.extend((0..4).map(|i| layout.header(i)));
                 targets.extend((0..layout.slots()).map(|i| layout.tool(i)));
                 targets.extend((0..56).map(|i| layout.color(i)));
@@ -42,6 +45,32 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn letter_shelf_keeps_the_paper_and_reaches_a_partial_last_row() {
+        for (w, h, cols) in [(1366., 768., 4), (800., 600., 3), (360., 640., 10)] {
+            for left in [false, true] {
+                let layout = Layout::new(Rect::from_min_size(pos2(0., 0.), vec2(w, h))).handed(left);
+                let paper = layout.paper;
+                let layout = layout.letters(true);
+                assert_eq!(layout.paper, paper);
+                assert_eq!(layout.columns(), cols);
+                assert!(layout.slots() >= 10);
+                assert!(layout.tool(0).width() >= 30. * layout.scale);
+                for i in 0..5 {
+                    assert!(!layout.grid().intersects(layout.alphabet(i)));
+                }
+                for count in 1..100 {
+                    let first = layout.clamp_start(usize::MAX, count);
+                    assert_eq!(first % cols, 0);
+                    assert!(first + layout.slots() >= count);
+                    if first > 0 {
+                        assert!(first + layout.slots() - count < cols);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn standard_screen_keeps_design_coordinates() {
         let layout = Layout::new(Rect::from_min_size(egui::Pos2::ZERO, vec2(1366., 768.)));
@@ -63,6 +92,7 @@ pub(in crate::tokapen) struct Layout {
     pub paper: Rect,
     pub portrait: bool,
     left: bool,
+    letters: bool,
 }
 
 impl Layout {
@@ -74,9 +104,9 @@ impl Layout {
         if bounds.height() >= bounds.width() * 1.4 && bounds.width() >= 360. {
             let scale = (bounds.width() / 640.).min(1.);
             let paper = Rect::from_min_max(bounds.min + vec2(0., 258.) * scale, bounds.max - vec2(0., 236.) * scale);
-            return Self { bounds, scale, paper, portrait: true, left: false };
+            return Self { bounds, scale, paper, portrait: true, left: false, letters: false };
         }
-        Self { bounds, scale, paper, portrait: false, left: false }
+        Self { bounds, scale, paper, portrait: false, left: false, letters: false }
     }
 
     pub fn handed(mut self, left: bool) -> Self {
@@ -155,18 +185,33 @@ impl Layout {
         Rect::from_center_size(center, vec2(60., 46.) * self.scale)
     }
 
-    pub fn category(&self, index: usize) -> Rect {
-        let r = self.tools();
+    pub fn letters(mut self, enabled: bool) -> Self {
+        self.letters = enabled;
+        self
+    }
+    fn tab(&self, area: Rect, row: usize, col: usize, cols: usize) -> Rect {
         let s = self.scale;
-        let (cols, row, col) = if self.portrait {
-            (5., 0., index)
-        } else if index < 3 {
-            (3., 0., index)
+        let step = (area.width() - s) / cols as f32;
+        Rect::from_min_size(area.min + vec2(s + col as f32 * step, (2. + 45. * row as f32) * s), vec2(step - s, 42. * s))
+    }
+    pub fn category(&self, index: usize) -> Rect {
+        let cols = if self.portrait { 6 } else { 3 };
+        self.tab(self.tools(), index / cols, index % cols, cols)
+    }
+    // In portrait the shelf has only two rows below the categories. Place the
+    // five script tabs next to the list so a full set of digits is still visible.
+    fn alphabet_area(&self) -> Rect {
+        let mut r = self.list_area();
+        if self.portrait {
+            r.set_right(r.left() + 150. * self.scale);
         } else {
-            (2., 1., index - 3)
-        };
-        let step = (r.width() - s) / cols;
-        Rect::from_min_size(r.min + vec2(s + col as f32 * step, (2. + 45. * row) * s), vec2(step - s, 42. * s))
+            r.set_bottom(r.top() + 92. * self.scale);
+        }
+        r
+    }
+    pub fn alphabet(&self, index: usize) -> Rect {
+        let r = self.alphabet_area();
+        if index < 3 { self.tab(r, 0, index, 3) } else { self.tab(r, 1, index - 3, 2) }
     }
     pub fn tool_status(&self) -> Rect {
         if self.portrait {
@@ -176,11 +221,23 @@ impl Layout {
         let s = self.scale;
         Rect::from_min_size(r.left_bottom() + vec2(3., -91.) * s, vec2(r.width() - 6. * s, 42. * s))
     }
-    pub fn grid(&self) -> Rect {
+    fn list_area(&self) -> Rect {
         let mut r = self.tools();
         r.set_top(r.top() + (if self.portrait { 46. } else { 92. }) * self.scale);
         if !self.portrait {
             r.set_bottom(r.bottom() - 93. * self.scale);
+        }
+        r
+    }
+    pub fn grid(&self) -> Rect {
+        let mut r = self.list_area();
+        if self.letters {
+            let tabs = self.alphabet_area();
+            if self.portrait {
+                r.set_left(tabs.right());
+            } else {
+                r.set_top(tabs.bottom());
+            }
         }
         r
     }
@@ -198,7 +255,8 @@ impl Layout {
         Rect::from_center_size(center, step - vec2(4., 4.) * self.scale)
     }
     fn rows(&self) -> usize {
-        if self.portrait { 2 } else { (self.grid().height() / (53. * self.scale)).floor().clamp(10., 22.) as usize }
+        let row = if self.letters { 43. } else { 53. };
+        if self.portrait { 2 } else { (self.grid().height() / (row * self.scale)).floor().clamp(10., 22.) as usize }
     }
     pub fn row_height(&self) -> f32 {
         self.grid().height() / self.rows() as f32
@@ -211,7 +269,14 @@ impl Layout {
         self.rows() * self.columns()
     }
     pub fn columns(&self) -> usize {
-        if self.portrait { 8 } else { 2 }
+        match (self.letters, self.portrait) {
+            (false, false) => 2,
+            (false, true) => 8,
+            (true, true) => 10,
+            // Reserve the scrollbar and at least 30 points plus padding per letter.
+            (true, false) if self.grid().width() >= (20. + 4. * 34.) * self.scale => 4,
+            (true, false) => 3,
+        }
     }
     pub fn tools(&self) -> Rect {
         let mut r = self.bounds;

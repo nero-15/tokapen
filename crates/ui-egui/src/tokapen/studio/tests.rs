@@ -188,6 +188,22 @@ fn all_pinned_pens_survive_a_profile_restart_without_reordering_the_shelf() {
 }
 
 #[test]
+fn favorite_letters_round_trip_only_permitted_unique_characters() {
+    let dir = tempfile::tempdir().unwrap();
+    let all: String = Alphabet::ALL.iter().map(|a| a.chars()).collect();
+    let settings = Settings { favorite_letters: format!("G漢Gあ\n{all}"), ..Default::default() };
+    settings.save_at(dir.path()).unwrap();
+    let loaded = Settings::load_at(dir.path());
+    assert!(loaded.favorite_letters.starts_with("Gあ"));
+    assert_eq!(loaded.favorite_letters.matches('G').count(), 1);
+    assert!(!loaded.favorite_letters.contains(['漢', '\n']));
+    assert!(all.chars().all(|ch| loaded.favorite_letters.contains(ch)));
+    let mut studio = Studio { settings: loaded, ..Default::default() };
+    studio.category = crate::tokapen::model::PenGroup::Favorites;
+    assert_eq!(studio.shelf_items(&crate::tokapen::model::Kit::default())[0], Item::Letter('G'));
+}
+
+#[test]
 fn width_keys_after_return_from_the_adult_editor_do_not_change_tool_presets() {
     use crate::state::Tool;
     for tool in [Tool::MixerBrush, Tool::Gradient] {

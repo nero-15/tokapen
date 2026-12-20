@@ -500,6 +500,9 @@ impl State {
         }
         let kit = &mut self.kit;
         if matches!(chosen, Round | CutStar | Leaf) {
+            if kit.letter.is_some() {
+                kit.select(Ink);
+            }
             kit.studio.cancel_gesture();
             kit.studio.set_stencil(chosen, width);
             kit.set_magic_width(chosen, width);

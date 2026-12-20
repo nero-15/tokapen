@@ -4,6 +4,10 @@
 
 これは試験計画。表の「次期」は未実装の候補を含む。結果欄は実行した項目だけを埋める。
 
+## UX-10 の文字スタンプ
+
+[筆棚からの操作](../../crates/ui-egui/src/tokapen/letters/tests.rs)では、合成紙の上で「あA」→「123」→数字を選び、同じ「0」を2回押す。棚のドラッグ、消しゴム、取り消し、やり直しを画素で比較する。[字形と配置](../../crates/ui-egui/src/tokapen/letters/ink.rs)では、表示倍率、濁点・半濁点、小書き、端での押下を検証する。[保存と出力](../../crates/ui-egui/src/tokapen/export/tests.rs)では、合成写真を使い、保存後とPNGは全画素、PDFは再読込した文字の位置と領域を比べる。
+
 ## UX-09 の自動試験
 
 [通し試験](../../crates/ui-egui/tests/tokapen_workflow.rs)はテンポラリ領域に合成画像を作る。OS が返す選択結果のみを模擬し、実際の読み込み、保存、再起動、書き出しと取り消しを検証する。[実施結果と残りの確認](../development/progress.md)を参照。

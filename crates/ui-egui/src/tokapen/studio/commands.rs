@@ -5,6 +5,7 @@ use screen::Action;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Command {
     Library,
+    Letters,
     Adjust,
     Ink,
     Paint,
@@ -55,6 +56,7 @@ const SECTIONS: &[Section] = {
             "描く",
             &[
                 (Library, "筆一覧", "ふでいちらん", "まほう ペン ぺん 水玉 スタンプ ブラシ こうか"),
+                (Letters, "文字スタンプ", "もじスタンプ", "あA ひらがな カタカナ 英字 アルファベット 数字 記号 ABC 123"),
                 (Ink, "線を描く", "せんを かく", "線画 レイヤー"),
                 (Paint, "色を塗る", "いろを ぬる", "着色 レイヤー"),
                 (Picker, "色を拾う", "いろをひろう", "スポイト"),
@@ -187,6 +189,11 @@ impl Command {
         state.studio.reset();
         let action = match self {
             Library => Action::Library,
+            Letters => {
+                state.kit.focused = false;
+                state.kit.hide_tools = false;
+                Action::Group(crate::tokapen::model::PenGroup::Letters)
+            }
             Picker => Action::Picker,
             Adjust => Action::Magic,
             Replay => Action::Replay,
@@ -470,7 +477,22 @@ mod tests {
         for term in ["おとな", "筆圧", "すべて保存", "外部ヘルプ", "file.saveAll", "help.open"] {
             assert!(results(term).is_empty());
         }
-        for term in ["なぞり", "道を", "魚の型", "ぱらぱら", "展示棚", "動きを減らす", "どっとえ", "ぜんぶけす", "ひんと"] {
+        for term in [
+            "文字スタンプ",
+            "もじ",
+            "ひらがな",
+            "記号",
+            "123",
+            "なぞり",
+            "道を",
+            "魚の型",
+            "ぱらぱら",
+            "展示棚",
+            "動きを減らす",
+            "どっとえ",
+            "ぜんぶけす",
+            "ひんと",
+        ] {
             assert!(!results(term).is_empty(), "{term}");
         }
         assert_eq!(SECTIONS.len(), 6);

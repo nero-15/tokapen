@@ -4,6 +4,15 @@ use crate::tokapen::model::{EFFECTS, Kit, PenGroup, TOOLS};
 use screen::{EDGE, INK, SELECTED, SUN, magic, pen_name};
 
 impl Studio {
+    pub(in crate::tokapen) fn shelf_items(&self, kit: &Kit) -> Vec<Item> {
+        match self.category {
+            PenGroup::Letters => self.alphabet.chars().chars().map(Item::Letter).collect(),
+            PenGroup::Recent => self.recent_tools.iter().copied().filter(|item| !matches!(item, Item::Brush(pen) if !kit.studio.available(*pen))).collect(),
+            PenGroup::Favorites => self.settings.favorite_letters.chars().map(Item::Letter).chain(self.pens(kit).into_iter().map(Item::Brush)).collect(),
+            _ => self.pens(kit).into_iter().map(Item::Brush).collect(),
+        }
+    }
+
     pub(in crate::tokapen) fn pens(&self, kit: &Kit) -> Vec<Pen> {
         let mut pens = match self.category {
             PenGroup::Basic => TOOLS.to_vec(),
@@ -14,7 +23,15 @@ impl Studio {
                 effects.extend([Pen::Star, Pen::Dots, Pen::Confetti, Pen::Rainbow]);
                 effects
             }
-            PenGroup::Recent => self.recent_pens.clone(),
+            PenGroup::Recent => self
+                .recent_tools
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Brush(pen) => Some(*pen),
+                    Item::Letter(_) => None,
+                })
+                .collect(),
+            PenGroup::Letters => vec![],
             PenGroup::Favorites => self.settings.favorites.clone(),
             PenGroup::All => TOOLS.iter().chain(&EFFECTS).copied().collect(),
         };
@@ -48,6 +65,9 @@ impl State {
     }
 
     pub(in crate::tokapen) fn begin_library(&mut self) {
+        if self.studio.category == PenGroup::Letters {
+            self.set_pen_group(PenGroup::All);
+        }
         self.studio.page = Page::Library;
         let active = self.kit.studio.stencil.unwrap_or(self.kit.pen);
         self.studio.candidate = Some(active);
@@ -78,8 +98,8 @@ impl State {
             FontId::proportional(24.),
             INK,
         );
-        let tab_w = (area.width() / PenGroup::ALL.len() as f32).min(156.);
-        for (i, group) in PenGroup::ALL.into_iter().enumerate() {
+        let tab_w = (area.width() / PenGroup::BRUSHES.len() as f32).min(156.);
+        for (i, group) in PenGroup::BRUSHES.into_iter().enumerate() {
             let r = Rect::from_min_size(area.min + vec2(tab_w * i as f32, 55.), vec2(tab_w - 5., 43.));
             if action(ui, r, group.label(kana), self.studio.category == group) {
                 self.set_pen_group(group);

@@ -117,14 +117,16 @@ pub(in crate::tokapen) enum PenGroup {
     Effects,
     Recent,
     Favorites,
+    Letters,
 }
 impl PenGroup {
-    pub const ALL: [Self; 5] = [Self::All, Self::Basic, Self::Effects, Self::Recent, Self::Favorites];
+    pub const ALL: [Self; 6] = [Self::All, Self::Basic, Self::Effects, Self::Recent, Self::Favorites, Self::Letters];
+    pub const BRUSHES: [Self; 5] = [Self::All, Self::Basic, Self::Effects, Self::Recent, Self::Favorites];
     pub fn label(self, kana: bool) -> &'static str {
         let labels = if kana {
-            ["すべて", "きほん", "こうか", "さいきん", "おきにいり"]
+            ["すべて", "きほん", "こうか", "さいきん", "おきにいり", "もじスタンプ"]
         } else {
-            ["すべて", "基本", "効果", "最近", "お気に入り"]
+            ["すべて", "基本", "効果", "最近", "お気に入り", "文字スタンプ"]
         };
         labels[self as usize]
     }
@@ -160,7 +162,9 @@ pub struct Kit {
     pub magic_pen: Pen,
     pub(super) pad: super::screen::magic::Pad,
     pub pen: Pen,
-    last: Pen,
+    pub(super) letter: Option<char>,
+    letter_width: usize,
+    last: super::letters::Item,
     pub shade: usize,
     pub(super) mixed: Option<[u8; 3]>,
     pub(super) mixer: super::mix::Mixer,
@@ -182,7 +186,9 @@ impl Default for Kit {
             steady: false,
             studio: Default::default(),
             pen: Pen::Ink,
-            last: Pen::Ink,
+            letter: None,
+            letter_width: 1,
+            last: super::letters::Item::Brush(Pen::Ink),
             shade: 3,
             mixed: None,
             mixer: Default::default(),
@@ -205,6 +211,7 @@ impl Default for Kit {
 impl Kit {
     pub fn select(&mut self, pen: Pen) {
         self.studio.cancel_gesture();
+        self.letter = None;
         self.pen = pen;
         if pen == Pen::Bucket {
             self.studio.stencil = None;
@@ -213,13 +220,24 @@ impl Kit {
             self.magic_pen = pen;
         }
         if !matches!(pen, Pen::Bucket | Pen::Eraser) {
-            self.last = pen;
+            self.last = super::letters::Item::Brush(pen);
         }
     }
 
+    pub(super) fn select_letter(&mut self, ch: char) {
+        self.studio.stencil = None;
+        self.select(Pen::Ink);
+        self.letter = Some(ch);
+        self.last = super::letters::Item::Letter(ch);
+    }
+
     pub fn color(&mut self, shade: usize) {
+        use super::letters::Item;
         if self.pen == Pen::Eraser {
-            self.select(if self.studio.available(self.last) { self.last } else { Pen::Ink });
+            match self.last {
+                Item::Letter(ch) => self.select_letter(ch),
+                Item::Brush(pen) => self.select(if self.studio.available(pen) { pen } else { Pen::Ink }),
+            }
         }
         self.mixed = None;
         self.shade = shade;
@@ -232,10 +250,14 @@ impl Kit {
         self.widths[pen as usize]
     }
     pub fn width(&self) -> usize {
-        self.widths[self.pen as usize]
+        if self.letter.is_some() { self.letter_width } else { self.widths[self.pen as usize] }
     }
     pub fn set_width(&mut self, width: usize) {
-        self.widths[self.pen as usize] = width;
+        if self.letter.is_some() {
+            self.letter_width = width;
+        } else {
+            self.widths[self.pen as usize] = width;
+        }
     }
 }
 

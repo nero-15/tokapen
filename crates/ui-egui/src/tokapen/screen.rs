@@ -12,6 +12,7 @@ pub(super) use layout::Layout;
 
 use super::{
     Scene, State,
+    letters::{self, Alphabet, Item},
     model::{Pen, PenGroup},
 };
 use crate::{PhotocraftApp, canvas};
@@ -171,6 +172,9 @@ pub(super) enum Action {
     Shortcuts,
     Library,
     Group(PenGroup),
+    Alphabet(Alphabet),
+    Letter(char),
+    StarLetter,
     Unmask,
     Recent,
     Custom([u8; 3]),
@@ -197,7 +201,7 @@ impl State {
         if !bounds.is_positive() {
             return Ok(());
         }
-        let layout = Layout::new(bounds).handed(self.studio.settings.left);
+        let layout = Layout::new(bounds).handed(self.studio.settings.left).letters(self.studio.category == PenGroup::Letters);
         if self.kit.magic_open {
             let pressure = magic::record_pressure(app, ui, self.kit.pressure);
             if let Some(accept) = magic::show(ui, &mut self.kit, pressure) {
@@ -213,7 +217,7 @@ impl State {
         let mixing = self.kit.mixing();
         if !mixing && !self.kit.focused && !self.kit.hide_tools {
             self.kit.rail = Some(layout.tools());
-            let count = self.studio.pens(&self.kit).len();
+            let count = self.studio.shelf_items(&self.kit).len();
             if self.kit.shelf.scroll(ui, &layout, count, &mut self.kit.scroll) {
                 self.studio.focus = None;
             }
@@ -243,6 +247,11 @@ impl State {
         Ok(())
     }
 
+    fn choose_letter(&mut self, app: &mut PhotocraftApp, ch: char) -> Result<(), String> {
+        self.kit.select_letter(ch);
+        self.kit.apply(app)
+    }
+
     pub(super) fn dispatch(&mut self, app: &mut PhotocraftApp, ctx: &egui::Context, action: Action) -> Result<(), String> {
         if !matches!(self.scene, Scene::Drawing)
             || self.studio.page != super::studio::Page::Draw
@@ -261,6 +270,7 @@ impl State {
             Action::Undo => !app.session.active().is_some_and(|doc| doc.history.can_undo()),
             Action::Redo => !app.session.active().is_some_and(|doc| doc.history.can_redo()),
             Action::Tool(pen) => !self.kit.studio.available(pen),
+            Action::Letter(ch) => !Alphabet::accepts(ch),
             _ => false,
         } {
             return Ok(());
@@ -275,7 +285,29 @@ impl State {
             }
             Action::Shortcuts => self.studio.page = super::studio::Page::Keys,
             Action::Library => self.begin_library(),
+            Action::Group(PenGroup::Letters) | Action::Alphabet(_) => {
+                if let Action::Alphabet(alphabet) = action {
+                    self.studio.alphabet = alphabet;
+                }
+                self.set_pen_group(PenGroup::Letters);
+                // A tap on the paper after switching tabs must never run the old tool.
+                let set = self.studio.alphabet.chars();
+                if !self.kit.letter.is_some_and(|ch| set.contains(ch))
+                    && let Some(first) = set.chars().next()
+                {
+                    self.choose_letter(app, first)?;
+                }
+            }
             Action::Group(group) => self.set_pen_group(group),
+            Action::Letter(ch) => {
+                self.choose_letter(app, ch)?;
+                self.studio.remember_tool(Item::Letter(ch));
+            }
+            Action::StarLetter => {
+                if let Some(ch) = self.kit.letter {
+                    self.studio.toggle_letter(ch)?;
+                }
+            }
             Action::Unmask => {
                 self.kit.studio.stencil = None;
                 self.kit.apply(app)?;
@@ -390,6 +422,18 @@ impl State {
         }
         // Fill and effect brushes read raw input, outside egui's click capture.
         if self.kit.shelf.dragging {
+            return;
+        }
+        if let Some(ch) = self.kit.letter {
+            // A stylus flipped to the eraser has already been handled by canvas_view.
+            if self.error.is_none() && app.ui.tool == crate::state::Tool::PaintBucket && app.live_stroke.is_none() {
+                let before = app.session.active().map(|st| st.revision);
+                if let Err(error) = letters::paint(app, &surface, rect, ch, self.kit.rgb(), self.kit.width()) {
+                    self.error = Some(error);
+                } else if before != app.session.active().map(|st| st.revision) {
+                    self.studio.remember_tool(Item::Letter(ch));
+                }
+            }
             return;
         }
         if self.kit.custom_stroke() {
@@ -530,19 +574,22 @@ impl State {
             let group = if reverse { self.studio.focus.map_or(3, |(g, _)| (g + 3) % 4) } else { self.studio.focus.map_or(0, |(g, _)| (g + 1) % 4) };
             // On first Tab an empty shelf leads to its category controls.
             // Subsequent Tab presses must still reach colours and widths.
-            let group = if group == 0 && !reverse && self.studio.focus.is_some() && self.studio.pens(&self.kit).is_empty() { 1 } else { group };
+            let group = if group == 0 && !reverse && self.studio.focus.is_some() && self.studio.shelf_items(&self.kit).is_empty() { 1 } else { group };
             self.studio.focus = Some((group, if group == 0 { self.kit.shelf.first } else { 0 }));
         }
         let (mut group, mut index) = self.studio.focus?;
-        let pens = self.studio.pens(&self.kit);
+        let items = self.studio.shelf_items(&self.kit);
         // If a category is empty, focus its filter so the next arrow can
         // immediately reach another group instead of landing on a missing pen.
-        if group == 0 && pens.is_empty() {
+        if group == 0 && items.is_empty() {
             group = 3;
             index = 12 + self.studio.category as usize;
         }
-        let commands = 19 + self.kit.studio.stencil.is_some() as isize;
-        let (count, columns) = [(pens.len() as isize, l.columns()), (56, 4), (3, 3), (commands, commands as usize)][group];
+        let tabs = if self.studio.category == PenGroup::Letters { Alphabet::ALL.len() } else { 0 };
+        let alphabet_start = 12 + PenGroup::ALL.len();
+        let status = alphabet_start + tabs;
+        let commands = status + usize::from(self.kit.studio.stencil.is_some()) + 2;
+        let (count, columns) = [(items.len() as isize, l.columns()), (56, 4), (3, 3), (commands as isize, commands)][group];
         let delta = match key {
             Some(ArrowUp) if group == 1 && l.portrait => -1,
             Some(ArrowDown) if group == 1 && l.portrait => 1,
@@ -557,15 +604,21 @@ impl State {
         index = (index as isize + delta).rem_euclid(count) as usize;
         self.studio.focus = Some((group, index));
         if group == 0 {
-            self.kit.shelf.first = l.clamp_start(self.kit.shelf.first, pens.len());
+            self.kit.shelf.first = l.clamp_start(self.kit.shelf.first, items.len());
             if index < self.kit.shelf.first {
-                self.kit.shelf.first = l.clamp_start(index, pens.len());
+                self.kit.shelf.first = l.clamp_start(index, items.len());
             } else if index >= self.kit.shelf.first + l.slots() {
-                self.kit.shelf.first = l.clamp_start(index + l.columns() - l.slots(), pens.len());
+                self.kit.shelf.first = l.clamp_start(index + l.columns() - l.slots(), items.len());
             }
         }
         let (r, action) = match group {
-            0 => (l.tool(index - self.kit.shelf.first), Action::Tool(*pens.get(index)?)),
+            0 => {
+                let action = match *items.get(index)? {
+                    Item::Brush(pen) => Action::Tool(pen),
+                    Item::Letter(ch) => Action::Letter(ch),
+                };
+                (l.tool(index - self.kit.shelf.first), action)
+            }
             1 => (l.color(index), Action::Color(index)),
             2 => (l.width(index), Action::Width(index)),
             _ => match index {
@@ -574,20 +627,21 @@ impl State {
                 2 => (l.header(1), Action::Undo),
                 3 => (l.header(2), Action::Redo),
                 4 => (l.focus(), Action::Focus),
-                5 => (l.magic(), Action::Magic),
+                5 => (l.magic(), if self.kit.letter.is_some() { Action::StarLetter } else { Action::Magic }),
                 6 => (l.more(), Action::More),
                 7 => (l.picker(), Action::Picker),
                 8 => (l.mix(), Action::Mix(super::mix::Command::Start)),
                 9 => (l.replay(), Action::Replay),
                 10 => (l.export(), Action::Export),
                 11 => (l.library(), Action::Library),
-                12..=16 => (l.category(index - 12), Action::Group(PenGroup::ALL[index - 12])),
-                17 if self.kit.studio.stencil.is_some() => (l.tool_status(), Action::Unmask),
+                i if i < alphabet_start => (l.category(i - 12), Action::Group(PenGroup::ALL[i - 12])),
+                i if i < status => (l.alphabet(i - alphabet_start), Action::Alphabet(Alphabet::ALL[i - alphabet_start])),
+                i if i == status && self.kit.studio.stencil.is_some() => (l.tool_status(), Action::Unmask),
                 i if i == count as usize - 2 => (l.sample(), Action::Recent),
                 _ => (l.header(3), Action::Print),
             },
         };
-        let needs_tools = group == 0 || group == 3 && (matches!(index, 5 | 11..=16) || (index == 17 && self.kit.studio.stencil.is_some()));
+        let needs_tools = group == 0 || group == 3 && (index == 5 || (11..commands - 2).contains(&index));
         let needs_palette = group == 1 || group == 3 && (matches!(index, 7 | 8) || index == count as usize - 2);
         if key.is_none() && ((needs_tools && (self.kit.focused || self.kit.hide_tools)) || (needs_palette && (self.kit.focused || self.kit.hide_palette))) {
             self.studio.focus = None;
@@ -610,7 +664,11 @@ impl State {
         }
         ui.painter().rect_stroke(r, 5., (4., INK), StrokeKind::Inside);
         ui.painter().rect_stroke(r.shrink(1.), 5., (2., SUN), StrokeKind::Inside);
-        controls::magnify(ui, r, action.label(&self.kit));
+        if let Action::Letter(ch) = action {
+            controls::magnify(ui, r, &ch.to_string());
+        } else {
+            controls::magnify(ui, r, action.label(&self.kit));
+        }
         accepting.then_some(action)
     }
 }

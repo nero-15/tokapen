@@ -5,7 +5,12 @@ mod palette;
 pub(super) mod sheets;
 #[cfg(test)]
 mod tests;
-use super::{Scene, State, gallery, model::Pen, screen};
+use super::{
+    Scene, State, gallery,
+    letters::{Alphabet, Item},
+    model::Pen,
+    screen,
+};
 use crate::PhotocraftApp;
 use egui::{Align2, Color32, FontId, Key, Pos2, Rect, Ui, vec2};
 use photocraft_doc::DocId;
@@ -36,6 +41,7 @@ pub(super) struct Settings {
     pub steady: bool,
     pub kana: bool,
     favorites: Vec<Pen>,
+    favorite_letters: String,
 }
 impl Settings {
     const ERROR: &'static str = "せっていを ほぞんできなかったよ";
@@ -65,11 +71,14 @@ impl Settings {
         }
     }
     fn load_at(root: &std::path::Path) -> Self {
-        Self::checked_path(root, false)
+        let mut settings: Self = Self::checked_path(root, false)
             .ok()
-            .and_then(|p| photocraft_format::read_file_limited(&p, 1024).ok())
+            .and_then(|p| photocraft_format::read_file_limited(&p, 4096).ok())
             .and_then(|s| serde_json::from_slice(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        let mut seen = std::collections::HashSet::new();
+        settings.favorite_letters.retain(|ch| Alphabet::accepts(ch) && seen.insert(ch));
+        settings
     }
     fn load() -> Self {
         super::data_dir().as_deref().map(Self::load_at).unwrap_or_default()
@@ -96,7 +105,8 @@ pub(super) struct Studio {
     pub accept_held: [bool; 2],
     query: String,
     section: Option<&'static str>,
-    pub(crate) recent_pens: Vec<Pen>,
+    recent_tools: Vec<Item>,
+    pub(super) alphabet: Alphabet,
     pub(super) category: super::model::PenGroup,
     candidate: Option<Pen>,
     sample: Option<[u8; 3]>,
@@ -118,9 +128,26 @@ impl Studio {
         Self { settings: Settings::load(), ..Default::default() }
     }
     pub(super) fn remember_pen(&mut self, pen: Pen) {
-        self.recent_pens.retain(|&p| p != pen);
-        self.recent_pens.insert(0, pen);
-        self.recent_pens.truncate(12);
+        self.remember_tool(Item::Brush(pen));
+    }
+    pub(super) fn remember_tool(&mut self, item: Item) {
+        self.recent_tools.retain(|&t| t != item);
+        self.recent_tools.insert(0, item);
+        self.recent_tools.truncate(12);
+    }
+    pub(super) fn starred(&self, ch: char) -> bool {
+        self.settings.favorite_letters.contains(ch)
+    }
+    pub(super) fn toggle_letter(&mut self, ch: char) -> Result<(), String> {
+        let mut next = self.settings.clone();
+        if self.starred(ch) {
+            next.favorite_letters.retain(|c| c != ch);
+        } else if Alphabet::accepts(ch) {
+            next.favorite_letters.insert(0, ch);
+        }
+        next.save()?;
+        self.settings = next;
+        Ok(())
     }
     fn reset(&mut self) {
         self.page = Page::Draw;

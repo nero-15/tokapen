@@ -1,3 +1,4 @@
+use super::super::letters::{Alphabet, Item};
 use super::super::mix::Command;
 use super::super::model::{Kit, PEN_COUNT, Pen, PenGroup, TOOLS};
 use super::super::studio::Studio;
@@ -76,6 +77,9 @@ impl Action {
             Action::Export => ("書き出し", "かきだす"),
             Action::Library => ("筆一覧", "ふでいちらん"),
             Action::Group(group) => return group.label(kit.kana),
+            Action::Alphabet(alphabet) => return alphabet.name(kit.kana),
+            Action::Letter(_) => ("文字スタンプ", "もじスタンプ"),
+            Action::StarLetter => ("文字のお気に入り", "もじのおきにいり"),
             Action::Unmask => ("型を外す", "かたをはずす"),
             Action::Recent if kit.showing_color => ("色一覧に戻る", "いろにもどる"),
             Action::Recent => ("最近の色", "さいきんのいろ"),
@@ -85,6 +89,7 @@ impl Action {
             Action::Tool(pen) if !kit.studio.available(pen) => ("黒紙専用", "くろいかみで"),
             Action::Tool(pen) => return pen_name(pen, kit.kana),
             Action::Color(i) => return NAMES[i],
+            Action::Width(i) if kit.letter.is_some() => return if kit.kana { ["ミニ", "ふつう", "ビッグ"][i] } else { ["小", "中", "大"][i] },
             Action::Width(i) => return ["ほそい", "ふつう", "ふとい"][i],
         };
         if kit.kana { reading } else { name }
@@ -163,7 +168,8 @@ fn header(app: &PhotocraftApp, ui: &Ui, kit: &Kit, layout: &Layout) -> Option<Ac
         let size = (15. * s).max(10.).min((r.width() - if icon { 28. * s } else { 5. * s }) / label.chars().count() as f32);
         p.text(r.center() + vec2(if icon { 10. } else { 0. }, 0.) * s, Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
     }
-    for (i, label) in ["ほそい", "ふつう", "ふとい"].into_iter().enumerate() {
+    for i in 0..3 {
+        let label = Action::Width(i).label(kit);
         let r = layout.width(i);
         if control(ui, r, ["width.thin", "width.medium", "width.thick"][i], label, WHITE, Some(i == kit.width()), s) {
             action = Some(Action::Width(i));
@@ -258,24 +264,57 @@ fn tools(ui: &Ui, kit: &Kit, layout: &Layout, color_layer: bool, studio: &Studio
     for (i, group) in PenGroup::ALL.into_iter().enumerate() {
         let r = layout.category(i);
         let name = group.label(kit.kana);
-        let id = ["shelf.all", "shelf.basic", "shelf.effects", "shelf.recent", "shelf.favorites"][i];
+        let id = ["shelf.all", "shelf.basic", "shelf.effects", "shelf.recent", "shelf.favorites", "shelf.letters"][i];
         let active = studio.category == group;
         if control(ui, r, id, name, if active { SELECTED } else { WHITE }, Some(active), s) {
             action = Some(Action::Group(group));
         }
-        let font = (15. * s).max(10.).min((r.width() - 5. * s) / name.chars().count() as f32);
-        ui.painter().text(r.center(), Align2::CENTER_CENTER, name, FontId::proportional(font), INK);
+        let face = match group {
+            PenGroup::Letters => "あA",
+            PenGroup::Favorites => "★",
+            _ => name,
+        };
+        let font = (15. * s).max(10.).min((r.width() - 5. * s) / face.chars().count() as f32);
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, face, FontId::proportional(font), INK);
     }
-    for (r, id, command) in [(layout.library(), "draw.library", Action::Library), (layout.magic(), "draw.magic", Action::Magic)] {
+    if studio.category == PenGroup::Letters {
+        for (index, alphabet) in Alphabet::ALL.into_iter().enumerate() {
+            let r = layout.alphabet(index);
+            let active = studio.alphabet == alphabet;
+            if control(ui, r, &format!("letters.{alphabet:?}"), alphabet.name(kit.kana), if active { SUN } else { WHITE }, Some(active), s) {
+                action = Some(Action::Alphabet(alphabet));
+            }
+            let size = if matches!(alphabet, Alphabet::Latin | Alphabet::Digits) { 14. } else { 16. };
+            ui.painter().text(r.center(), Align2::CENTER_CENTER, alphabet.tab(), FontId::proportional(size * s), INK);
+        }
+    }
+    let adjust = if kit.letter.is_some() { ("letters.favorite", Action::StarLetter) } else { ("draw.magic", Action::Magic) };
+    for (r, id, command) in [(layout.library(), "draw.library", Action::Library), (layout.magic(), adjust.0, adjust.1)] {
         let label = command.label(kit);
-        if control(ui, r, id, label, WHITE, None, s) {
+        let star = kit.letter.filter(|_| matches!(command, Action::StarLetter)).map(|ch| studio.starred(ch));
+        if control(ui, r, id, label, if star == Some(true) { SUN } else { WHITE }, star, s) {
             action = Some(command);
         }
+        let label = match (star, kit.kana) {
+            (Some(true), true) => "★とる",
+            (Some(true), false) => "★解除",
+            (Some(false), true) => "☆つける",
+            (Some(false), false) => "☆登録",
+            (None, _) => label,
+        };
         let size = (15. * s).max(10.).min((r.width() - 4. * s) / label.chars().count() as f32);
         ui.painter().text(r.center(), Align2::CENTER_CENTER, label, FontId::proportional(size), INK);
     }
     let status = layout.tool_status();
-    if kit.studio.stencil.is_some() {
+    if let Some(ch) = kit.letter {
+        let p = ui.painter();
+        p.rect_filled(status, 8., WHITE);
+        let [r, g, b] = kit.rgb();
+        let chip = status.center() - vec2(32., 0.) * s;
+        p.circle(chip, 14. * s, Color32::from_rgb(r, g, b), (s, super::EDGE));
+        p.text(status.center(), Align2::CENTER_CENTER, ch, crate::tokapen::typography::heading(ui, 23. * s), INK);
+        p.text(status.center() + vec2(34., 0.) * s, Align2::CENTER_CENTER, Action::Width(kit.width()).label(kit), FontId::proportional(13. * s), INK);
+    } else if kit.studio.stencil.is_some() {
         let label = Action::Unmask.label(kit);
         if control(ui, status, "shelf.unmask", label, SUN, None, s) {
             action = Some(Action::Unmask);
@@ -292,22 +331,36 @@ fn tools(ui: &Ui, kit: &Kit, layout: &Layout, color_layer: bool, studio: &Studio
         let size = (14. * s).max(10.).min((status.width() - 4. * s) / caption.chars().count() as f32);
         ui.painter().text(status.center(), Align2::CENTER_CENTER, caption, FontId::proportional(size), INK);
     }
-    let pens = studio.pens(kit);
-    kit.shelf.show_bar(ui, layout, pens.len());
-    if pens.is_empty() {
+    let items = studio.shelf_items(kit);
+    kit.shelf.show_bar(ui, layout, items.len());
+    if items.is_empty() {
         let message = match (studio.category, kit.kana) {
-            (PenGroup::Recent, true) => "つかった ふで\nが ならぶよ",
-            (PenGroup::Recent, false) => "使った筆が\n並びます",
-            (_, true) => "ふでいちらんで\n☆をおそう",
-            (_, false) => "筆一覧で☆を\n押して登録",
+            (PenGroup::Recent, true) => "つかった\nふでと もじ",
+            (PenGroup::Recent, false) => "使った筆と文字が\n並びます",
+            (_, true) => "もじは あA で☆\nふでいちらんで☆",
+            (_, false) => "文字は「あA」で☆\n筆は「筆一覧」で☆",
         };
         ui.painter().text(layout.grid().center(), Align2::CENTER_CENTER, message, FontId::proportional(14. * s), INK);
     }
-    for (slot, &pen) in pens.iter().skip(kit.shelf.first).take(layout.slots()).enumerate() {
+    for (slot, &item) in items.iter().skip(kit.shelf.first).take(layout.slots()).enumerate() {
+        let r = layout.tool(slot);
+        let pen = match item {
+            Item::Brush(pen) => pen,
+            Item::Letter(ch) => {
+                let selected = kit.letter == Some(ch);
+                let id = format!("letter.{:04x}", ch as u32);
+                let label = ch.to_string();
+                if control(ui, r, &id, &label, if selected { SELECTED } else { WHITE }, Some(selected), s) && !kit.shelf.dragging {
+                    action = Some(Action::Letter(ch));
+                }
+                let size = (24. * s).min(r.width() * 0.76).min(r.height() * 0.75);
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, label, crate::tokapen::typography::heading(ui, size), INK);
+                continue;
+            }
+        };
         let name = pen_name(pen, kit.kana);
         let id = format!("tool.{pen:?}").to_ascii_lowercase();
-        let r = layout.tool(slot);
-        let selected = kit.studio.stencil.unwrap_or(kit.pen) == pen;
+        let selected = kit.letter.is_none() && kit.studio.stencil.unwrap_or(kit.pen) == pen;
         if control(ui, r, &id, name, if selected { SELECTED } else { WHITE }, Some(selected), s) && !kit.shelf.dragging {
             action = Some(Action::Tool(pen));
         }

@@ -35,12 +35,12 @@ fn measure_visible_controls_and_nearest_gaps() {
             let l = Layout::new(bounds).handed(left);
             let mut buttons =
                 vec![l.focus(), l.replay(), l.picker(), l.mix(), l.tool_status(), l.library(), l.more(), l.sample(), l.home(), l.magic(), l.export()];
-            buttons.extend((0..5).map(|i| l.category(i)));
+            buttons.extend((0..6).map(|i| l.category(i)));
             buttons.extend((0..4).map(|i| l.header(i)));
             buttons.extend((0..3).map(|i| l.width(i)));
             buttons.extend((0..l.slots()).map(|i| l.tool(i)));
             buttons.extend((0..super::COLORS.len()).map(|i| l.color(i)));
-            assert_eq!(buttons.len(), 79 + l.slots());
+            assert_eq!(buttons.len(), 80 + l.slots());
 
             let mut nearest = f32::INFINITY;
             let mut shortest = f32::INFINITY;

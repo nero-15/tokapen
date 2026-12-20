@@ -12,6 +12,7 @@ mod home;
 mod input;
 #[cfg(test)]
 mod latency;
+mod letters;
 mod lifecycle;
 mod mix;
 mod model;

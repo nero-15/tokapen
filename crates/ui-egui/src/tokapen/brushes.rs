@@ -226,7 +226,7 @@ impl Kit {
     }
     pub(super) fn apply(&self, app: &mut PhotocraftApp) -> Result<(), String> {
         app.ui.tool = match self.pen {
-            _ if self.custom_stroke() => Tool::PaintBucket,
+            _ if self.letter.is_some() || self.custom_stroke() => Tool::PaintBucket,
             Pen::Bucket => Tool::PaintBucket,
             Pen::Eraser => Tool::Eraser,
             _ => Tool::Brush,
