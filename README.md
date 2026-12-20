@@ -16,12 +16,14 @@
 
 | 環境 | 入手方法 |
 | --- | --- |
-| Windows x64 | [GitHub Releases](https://github.com/nero-15/tokapen/releases) の検証版の **Assets** から `windows-x64.zip` で終わるファイルと同名の `.sha256` を取得します。[照合・起動手順](docs/manual/windows.md) · [自分でビルド](docs/development/build-windows.md) |
+| Windows x64 | [検証版 rc.1 の ZIP（約119 MiB）](https://github.com/nero-15/tokapen/releases/download/v1.0.0-rc.1/tokapen-1.0.0-rc.1-windows-x64.zip) · [SHA-256](https://github.com/nero-15/tokapen/releases/download/v1.0.0-rc.1/tokapen-1.0.0-rc.1-windows-x64.zip.sha256) · [照合・起動手順](docs/manual/windows.md) · [自分でビルド](docs/development/build-windows.md) |
 | macOS | [この Mac 用にビルド](docs/development/build-macos.md)して、Finder で `tokapen.app` を開きます。アドホック署名を使った手元の検証用です。[Mac ガイド](docs/manual/mac.md) |
 
 Windows 版は未署名です。ハッシュを確認し、新しいフォルダーにすべて展開してから `tokapen/photocraft.exe` を起動します。インストーラーや管理者権限は不要です。保護機能で起動が止まったら使用を中止してください。**Source code** の ZIP に実行ファイルは含まれません。
 
-Windows の実機での起動・復旧・ペン入力と両 OS の実プリンターでの印刷には未確認項目があります。[検証の記録](docs/development/progress.md) · [実機チェック](docs/verification/README.md)
+**公開版 rc.1 は同時に複数起動しないでください。** 同じ絵を編集すると、後から保存した内容で上書きされるおそれがあります。競合した絵を別作品に残す対策は開発版 rc.2 で追加しました。
+
+公開 ZIP は [Windows Server 2025 の通常・互換モードで起動を確認](https://github.com/nero-15/tokapen/actions/runs/50643311525)しました。利用先の Windows PC での起動・復旧・ペン入力と両 OS の実プリンターでの印刷には未確認項目があります。[検証の記録](docs/development/progress.md) · [実機チェック](docs/verification/README.md)
 
 ## 最初の一枚を描く
 

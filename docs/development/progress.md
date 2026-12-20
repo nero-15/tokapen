@@ -2,6 +2,10 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-21　PKG-01　公開版と開発版の区別
+
+公開した Windows x64 ZIP は rc.1 のまま維持する。保存競合の保護と Mac の依存変更を含む開発版は 1.0.0-rc.2 とする。両者の版とコミットを照合する。次の公開時は [Windows の手順](build-windows.md)に従い検査対象の版と SHA-256 を更新する。
+
 ## 2026-12-21　KID-04　同じ絵を別の窓で編集したときの保護
 
 合成した絵で、古い内容からの自動保存により先に保存した絵が消えるケースを再現した。保存時に作品単位でロックし、読み込んだ時点と異なる内容があったら別の作品に保存する。描画途中に分かれた場合も指やペンを離すまで同じ作品に記録する。
@@ -15,7 +19,7 @@
 
 ## 2026-12-21　WIN-01　公開ファイルの起動検査
 
-[Windows 起動検査](build-windows.md#公開した-zip-での起動検査)は公開済み [rc.1](https://github.com/nero-15/tokapen/commit/7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019) のみを対象とする。ZIP の照合と actionlint が成功。初回利用者にも同時起動の注意を表示し、描画初期化を判定できない場合に成功としない。[Windows Server 2025 での初回検査](https://github.com/nero-15/tokapen/actions/runs/50642907849)は互換モードで版、ウィンドウ応答、正常終了まで合格。次回から引数なしのポータブル起動も追加。利用先 PC の起動、ペン、復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) で別に記録する。
+[Windows 起動検査](build-windows.md#公開した-zip-での起動検査)は公開済み [rc.1](https://github.com/nero-15/tokapen/commit/7ab29ef4f63f2f7ce2625ed655a2e8d6315d1019) のみを対象とする。ZIP の照合と actionlint が成功。初回利用者にも同時起動の注意を表示し、描画初期化を判定できない場合に成功としない。[Windows Server 2025 での初回検査](https://github.com/nero-15/tokapen/actions/runs/50642907849)は互換モードで版、ウィンドウ応答、正常終了まで合格。[通常・互換の2環境での検査](https://github.com/nero-15/tokapen/actions/runs/50643311525)でも、ともに起動・応答・終了まで成功。利用先 PC の起動、ペン、復旧、実際の印刷は [#7](https://github.com/nero-15/tokapen/issues/7) で別に記録する。
 
 ## 2026-12-21　PKG-01　候補番号の混同を検出
 
