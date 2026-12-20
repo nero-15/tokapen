@@ -45,7 +45,7 @@
 
 | 環境 | 起動方法 | 残る確認 |
 | --- | --- | --- |
-| Mac | ソースからビルドした場合は `./target/debug/photocraft` で起動します。検証用の `target/tokapen-UX09.app` が手元にあれば Finder から開けます。[Mac ガイド](docs/manual/mac.md) | OS のファイル選択画面から実際の写真を開く一連の操作 |
+| Mac | ソースからビルドした場合は `./target/debug/photocraft` で起動します。検証用の `target/tokapen-UX10.app` が手元にあれば Finder から開けます。[Mac ガイド](docs/manual/mac.md) | OS のファイル選択画面から実際の写真を開く一連の操作 |
 | Windows x64 | 未署名の検証用 ZIP をすべて展開して `tokapen/photocraft.exe` を開きます。[準備と動作確認](docs/manual/windows.md) | 実機での起動、ペン入力、強制終了後の復旧、A4 印刷 |
 
 GitHub のソース ZIP に実行ファイルは含まれません。手順はこの版のコードに合わせています。紙でのカードの折り上がりや、お子さんが説明なしで使えるかは未確認です。[検証の記録](docs/development/progress.md) · [進み具合と次の確認](docs/development/milestones.md)

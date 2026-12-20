@@ -75,7 +75,12 @@ mod gradient_overlay_last_values_tests;
 #[cfg(test)]
 mod gradient_overlay_reset_alignment_tests;
 #[cfg(test)]
+mod inner_shadow_last_values_tests;
+#[cfg(test)]
 mod inner_shadow_local_angle_tests;
+#[cfg(test)]
+#[cfg(not(target_arch = "wasm32"))] // `crate::control`, which the tests drive, is native only.
+mod name_field_tests;
 #[cfg(test)]
 mod opacity_alert_tests;
 #[cfg(test)]
@@ -104,6 +109,8 @@ mod saved_pattern_preview_tests;
 mod stroke_fill;
 #[cfg(test)]
 mod stroke_fill_tests;
+#[cfg(test)]
+mod stroke_last_values_tests;
 #[cfg(test)]
 mod stroke_max_ten_tests;
 
@@ -495,6 +502,18 @@ pub fn channel_names(mode: photocraft_color::ColorMode) -> Vec<&'static str> {
     }
 }
 
+/// The colour both Blend If bars ramp to from black, per entry of a `mode` document's Blend If list in order (#14860):
+/// an RGB document's Gray, Red, Green and Blue ramp to white and pure red, green and blue. Other modes give none, so
+/// every entry keeps the black to white ramp (their ramp colours are not measured).
+fn blend_if_ramp_ends(mode: photocraft_color::ColorMode) -> Vec<Srgba> {
+    match mode {
+        photocraft_color::ColorMode::Rgb => {
+            vec![Srgba::WHITE, Srgba::rgb(1.0, 0.0, 0.0), Srgba::rgb(0.0, 1.0, 0.0), Srgba::rgb(0.0, 0.0, 1.0)]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// The number of colour channels the Blending Options of a `mode` document cover: one per Channels flag, and the
 /// Blend If entries after Gray.
 fn blending_channels(mode: photocraft_color::ColorMode) -> usize {
@@ -632,11 +651,14 @@ pub fn open(app: &mut PhotocraftApp, select: Option<&str>) -> Option<DialogId> {
     if let Some(entries) = blend_if {
         hosted = hosted.blend_if_entries(entries);
     }
+    // The Name field above the effect list holds the layer's name; OK renames the layer to its text (#14852).
     let hosted = hosted
+        .name(layer.name.clone())
         .specs(specs)
         .blend_keys(keys)
         .blend_modes(blend_modes(&layer))
         .blending_options_modes(blending_options_modes(&layer))
+        .blend_if_ramp_ends(blend_if_ramp_ends(mode))
         .patterns(PresetSource::new(pattern_presets(app, &ctx), PresetFns::new(pattern_rows)))
         .pattern_picker(pattern_field::settings(&ctx))
         .group_titles(pattern_field::group_titles())
@@ -649,6 +671,7 @@ pub fn open(app: &mut PhotocraftApp, select: Option<&str>) -> Option<DialogId> {
     let id = app.framework.dialogs.open(hosted);
     app.layer_style_target = Some((id, doc, layer_id));
     app.layer_style_loaded = loaded;
+    app.layer_style_opened_name = layer.name.clone();
     Some(id)
 }
 
@@ -717,15 +740,29 @@ pub(crate) fn canvas_drag_hint(app: &PhotocraftApp) -> Option<&'static str> {
     }
 }
 
-/// The effects whose new instance starts with the values of the last one committed with OK, also after a restart, as
-/// the reference's do (#14877, Drop Shadow; #14899, Gradient Overlay; #14870, Color Overlay). Inner Glow (#14919)
-/// follows the same rule: the reference reuses its last OK in the session, and whether that survives a restart is not
-/// measured.
-const STARTS_FROM_LAST: &[EffectKind] = &[EffectKind::DropShadow, EffectKind::GradientOverlay, EffectKind::InnerGlow, EffectKind::ColorOverlay];
+/// Effects whose new instances start from the last successful OK. Drop Shadow, Gradient Overlay,
+/// Inner Glow, Color Overlay and Inner Shadow (#14932) use saved memory; Stroke (#25702) remembers only this app session.
+const STARTS_FROM_LAST: &[EffectKind] =
+    &[EffectKind::DropShadow, EffectKind::GradientOverlay, EffectKind::InnerGlow, EffectKind::ColorOverlay, EffectKind::InnerShadow, EffectKind::Stroke];
 
-/// Where the last committed values of `kind` are kept (the framework's saved memory, so they survive a restart).
+/// The memory key for an effect's last committed values.
 fn last_committed_key(kind: EffectKind) -> craft::ui::runtime::memory::SaveKey {
     craft::ui::runtime::memory::SaveKey::named(format!("photocraft.layerStyle.lastCommitted.{}", kind.key()))
+}
+
+/// Stroke's starting values are session-only. The other kinds retain their existing saved memory.
+fn last_committed_values(app: &PhotocraftApp, kind: EffectKind) -> Option<Value> {
+    let key = last_committed_key(kind);
+    if kind == EffectKind::Stroke { run_value(app.ctx(), &key) } else { craft::ui::runtime::memory::saved_value(app.ctx(), &key) }
+}
+
+fn set_last_committed_values(app: &PhotocraftApp, kind: EffectKind, values: Option<Value>) {
+    let key = last_committed_key(kind);
+    if kind == EffectKind::Stroke {
+        set_run_value(app.ctx(), &key, values);
+    } else {
+        craft::ui::runtime::memory::set_saved_value(app.ctx(), &key, values);
+    }
 }
 
 /// A new instance of the [`STARTS_FROM_LAST`] kinds starts from the last committed values over the usual defaults; an
@@ -734,7 +771,7 @@ fn last_committed_key(kind: EffectKind) -> craft::ui::runtime::memory::SaveKey {
 /// new instance as a loaded effect's does; one that does not read as an effect is dropped.
 fn start_from_last_committed(app: &PhotocraftApp, specs: &mut [EffectSpec], light: f32) {
     for spec in specs.iter_mut().filter(|s| STARTS_FROM_LAST.contains(&s.kind)) {
-        let Some(mut last) = craft::ui::runtime::memory::saved_value::<Option<Value>>(app.ctx(), &last_committed_key(spec.kind)) else { continue };
+        let Some(mut last) = last_committed_values(app, spec.kind) else { continue };
         let fx = last.as_object_mut().and_then(|o| o.remove("fx")).and_then(|fx| serde_json::from_str::<Value>(fx.as_str()?).ok());
         let fx = fx.filter(|fx| serde_json::from_value::<Effect>(fx.clone()).is_ok());
         let mut values = style_params_json(&spec.defaults);
@@ -831,7 +868,7 @@ fn keep_last_committed(app: &PhotocraftApp, style: &LayerStyle, loaded: &[(Effec
                 _ => {}
             }
         }
-        craft::ui::runtime::memory::set_saved_value::<Option<Value>>(app.ctx(), &last_committed_key(*kind), Some(values));
+        set_last_committed_values(app, *kind, Some(values));
     }
 }
 
@@ -1361,9 +1398,10 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
         app.style_preview = None;
         discard_child(app, id);
         let loaded = std::mem::take(&mut app.layer_style_loaded);
-        // The dialog shows no Name field here (`HostedLayerStyle::name`), so the answer's name stays `None`.
+        let opened_name = std::mem::take(&mut app.layer_style_opened_name);
         if let DialogResult::Ok(answer) = result {
-            finish(app, doc, layer, &answer.style, &loaded);
+            let name = answer.name.as_deref().filter(|text| *text != opened_name);
+            finish(app, doc, layer, &answer.style, name, &loaded);
         }
         return;
     }
@@ -1408,9 +1446,9 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
                         if kind == EffectKind::BevelEmboss {
                             set_run_value(app.ctx(), &BEVEL_SESSION, Some(values));
                         }
-                        if kind == EffectKind::ColorOverlay {
-                            // A Make Default after the last OK is the newer choice: new overlays start from it.
-                            craft::ui::runtime::memory::set_saved_value::<Option<Value>>(app.ctx(), &last_committed_key(kind), None);
+                        if matches!(kind, EffectKind::ColorOverlay | EffectKind::InnerShadow | EffectKind::Stroke) {
+                            // A Make Default after the last OK is the newer choice for new instances.
+                            set_last_committed_values(app, kind, None);
                         }
                         if kind == EffectKind::Stroke {
                             // The loaded snapshot still has the link the stroke was opened with: a stroke added from
@@ -1435,10 +1473,32 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
     contour::answered(app, id);
 }
 
-/// OK: replaces the layer's effects with the style's, as one history step.
-fn finish(app: &mut PhotocraftApp, doc: photocraft_doc::DocId, layer: LayerId, style: &LayerStyle, loaded: &[(EffectId, String)]) {
-    let Some((light, anchor)) = app.session.active().filter(|s| s.doc.id == doc).map(|s| (f64::from(s.doc.global_light.angle), pattern_anchor(&s.doc, layer)))
-    else {
+/// The new name OK gives `layer` from the Name field's `text`: none when the field is empty (the layer keeps its name)
+/// or holds the layer's name.
+fn new_name(layer: &Layer, text: Option<&str>) -> Option<String> {
+    text.filter(|text| !text.trim().is_empty() && layer.name != *text).map(str::to_owned)
+}
+
+/// `style` without the dialog's own angle (`localAngle`) kept while Use Global Light is on: the applied effect does not
+/// store it, so it is no change to the layer's style.
+fn without_local_angle(style: &LayerStyle) -> LayerStyle {
+    let mut style = style.clone();
+    for effect in &mut style.effects {
+        effect.params.0.remove(LOCAL_ANGLE);
+    }
+    style
+}
+
+/// OK: replaces the layer's effects with the style's, as one history step, then renames the layer to the Name field's
+/// `name` (#14852; `None` when the field holds the name it opened with). When only the name changed, the rename is the one step (Name Change), as in the reference application.
+fn finish(app: &mut PhotocraftApp, doc: photocraft_doc::DocId, layer: LayerId, style: &LayerStyle, name: Option<&str>, loaded: &[(EffectId, String)]) {
+    let Some((light, anchor, rename, style_unchanged)) = app.session.active().filter(|s| s.doc.id == doc).map(|s| {
+        let current = s.doc.layer(layer);
+        let rename = current.and_then(|l| new_name(l, name));
+        // The style the dialog opened with is the layer's (`draft_of`); one left as it was needs no step of its own.
+        let unchanged = current.is_some_and(|l| draft_of(l, s.doc.global_light.angle, s.doc.mode) == without_local_angle(style));
+        (f64::from(s.doc.global_light.angle), pattern_anchor(&s.doc, layer), rename, unchanged)
+    }) else {
         return fail(app, "Layer Style target document changed".into());
     };
     let satin = |app: &PhotocraftApp| {
@@ -1446,9 +1506,18 @@ fn finish(app: &mut PhotocraftApp, doc: photocraft_doc::DocId, layer: LayerId, s
         layer.effects.items.iter().find(|effect| matches!(effect, Effect::Satin(_)) && effect.enabled()).map(|effect| values_of(effect, 0.0))
     };
     let before = satin(app);
-    let applied = anchor.map(|anchor| relinked(style, anchor));
-    if let Err(error) = apply(applied.as_ref().unwrap_or(style), layer, Some(light), |id, p| app.run(id, p)) {
-        return fail(app, error);
+    // An OK that changes nothing keeps today's Layer Style step; a rename alone records only its Name Change.
+    if rename.is_none() || !style_unchanged {
+        let applied = anchor.map(|anchor| relinked(style, anchor));
+        if let Err(error) = apply(applied.as_ref().unwrap_or(style), layer, Some(light), |id, p| app.run(id, p)) {
+            return fail(app, error);
+        }
+    }
+    // A failed rename is reported without returning: a style applied above still needs the bookkeeping below.
+    if let Some(name) = rename
+        && let Err(error) = app.run("layer.renameLayer", json!({"layer": layer.0, "name": name}))
+    {
+        fail(app, error);
     }
     if let Some(after) = satin(app)
         && (app.opened_on_satin || before.as_ref() != Some(&after))
@@ -1790,6 +1859,8 @@ pub(crate) fn gradient_layer_bounds(session: &Session, layer: LayerId) -> Option
     (w > 0.0 && h > 0.0).then_some([w, h])
 }
 
+#[cfg(test)]
+mod blend_if_color_tests;
 #[cfg(test)]
 mod drop_shadow_hint_tests;
 #[cfg(test)]

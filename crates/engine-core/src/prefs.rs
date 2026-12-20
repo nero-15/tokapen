@@ -373,6 +373,9 @@ pub struct General {
     pub export_clipboard: bool,
     pub resize_image_during_place: bool,
     pub always_create_smart_objects_when_placing: bool,
+    /// A Brush stroke on a Smart Object or type layer paints into a new pixel layer directly above
+    /// it, in the stroke's one history step, instead of asking to rasterize (#25924).
+    pub create_new_layer_when_brushing: bool,
     /// Place files without opening Free Transform on them (#8492). Only the interactive place
     /// (File ▸ Place, canvas drops) opens Free Transform; `file.placeEmbedded`/`file.placeLinked`
     /// run with a `path` (actions, scripts, automation) never do, so this doesn't affect them.
@@ -397,6 +400,7 @@ impl Default for General {
             export_clipboard: true,
             resize_image_during_place: true,
             always_create_smart_objects_when_placing: true,
+            create_new_layer_when_brushing: false,
             skip_transform_when_placing: false,
             zoom_with_scroll_wheel: false,
             animated_zoom: true,
@@ -938,7 +942,7 @@ impl Default for FileHandling {
             pdf_last_page: 0,
             exr_aces_cg: false,
             ask_before_saving_layered_tiff: true,
-            maximize_psd_compatibility: Ask::Always,
+            maximize_psd_compatibility: Ask::Ask,
             pcraft_full_composite: false,
             rasterize_svg_groups_deeper_than: photocraft_doc::MAX_GROUP_DEPTH as u32,
             recent_file_count: 20,
@@ -1085,6 +1089,8 @@ pub struct Performance {
     /// Memory budget of the layer-effect cache, in MB.
     pub effect_cache_mb: u32,
     pub legacy_compositing: bool,
+    /// Cache the stack above a repeatedly edited layer in the GPU compositor.
+    pub foreground_composite_caching: bool,
 }
 
 impl Performance {
@@ -1169,6 +1175,7 @@ impl Default for Performance {
             gpu_memory_mb: 0,
             effect_cache_mb: 768,
             legacy_compositing: false,
+            foreground_composite_caching: true,
         }
     }
 }
@@ -2741,6 +2748,10 @@ impl Session {
 #[cfg(test)]
 #[path = "prefs/artboard_guides_prefs_tests.rs"]
 mod artboard_guides_prefs_tests;
+
+#[cfg(test)]
+#[path = "prefs/maximize_default_tests.rs"]
+mod maximize_default_tests;
 
 #[cfg(test)]
 #[path = "prefs/gamut_warning_default_tests.rs"]

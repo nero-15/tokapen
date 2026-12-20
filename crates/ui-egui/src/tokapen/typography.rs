@@ -4,6 +4,12 @@ use egui::{FontData, FontFamily, FontId, Ui};
 
 pub(crate) const DISPLAY: &str = "tokapen-display";
 
+#[cfg(target_os = "macos")]
+pub(crate) fn installed_body() -> Option<FontData> {
+    let data = std::fs::read("/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc").ok()?;
+    data.starts_with(b"ttcf").then(|| FontData::from_owned(data))
+}
+
 pub(crate) fn installed_heading() -> Option<FontData> {
     #[cfg(target_os = "macos")]
     let path = std::path::PathBuf::from("/System/Library/Fonts/ヒラギノ丸ゴ ProN W4.ttc");
@@ -58,6 +64,8 @@ mod tests {
                     let measure = |s: &str, f: &FontId| ui.fonts_mut(|fonts| fonts.layout_no_wrap(s.into(), f.clone(), egui::Color32::BLACK).size());
                     if has_local_heading {
                         assert!(ui.fonts_mut(|fonts| fonts.has_glyphs(&title, "ぺべばぱシツ17写真と背景")));
+                        #[cfg(target_os = "macos")]
+                        assert!(ui.fonts_mut(|fonts| fonts.has_glyphs(&FontId::proportional(14.), "キャンバスの色")));
                         for face in [crate::theme::medium(14.), crate::theme::semibold(16.)] {
                             assert!(ui.fonts_mut(|fonts| fonts.has_glyphs(&face, "環境設定保存済み")));
                         }

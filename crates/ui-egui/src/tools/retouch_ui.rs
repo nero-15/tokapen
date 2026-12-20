@@ -21,6 +21,15 @@ pub(crate) fn alt_flipped(tool: Tool, alt: bool) -> Tool {
     }
 }
 
+/// Marks a Dodge or Burn stroke that ⌥ swapped from the other tool (`alt_flipped`), so the engine
+/// tones it as the reference does with Protect Tones off (#12676): `p` is the stroke's
+/// `paint.dodge` / `paint.burn` params. With Protect Tones on the result stays the other tool's own.
+pub(crate) fn alt_swap(tool: Tool, alt: bool, p: &mut Value) {
+    if alt && matches!(tool, Tool::Dodge | Tool::Burn) {
+        p["altSwap"] = json!(true);
+    }
+}
+
 /// A Smudge stroke with ⌥ held at the press turns Finger Painting the other way for that one stroke, as in Photoshop
 /// (#12957): `p` is the stroke's `paint.smudge` params. The options bar keeps its value. Only measured at Strength
 /// 100 %, so a lower Strength keeps today's behaviour (the issue's "not measured" case).
@@ -65,6 +74,26 @@ fn clone_params_for(app: &PhotocraftApp, stroke_tool: Tool) -> Option<Value> {
     if app.ui.tool == Tool::Healing && o.healing_replace {
         p["mode"] = json!("replace");
     }
+    // The Healing Brush's Source: Pattern (#12104). The control alone decides: an Alt-click puts
+    // it back to Sampled (`set_source`), and Pattern picked after that paints the pattern again.
+    // The stroke's press tool speaks for it, as Aligned and Behind already do: a tool key pressed
+    // while the Healing button is held must not drop the pattern source at the release.
+    let mut pattern_source = false;
+    if stroke_tool == Tool::Healing && o.healing_source == "pattern" {
+        pattern_source = true;
+        p["sourceMode"] = json!("pattern");
+        // The tool's last pick while the library still has it, as the bar's swatch shows.
+        let items = &app.session.patterns.items;
+        let id = items
+            .iter()
+            .find(|p| p.id == o.healing_pattern)
+            .or_else(|| photocraft_engine::presets::patterns::current(&app.session))
+            .or(items.first())
+            .map(|p| p.id.clone());
+        if let Some(id) = id {
+            p["pattern"] = json!(id);
+        }
+    }
     if app.ui.tool == Tool::CloneStamp {
         p["opacity"] = json!(app.session.tools.brush.opacity * 100.0);
         p["flow"] = json!(app.session.tools.brush.flow * 100.0);
@@ -73,6 +102,10 @@ fn clone_params_for(app: &PhotocraftApp, stroke_tool: Tool) -> Option<Value> {
     // the aligned pairing and applies the slot's scale/rotation/flip. An empty slot refuses to
     // paint, as with no source at all: `ui.clone_source` / `ui.clone_offset` carry no document,
     // so falling back to them would read another document's coordinates from this one's pixels.
+    // A pattern-source stroke asks for no source point at all (#12104).
+    if pattern_source {
+        return Some(p);
+    }
     app.session.presets().clone.active().source?;
     Some(p)
 }
@@ -425,6 +458,7 @@ pub(crate) fn finish_stroke_with(app: &mut PhotocraftApp, tool: Tool, points: &[
         _ => return false,
     };
     alt_finger_painting(tool, mods.alt, &mut p);
+    alt_swap(tool, mods.alt, &mut p);
     // The layer mask, an alpha channel or the Quick Mask when targeted, as the Brush paints.
     p["target"] = crate::canvas::paint_target(app);
     p["points"] = if p["brush"]["buildUp"].as_bool() == Some(true) && photocraft_engine::retouch_cmds::history_eraser_takes_time(&app.session, &p, cmd) {
@@ -1348,6 +1382,8 @@ pub fn set_source(app: &mut PhotocraftApp, x: f64, y: f64) {
     }
     app.ui.clone_source = Some([x.round(), y.round()]);
     app.ui.clone_offset = None;
+    // Sampling a source with ⌥/Alt puts the Healing Brush's Source control back to Sampled (#12104).
+    app.ui.tool_options.healing_source = "sampled".into();
     let template = "Clone source set at {x}, {y}";
     app.ui.status = crate::i18n::fmt(tl!(template), &[("x", &format!("{x:.0}")), ("y", &format!("{y:.0}"))]);
     app.ui.status_error = false;

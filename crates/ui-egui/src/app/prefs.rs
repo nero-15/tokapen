@@ -57,9 +57,8 @@ impl PhotocraftApp {
         theme::apply(ctx, &self.ui.theme);
     }
 
-    /// Follows the theme selection the suite's folder holds, shared with the other Craft apps, in
-    /// place of the in-memory selection the app starts with. The desktop app calls it at startup;
-    /// `own` keeps the suite in a folder of the app's own (portable mode) instead of the shared one.
+    /// Open a portable theme folder for an explicit control session.
+    /// Without an app-specific folder, keep the private in-memory store.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open_suite(&mut self, ctx: &egui::Context, own: Option<&std::path::Path>) {
         self.framework.open_suite(ctx, own);

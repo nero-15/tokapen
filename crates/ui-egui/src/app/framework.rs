@@ -18,7 +18,7 @@ use craft::host::{AppInfo, Files, Host, SectionStore};
 use craft::i18n::Direction;
 use craft::keymap::Overrides;
 use craft::theme::{AppDefaults, AppSizes, ComponentSet, ModeChoice, Size, SuiteChoice, ThemeId, ThemePair, resolve_sized};
-use craft::theme_store::{SelectionChange, SuiteClient};
+use craft::theme_store::{Scope, SelectionChange, SuiteClient, SuiteView};
 use craft::ui::canvas::ReadoutCorner;
 use craft::ui::contract::{MemoProps, Tracked};
 use craft::ui::dialog::DialogHost;
@@ -178,7 +178,8 @@ pub struct Framework {
     /// The brush-tip step key held down, so the runtime keeps key repeats on through the idle passes
     /// before the OS repeat starts ([`brush_shortcut_repeats`](crate::shortcut_dispatch::brush_shortcut_repeats)).
     pub(crate) brush_step_held: Option<egui::Key>,
-    /// The suite's theme selection, shared with the other Craft apps.
+    /// The suite's theme selection, shared with the other Craft apps. PhotoCraft shows and writes the suite's choice
+    /// ([`Scope::Suite`]), the one every app follows, not a choice of its own.
     suite: SuiteClient,
     /// The theme slots and mode as PhotoCraft's preferences and the suite last agreed on them.
     synced: Option<ThemePrefs>,
@@ -295,6 +296,9 @@ fn readout_corner(values: TransformationValues) -> (bool, ReadoutCorner) {
         TransformationValues::BottomRight => (true, ReadoutCorner::BottomRight),
     }
 }
+
+/// The name shown by the Appearance group. tokapen never opens the shared Craft store.
+const APP_ID: &str = "tokapen";
 
 /// PhotoCraft's theme in the dark mode when nobody chose one: Pro (Medium Gray).
 const DEFAULT_DARK: &str = "craft.artcraft";
@@ -511,9 +515,8 @@ impl Framework {
         FrameInput::new(root).host(Arc::clone(&self.host)).commands(commands).latched(latched)
     }
 
-    /// Opens the suite folder this machine shares with the other Craft apps, in place of the
-    /// in-memory suite the app starts with; `own`, when given, in place of the shared folder
-    /// (a portable copy's data folder, #23376). `CRAFT_SUITE_DIR` wins over both.
+    /// Keep an explicit portable theme folder separate from other Craft apps.
+    /// Never redirect it through CRAFT_SUITE_DIR, including in control sessions.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn open_suite(&mut self, ctx: &egui::Context, own: Option<&std::path::Path>) {
         // A nightly keeps its in-memory suite; never open the stable shared theme store.
@@ -522,11 +525,9 @@ impl Framework {
         }
         use craft::theme_store::{StoreOptions, SuiteDir, SuiteWatch};
         let ctx = ctx.clone();
-        let options = StoreOptions::new(concat!("photocraft ", env!("CARGO_PKG_VERSION")));
-        let dir = match own {
-            Some(own) if std::env::var_os(craft::theme_store::SUITE_DIR_ENV).is_none() => SuiteDir::at(own),
-            _ => SuiteDir::resolve(false),
-        };
+        let Some(own) = own else { return };
+        let options = StoreOptions::new(concat!("tokapen ", env!("CARGO_PKG_VERSION")));
+        let dir = SuiteDir::at(own);
         self.suite = SuiteClient::new(SuiteWatch::open(&dir, options, move || ctx.request_repaint()));
         self.synced = None;
         self.synced_rev = None;
@@ -545,7 +546,7 @@ impl Framework {
             return false;
         }
         let mine = ThemePrefs::of(session.prefs());
-        let suite = moved.then(|| ThemePrefs::of_suite(&self.suite.shown()));
+        let suite = moved.then(|| ThemePrefs::of_suite(&self.suite.shown(&Scope::Suite)));
         let previous = self.synced.take();
         let agreed = match &previous {
             _ if !self.suite.selection_read() => mine.clone(),
@@ -575,11 +576,11 @@ impl Framework {
                     None if mine.size != blank.size => change.size = Some(suite_size(mine.size)),
                     None => {}
                 }
-                self.suite.change(change);
+                self.suite.change(Scope::Suite, change);
                 start
             }
             Some(agreed) if mine != *agreed => {
-                self.suite.change(mine.change_from(agreed));
+                self.suite.change(Scope::Suite, mine.change_from(agreed));
                 mine.clone()
             }
             Some(agreed) => match suite {
@@ -624,6 +625,15 @@ impl Framework {
     /// The suite: the Preferences window's theme rows read it, and tests put themes in its library.
     pub(crate) fn suite(&self) -> &SuiteClient {
         &self.suite
+    }
+
+    /// Present the isolated store's choice as this app's own, even for a fresh preferences draft.
+    pub(crate) fn appearance_view(&self) -> Option<SuiteView> {
+        let app = craft::theme::AppId::parse(APP_ID).ok()?;
+        let mut view = self.suite.app_view(&app);
+        view.own = view.suite.clone();
+        view.shown = view.suite.clone();
+        Some(view)
     }
 
     /// Whether `shown` is what [`theme_for`](Self::theme_for) gives for the slot id `slot` in
