@@ -1,15 +1,19 @@
 """Build synthetic archives only. No binary is executed."""
 import hashlib
+from importlib import import_module
 from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
 SCRIPT = Path(__file__).with_name("package-tokapen.py")
+MODULE = import_module("package-tokapen")
+VERSION = (MODULE.ROOT / "TOKAPEN_VERSION").read_text().strip()
 
 
 def binary(machine=0x8664, dll=False):
@@ -17,6 +21,23 @@ def binary(machine=0x8664, dll=False):
     image[:2] = b"MZ"
     struct.pack_into("<I", image, 60, 128)
     struct.pack_into("<4sH16xHH", image, 128, b"PE\0\0", machine, 0x2002 if dll else 2, 0x20B)
+    return image
+
+
+def candidate_image(app=VERSION, file=VERSION, product=VERSION):
+    """Synthetic PE32+ layout, two sections and the two winresource version strings."""
+    image = binary() + bytearray(1024)
+    struct.pack_into("<H", image, 128 + 6, 2)
+    struct.pack_into("<H", image, 128 + 20, 240)
+    optional = 128 + 24
+    struct.pack_into("<I", image, optional + 16, 0x1000)
+    struct.pack_into("<H2xQ", image, optional + 68, 2, 8 * 1024 * 1024)
+    table = optional + 240
+    struct.pack_into("<8sIIII12xI", image, table, b".text", 512, 0x1000, 512, 512, 0x60000020)
+    struct.pack_into("<8sIIII12xI", image, table + 40, b".rsrc", 512, 0x2000, 512, 1024, 0x40000040)
+    image[512:512+len(app)] = app.encode("ascii")
+    strings = f"FileVersion\0\0{file}\0ProductVersion\0{product}\0".encode("utf-16le")
+    image[1024:1024+len(strings)] = strings
     return image
 
 
@@ -59,26 +80,54 @@ class PackageTests(unittest.TestCase):
         self.assertFalse(self.out.exists())
 
     def test_candidate_checks_actual_exe_and_notices_before_writing(self):
-        from importlib import import_module
-        from unittest.mock import patch
-        module = import_module("package-tokapen")
-        version = (module.ROOT / "TOKAPEN_VERSION").read_text().strip()
-        output = self.root / f"tokapen-{version}-windows-x64.zip"
+        output = self.root / f"tokapen-{VERSION}-windows-x64.zip"
         args = self.exe, output, self.root
         with patch("collect_licenses.generate", return_value=("text", [])) as generate:
             with self.assertRaises(ValueError):
-                module.candidate_notes(*args)
-            valid = binary() + version.encode() + version.encode("utf-16le")
+                MODULE.candidate_notes(*args)
+            valid = candidate_image()
             self.exe.write_bytes(valid)
-            self.assertEqual(module.candidate_notes(*args), "text")
+            self.assertEqual(MODULE.candidate_notes(*args), "text")
             generate.assert_called_once_with("x86_64-pc-windows-gnullvm")
             generate.return_value = ("incomplete", ["crate"])
             with self.assertRaises(ValueError):
-                module.candidate_notes(*args)
+                MODULE.candidate_notes(*args)
             generate.return_value = ("text", [])
             self.exe.write_bytes(valid + "/Users/example/".encode("utf-16le"))
             with self.assertRaises(ValueError):
-                module.candidate_notes(*args)
+                MODULE.candidate_notes(*args)
+
+    def assert_candidate_rejected(self, image):
+        output = self.root / f"tokapen-{VERSION}-windows-x64.zip"
+        self.exe.write_bytes(image)
+        with patch("collect_licenses.generate", return_value=("text", [])) as generate:
+            with self.assertRaises(ValueError):
+                MODULE.candidate_notes(self.exe, output, self.root)
+            generate.assert_not_called()
+
+    def test_candidate_does_not_accept_a_version_prefix(self):
+        for field in ("app", "file", "product"):
+            with self.subTest(field=field):
+                self.assert_candidate_rejected(candidate_image(**{field: VERSION + "0"}))
+        self.assert_candidate_rejected(candidate_image(app="1" + VERSION))
+
+    def test_candidate_requires_gui_stack_and_valid_section_bounds(self):
+        optional = 128 + 24
+        table = optional + 240
+        for name, offset, fmt, value in (
+            ("console", optional + 68, "<H", 3),
+            ("small stack", optional + 72, "<Q", 1024 * 1024),
+            ("no sections", 128 + 6, "<H", 0),
+            ("short optional header", 128 + 20, "<H", 64),
+            ("truncated section table", 128 + 6, "<H", 32),
+            ("section outside file", table + 20, "<I", 1536),
+            ("section over headers", table + 20, "<I", 0),
+            ("non-executable entry", optional + 16, "<I", 0x2000),
+        ):
+            with self.subTest(name=name):
+                image = candidate_image()
+                struct.pack_into(fmt, image, offset, value)
+                self.assert_candidate_rejected(image)
 
     def test_rejects_non_windows_wrong_machine_or_dll_as_app(self):
         for image in (b"text", binary(0x14C), binary(dll=True)):

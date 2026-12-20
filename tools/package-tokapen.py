@@ -45,6 +45,47 @@ def inputs(exe, dll_dir):
     return files
 
 
+def check_candidate_image(data, version):
+    """Check the LLVM-MinGW GUI layout after check_binary has identified an x64 PE32+."""
+    pe, = struct.unpack_from("<I", data, 60)
+    sections, optional_size = struct.unpack_from("<H12xH", data, pe + 6)
+    optional = pe + 24
+    table = optional + optional_size
+    headers_end = table + 40 * sections
+    if not 1 <= sections <= 96 or optional_size < 112 or headers_end > len(data):
+        raise ValueError("Missing or truncated PE section table.")
+    entry, = struct.unpack_from("<I", data, optional + 16)
+    subsystem, stack = struct.unpack_from("<H2xQ", data, optional + 68)
+    if subsystem != 2 or stack < 8 * 1024 * 1024:
+        raise ValueError("Expected a Windows GUI application with at least 8 MiB of stack.")
+
+    executable_entry = False
+    resources = b""
+    for offset in range(table, headers_end, 40):
+        name, rva, size, start, flags = struct.unpack_from("<8s4xIII12xI", data, offset)
+        if not size:
+            continue
+        if start < headers_end or start + size > len(data):
+            raise ValueError("Invalid PE section bounds.")
+        if flags & 0x20000000 and rva <= entry < rva + size:
+            executable_entry = True
+        if name.rstrip(b"\0") == b".rsrc":
+            resources = data[start:start + size]
+    if not executable_entry:
+        raise ValueError("Missing executable section at the entry point.")
+
+    # winresource aligns each string value to a DWORD after the UTF-16 key.
+    for key in ("FileVersion", "ProductVersion"):
+        field = (key + "\0").encode("utf-16le")
+        padding = -(6 + len(field)) % 4  # three WORDs precede the key
+        if field + bytes(padding) + (version + "\0").encode("utf-16le") not in resources:
+            raise ValueError("Windows version resource does not match the candidate.")
+    # Rust string literals can abut unrelated strings, so require numeric boundaries, not NULs.
+    matches = re.finditer(re.escape(version.encode("ascii")) + rb"(?![0-9.])", data)
+    if not any(data[m.start() - 1] not in b"0123456789." for m in matches):
+        raise ValueError("Application version does not match the candidate.")
+
+
 def candidate_notes(exe, output, dll_dir):
     """The public portable build is the native x64 LLVM-MinGW flavor only."""
     from collect_licenses import generate
@@ -55,8 +96,7 @@ def candidate_notes(exe, output, dll_dir):
     if not dll_dir or output.name != f"tokapen-{version}-windows-x64.zip":
         raise ValueError("Expected the candidate filename and the LLVM-MinGW runtime.")
     data = exe.read_bytes()
-    if version.encode("utf-16le") not in data or version.encode("ascii") not in data:
-        raise ValueError("Windows resource and application must both carry the candidate version.")
+    check_candidate_image(data, version)
     if any(prefix in data for path in ("/Users/", "/private/var/folders/", "C:\\Users\\")
            for prefix in (path.encode("utf-8"), path.encode("utf-16le"))):
         raise ValueError("Found a local build path. Check the path mappings.")
