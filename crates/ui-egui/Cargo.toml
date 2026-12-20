@@ -54,6 +54,8 @@ serde_json = { workspace = true }
 toml = { version = "1.1", default-features = false, features = ["std", "serde"] }
 log = { workspace = true }
 base64 = "0.23"
+# Identify the exact saved drawing across processes. Also used for Windows update leases.
+blake3 = { version = "1.8", default-features = false, features = ["pure"] }
 # Reading Contact Sheet II settings files (`contact_sheet_settings_file.rs`); already linked through photocraft-io.
 roxmltree = "0.21"
 unicode-normalization = "0.1"
@@ -77,8 +79,6 @@ sys-locale = "=0.3.2"
 rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# The update editors must derive the same lease names across builds. Already in Cargo.lock.
-blake3 = { version = "1.8", default-features = false, features = ["pure"] }
 winsafe = { version = "=0.0.29", default-features = false, features = ["kernel", "dxgi", "advapi", "user"] }
 # Share window on Windows (`dialogs/export_dialog.rs`, `share`). Pinned like winsafe above.
 robius-share = "=0.3.0"

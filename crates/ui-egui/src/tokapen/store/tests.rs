@@ -333,6 +333,7 @@ fn duplicating_saved_sheet_does_not_close_the_unsaved_adult_tab() {
     assert!(store.snapshot(copy).unwrap().layers[1].surface().unwrap().pixel(12, 12)[3] > 0.);
 }
 
+mod concurrent;
 mod copy;
 
 #[test]

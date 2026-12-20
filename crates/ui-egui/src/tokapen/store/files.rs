@@ -42,6 +42,50 @@ fn regular(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
 }
 
+// Keep one stable inode beside the atomically replaced document. Closing the handle
+// releases the OS lock even on a crash. Never remove it or wait on another window.
+pub(super) fn lock(root: &Path, dir: &Path) -> io::Result<fs::File> {
+    if !inside(root, dir) {
+        return Err(ErrorKind::InvalidInput.into());
+    }
+    let path = dir.join(".tokapen-write.lock");
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use winsafe::co;
+        options.share_mode((co::FILE_SHARE::READ | co::FILE_SHARE::WRITE).raw()).custom_flags(co::FILE_FLAG::OPEN_REPARSE_POINT.raw());
+    }
+    let file = options.open(&path)?;
+    let meta = file.metadata()?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & winsafe::co::FILE_ATTRIBUTE::REPARSE_POINT.raw() != 0 {
+            return Err(ErrorKind::InvalidData.into());
+        }
+    }
+    if !meta.is_file() || meta.len() != 0 || !regular(&path) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    file.try_lock()?;
+    Ok(file)
+}
+
+pub(super) fn current(dir: &Path) -> io::Result<Vec<u8>> {
+    let path = dir.join(MAIN);
+    if !regular(&path) {
+        return Err(ErrorKind::InvalidData.into());
+    }
+    read_file(&path)
+}
+
 pub(super) fn list(root: &Path) -> io::Result<Vec<Entry>> {
     if !root.try_exists()? {
         return Ok(Vec::new());
@@ -59,7 +103,7 @@ pub(super) fn list(root: &Path) -> io::Result<Vec<Entry>> {
             entries.push((
                 modified,
                 Entry {
-                    title: meta.title.chars().filter(|c| !c.is_control()).take(32).collect(),
+                    title: display_title(&meta.title),
                     created_ms: meta.created_ms.min(i64::MAX as u64) as i64,
                     star: meta.star,
                     dir,
@@ -111,17 +155,33 @@ fn metadata(dir: &Path) -> Metadata {
     Metadata { created_ms, ..Default::default() }
 }
 
-pub(super) fn annotate(dir: &Path, title: &str, star: bool) -> io::Result<()> {
-    let path = dir.join("meta.json");
-    match path.symlink_metadata() {
-        Ok(m) if m.is_file() => (),
-        Err(e) if e.kind() == ErrorKind::NotFound => (),
+fn display_title(title: &str) -> String {
+    title.chars().filter(|c| !c.is_control()).take(32).collect()
+}
+
+pub(super) fn annotate(entry: &mut Entry, title: &str, star: bool) -> io::Result<()> {
+    let path = entry.dir.join("meta.json");
+    let mut meta: Metadata = match path.symlink_metadata() {
+        Ok(m) if m.is_file() => serde_json::from_slice(&read_file_limited(&path, 4096)?)?,
+        Err(e) if e.kind() == ErrorKind::NotFound => metadata(&entry.dir),
         _ => return Err(ErrorKind::InvalidData.into()),
+    };
+    // A card contains both values. Apply only the fields this window edited,
+    // and refuse a simultaneous rename instead of discarding another title.
+    if title != entry.title {
+        let current = display_title(&meta.title);
+        if current != entry.title && current != title {
+            return Err(ErrorKind::InvalidData.into());
+        }
+        meta.title = title.to_owned();
     }
-    let mut meta = metadata(dir);
-    meta.title = title.to_owned();
-    meta.star = star;
-    write(&path, &serde_json::to_vec(&meta)?)
+    if star != entry.star {
+        meta.star = star;
+    }
+    write(&path, &serde_json::to_vec(&meta)?)?;
+    entry.title = display_title(&meta.title);
+    entry.star = meta.star;
+    Ok(())
 }
 
 fn thumbnail(dir: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -199,7 +259,7 @@ pub(super) fn latest(dir: &Path, read: impl Fn(&Path) -> io::Result<Vec<u8>>, re
     Err(failure)
 }
 
-pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
+pub(super) fn restore(dir: &Path) -> io::Result<(photocraft_doc::Document, blake3::Hash)> {
     let path = dir.join(MAIN);
     let (candidate, bytes, doc) = latest(dir, read_file, false).map_err(|failure| match failure {
         Failure::Unreadable => ErrorKind::PermissionDenied,
@@ -224,5 +284,5 @@ pub(super) fn restore(dir: &Path) -> io::Result<photocraft_doc::Document> {
         write(&path, &bytes)?;
         write(&dir.join("thumb.png"), &preview)?;
     }
-    Ok(doc)
+    Ok((doc, blake3::hash(&bytes)))
 }
