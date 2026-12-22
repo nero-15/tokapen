@@ -2,6 +2,12 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-22　WIN-01　追加分の統合
+
+[先の統合](https://github.com/nero-15/tokapen/commit/6399ecfdb4dd6abc93490df8ddc3831b6fff53df)に続き、[PhotoCraft 6c3c8d2846](https://github.com/storytold/photocraft/commit/6c3c8d284690aa04b71df2b79a785ca617825fdd) までの101コミットを競合なく追加した。今回の合計は1,236件。依存の固定版、起動時の制限、保存先、署名・配布設定は変わらない。
+
+- 初見操作と保守の両面で、写真の向きと非表示ツールのショートカットに関する既存設定が維持されることを確認した。通常検査 `python3 -B tools/tokapen_harness.py verify` は終了値0。Windows 実機と Mac の実プリンターでの確認は引き続き[実機チェック](../verification/README.md)で扱う。
+
 ## 2026-12-22　WIN-01　PhotoCraft の更新と通常起動の分離
 
 [PhotoCraft の統合点](https://github.com/storytold/photocraft/commit/e6f149831461d5fff3a09249df5351d24284a0cc) までの1,135コミットを取り込み、8ファイルの競合を解消した。子ども画面には編集用のタスクバーを出さず、スタジオでは表示中のガイドへの吸着とパス移動時のロック判定を両立した。上流で廃止された被写体選択用の共有モデル連携を削除した。

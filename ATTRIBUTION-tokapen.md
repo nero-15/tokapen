@@ -6,7 +6,7 @@
 
 [PhotoCraft の分岐元](https://github.com/storytold/photocraft/commit/85bd4c8947ae0dcaa06496c4905567deff99a659) のライセンス、NOTICE、ATTRIBUTION.md、個別素材の条件を保持する。上流用の商標画像は削除し、[利用条件](docs/brand/LICENSE-brand.txt)を残した。tokapen は独立したプロジェクトで、上流の公式配布ではない。
 
-[PhotoCraft の統合版](https://github.com/storytold/photocraft/commit/e6f149831461d5fff3a09249df5351d24284a0cc) は、エージェントの接続設定に [craft-ai-agents](https://github.com/storytold/craft-ai-integrations/tree/d94a3593adcff504eaaad9e5aee4c84fd2f07a72/crates/app/ai-agents)（MIT または Apache-2.0）を使っています。tokapen では通常起動時にエージェント接続を有効にしません。被写体選択と背景除去は内蔵処理を使い、モデルの重みは同梱しません。
+[PhotoCraft の統合版](https://github.com/storytold/photocraft/commit/6c3c8d284690aa04b71df2b79a785ca617825fdd) は、エージェントの接続設定に [craft-ai-agents](https://github.com/storytold/craft-ai-integrations/tree/d94a3593adcff504eaaad9e5aee4c84fd2f07a72/crates/app/ai-agents)（MIT または Apache-2.0）を使っています。tokapen では通常起動時にエージェント接続を有効にしません。被写体選択と背景除去は内蔵処理を使い、モデルの重みは同梱しません。
 
 翻訳は [craft-i18n のカタログと訳者一覧](https://github.com/storytold/craft-i18n/blob/e56d26244bbac099bfd42e23fb12f78a4be418a7/ATTRIBUTION.md) を参照。[MIT 条件](licenses/craft-i18n/LICENSE-MIT)を配布物に含める。
 
