@@ -13,6 +13,7 @@ from package_notices import NOTICES
 
 
 ROOT = Path(__file__).resolve().parents[1]
+WINDOWS_EXE = "tokapen.exe"
 
 
 def check_binary(path, dll):
@@ -28,7 +29,7 @@ def check_binary(path, dll):
 
 def inputs(exe, dll_dir):
     files = {name: ROOT / name for name in NOTICES}
-    files["photocraft.exe"] = exe
+    files[WINDOWS_EXE] = exe
     files["はじめに.txt"] = ROOT / "docs/manual/README.md"
     files["おとなのかたへ.txt"] = ROOT / "docs/manual/windows.md"
     if dll_dir:
@@ -75,11 +76,13 @@ def check_candidate_image(data, version):
         raise ValueError("Missing executable section at the entry point.")
 
     # winresource aligns each string value to a DWORD after the UTF-16 key.
-    for key in ("FileVersion", "ProductVersion"):
+    fields = {"FileVersion": version, "ProductVersion": version,
+              "OriginalFilename": WINDOWS_EXE, "ProductName": "tokapen"}
+    for key, expected in fields.items():
         field = (key + "\0").encode("utf-16le")
         padding = -(6 + len(field)) % 4  # three WORDs precede the key
-        if field + bytes(padding) + (version + "\0").encode("utf-16le") not in resources:
-            raise ValueError("Windows version resource does not match the candidate.")
+        if field + bytes(padding) + (expected + "\0").encode("utf-16le") not in resources:
+            raise ValueError(f"Windows {key} does not match the candidate.")
     # Rust string literals can abut unrelated strings, so require numeric boundaries, not NULs.
     matches = re.finditer(re.escape(version.encode("ascii")) + rb"(?![0-9.])", data)
     if not any(data[m.start() - 1] not in b"0123456789." for m in matches):

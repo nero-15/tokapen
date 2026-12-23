@@ -36,6 +36,8 @@ python3 -B tools/package-tokapen.py --candidate --exe target/winbuild/x86_64-pc-
 (cd target && shasum -a 256 -c "$archive.sha256" && unzip -tq "$archive")
 ```
 
+Cargo の出力名は上流と同じ `photocraft.exe`。rc.2 から ZIP 内の起動ファイルは `tokapen/tokapen.exe` のみとし、エクスプローラーの「元のファイル名」も `tokapen.exe` と照合する。手元に残っている旧名のリソースのバイナリはビルドし直す。
+
 配布前に exe と DLL の依存先、埋め込みパス、ライセンス、秘密情報の検査を行う。Windows 上での起動、印刷、ペンタブレットの確認は別途必要。
 
 `--candidate` は製品の版と固定された依存関係を照合し、ライセンス表示を `THIRD-PARTY.txt` に集約する。依存の収録元は [収集ツール](../../tools/collect_licenses.py)を参照する。通常依存から本文を確認できない場合は出典を照合し `licenses/rust/<名前>-<版>/` に原文と出典を補う。収録件数は法的な判断を代替しない。公開時には検証版を明記して ZIP と SHA-256 のみを添付する。

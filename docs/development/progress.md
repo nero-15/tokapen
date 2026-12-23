@@ -2,6 +2,13 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-23　PKG-01　Windows の起動名を tokapen.exe に統一
+
+rc.2 から Windows 用 ZIP の起動ファイルを `tokapen/tokapen.exe` に変更。エクスプローラーの「元のファイル名」と同梱の手順もそろえた。作品と設定の保存先、Cargo のターゲット名、公開済みの rc.1 は変更していない。
+
+- 配布名と製品情報の不一致を合成データで再現。修正後はパッケージ試験8件と Windows の起動検査用ワークフローの構文検査に合格した。
+- 次は[Windows の手順](build-windows.md)で確定したコミットから作り、展開後の名前と製品情報を照合する。公開版の起動検査は引き続き rc.1 固定。rc.2 の公開時に版・コミット・SHA-256 を更新し、[実機チェック](../verification/README.md)も別途行う。
+
 ## 2026-12-23　WIN-01　PhotoCraft の統合とスタジオの配色
 
 [PhotoCraft 6c095702ae](https://github.com/storytold/photocraft/commit/6c095702aebebef740e6b9dd47acad95cfb33322) までの813コミットを取り込み、8ファイルの競合を解消した。非表示ガイドへの吸着を防ぎ、移動中のピクセルやレイヤーに追従するスライスを吸着先から外した。更新状態の問い合わせは通信せず、更新機能が無効であることを返す。

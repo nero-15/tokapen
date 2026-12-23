@@ -35,12 +35,15 @@ jobs:
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ZIP_SHA256) { throw 'ZIP digest mismatch' }
           Expand-Archive -LiteralPath $zip -DestinationPath '検証用 フォルダー'
           Set-Location -LiteralPath '検証用 フォルダー\tokapen'
-          foreach ($name in 'photocraft.exe','portable.txt','libc++.dll','libunwind.dll','libwinpthread-1.dll',
+          # Only the previously published rc.1 uses the upstream executable name.
+          $entry = if ($env:VERSION -ceq '1.0.0-rc.1') { 'photocraft.exe' } else { 'tokapen.exe' }
+          "TOKAPEN_EXE=$entry" >> $env:GITHUB_ENV
+          foreach ($name in $entry,'portable.txt','libc++.dll','libunwind.dll','libwinpthread-1.dll',
                             'はじめに.txt','おとなのかたへ.txt','NOTICE','LICENSE-MIT','THIRD-PARTY.txt') {
             if ((Get-Item -LiteralPath $name).Length -le 0) { throw "Empty file: $name" }
           }
-          $v = (Get-Item -LiteralPath 'photocraft.exe').VersionInfo
-          if ($v.ProductName -cne 'tokapen' -or $v.OriginalFilename -cne 'photocraft.exe' -or
+          $v = (Get-Item -LiteralPath $entry).VersionInfo
+          if ($v.ProductName -cne 'tokapen' -or $v.OriginalFilename -cne $entry -or
               $v.ProductVersion -cne $env:VERSION -or $v.FileVersion -cne $env:VERSION) {
             throw 'Wrong Explorer version information'
           }
@@ -48,7 +51,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $exe = (Resolve-Path '検証用 フォルダー\tokapen\photocraft.exe').Path
+          $exe = (Resolve-Path -LiteralPath "検証用 フォルダー\tokapen\$env:TOKAPEN_EXE").Path
           $env:TOKAPEN_CONFIG_DIR = Join-Path $env:RUNNER_TEMP '独立 テスト'
           New-Item -ItemType Directory -Path $env:TOKAPEN_CONFIG_DIR | Out-Null
           $stdout = Join-Path $env:RUNNER_TEMP 'version.txt'

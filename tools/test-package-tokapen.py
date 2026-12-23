@@ -24,8 +24,8 @@ def binary(machine=0x8664, dll=False):
     return image
 
 
-def candidate_image(app=VERSION, file=VERSION, product=VERSION):
-    """Synthetic PE32+ layout, two sections and the two winresource version strings."""
+def candidate_image(app=VERSION, file=VERSION, product=VERSION, original="tokapen.exe", name="tokapen"):
+    """Synthetic PE32+ layout, two sections and winresource identity fields."""
     image = binary() + bytearray(1024)
     struct.pack_into("<H", image, 128 + 6, 2)
     struct.pack_into("<H", image, 128 + 20, 240)
@@ -36,7 +36,8 @@ def candidate_image(app=VERSION, file=VERSION, product=VERSION):
     struct.pack_into("<8sIIII12xI", image, table, b".text", 512, 0x1000, 512, 512, 0x60000020)
     struct.pack_into("<8sIIII12xI", image, table + 40, b".rsrc", 512, 0x2000, 512, 1024, 0x40000040)
     image[512:512+len(app)] = app.encode("ascii")
-    strings = f"FileVersion\0\0{file}\0ProductVersion\0{product}\0".encode("utf-16le")
+    strings = (f"FileVersion\0\0{file}\0ProductVersion\0{product}\0"
+               f"OriginalFilename\0{original}\0ProductName\0\0{name}\0").encode("utf-16le")
     image[1024:1024+len(strings)] = strings
     return image
 
@@ -63,7 +64,11 @@ class PackageTests(unittest.TestCase):
             for file in ("crates/ui-egui/src/LICENSE-solarized.txt", "licenses/jpeg-encoder-0.7.1/LICENSE-IJG",
                          "licenses/jpeg-encoder-0.7.1/SIMD-NOTICE.txt", "licenses/jpeg-encoder-0.7.1/IJG-NOTICE.txt"):
                 self.assertTrue(archive.read("tokapen/" + file))
-            self.assertEqual(archive.read("tokapen/photocraft.exe"), binary())
+            self.assertEqual([name for name in archive.namelist() if name.lower().endswith(".exe")],
+                             ["tokapen/tokapen.exe"])
+            self.assertEqual(archive.read("tokapen/tokapen.exe"), binary())
+            instructions = archive.read("tokapen/おとなのかたへ.txt").decode("utf-8-sig")
+            self.assertIn("tokapen.exe", instructions)
             guide = archive.read("tokapen/はじめに.txt").decode("utf-8-sig")
             self.assertIn("おとなのかたへ.txt", guide)
             self.assertNotIn("<img", guide)
@@ -104,6 +109,12 @@ class PackageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 MODULE.candidate_notes(self.exe, output, self.root)
             generate.assert_not_called()
+
+    def test_candidate_requires_tokapen_identity(self):
+        for original in ("photocraft.exe", "tokapen.exe.bak"):
+            with self.subTest(original=original):
+                self.assert_candidate_rejected(candidate_image(original=original))
+        self.assert_candidate_rejected(candidate_image(name="PhotoCraft"))
 
     def test_candidate_does_not_accept_a_version_prefix(self):
         for field in ("app", "file", "product"):

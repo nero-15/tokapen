@@ -75,14 +75,14 @@ fn main() {
         Ok("gnu") => println!("cargo:rustc-link-arg-bins=-Wl,--stack,{MAIN_STACK}"),
         _ => {}
     }
-    // tokapen: retain the executable name and upstream copyright.
+    // tokapen: use the distributed filename in Explorer and retain the upstream copyright.
     let mut res = winresource::WindowsResource::new();
     res.set_icon(build_channel::windows_icon_path(nightly))
         .set("ProductName", if nightly { "tokapen Nightly" } else { "tokapen" })
         .set("FileDescription", if nightly { "tokapen Nightly image editor" } else { "tokapen image editor" })
         .set("CompanyName", "tokapen contributors")
         .set("LegalCopyright", "Copyright (c) the PhotoCraft and tokapen authors. MIT OR Apache-2.0.")
-        .set("OriginalFilename", "photocraft.exe")
+        .set("OriginalFilename", "tokapen.exe")
         .set("InternalName", "tokapen");
     // tokapen: keep Explorer's product and file versions aligned with the packaged GUI.
     println!("cargo:rerun-if-env-changed=PHOTOCRAFT_OVERRIDE_VERSION");
