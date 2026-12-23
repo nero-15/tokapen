@@ -2,6 +2,10 @@
 
 [文書一覧](../README.md) · [マイルストーン](milestones.md) · [以前の検証版の記録](history.md)
 
+## 2026-12-23　DOC-01　README の入口を整理
+
+[README](../../README.md) の見出しはロゴだけにし、代替テキストに製品名を残した。Windows の公開 ZIP と Mac のビルド手順を分け、写真・絵本・印刷などの操作を一覧にした。リンクと画像の参照を確認し、配布物と利用条件は変更していない。
+
 ## 2026-12-22　WIN-01　追加分の統合
 
 [先の統合](https://github.com/nero-15/tokapen/commit/6399ecfdb4dd6abc93490df8ddc3831b6fff53df)に続き、[PhotoCraft 6c3c8d2846](https://github.com/storytold/photocraft/commit/6c3c8d284690aa04b71df2b79a785ca617825fdd) までの101コミットを競合なく追加した。今回の合計は1,236件。依存の固定版、起動時の制限、保存先、署名・配布設定は変わらない。
