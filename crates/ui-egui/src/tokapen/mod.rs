@@ -83,7 +83,7 @@ pub(crate) struct State {
     kit: Kit,
     error: Option<String>,
     keys: Vec<input::Edit>,
-    fullscreen: bool,
+    child_window_ready: bool,
 }
 
 impl PhotocraftApp {
@@ -109,7 +109,7 @@ impl PhotocraftApp {
             fill: None,
             error: None,
             keys: Vec::new(),
-            fullscreen: false,
+            child_window_ready: false,
         }));
     }
 }

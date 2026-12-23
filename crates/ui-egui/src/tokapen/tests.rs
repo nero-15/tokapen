@@ -478,6 +478,28 @@ fn dismissing_a_message_does_not_paint_or_fill_the_paper() {
 }
 
 #[test]
+fn child_window_close_saves_the_last_stroke_before_allowing_exit() {
+    use craft::ui::shell::embed::CloseDecision;
+    let (mut app, _dir) = start();
+    let mut state = app.tokapen.take().unwrap();
+    app.run("file.new", json!({"width":64,"height":48,"background":"white"})).unwrap();
+    app.run("layer.new.layer", json!({"name":"おえかき"})).unwrap();
+    state.resume(&mut app).unwrap();
+    let pixels = |a: &PhotocraftApp| photocraft_io::pcraft_full_composite(&a.session.active().unwrap().doc).unwrap().pixels;
+    let blank = pixels(&app);
+    app.run("paint.stroke", json!({"points":[[8,8,1],[24,24,1]],"size":6,"color":"#ff0000"})).unwrap();
+    let expected = pixels(&app);
+    assert_ne!(expected, blank);
+    assert!(app.session.active().unwrap().is_dirty());
+    assert_eq!(state.close_requested(&mut app), CloseDecision::Close);
+    state.store.refresh().unwrap();
+    let folder = state.store.entries[0].dir.clone();
+    app.session.close(0);
+    assert!(state.store.open(&mut app, &folder).unwrap());
+    assert_eq!(pixels(&app), expected);
+}
+
+#[test]
 fn home_cannot_discard_unsaved_work_when_the_profile_is_unavailable() {
     let (mut app, _dir) = start();
     let mut state = app.tokapen.take().unwrap();
@@ -486,6 +508,7 @@ fn home_cannot_discard_unsaved_work_when_the_profile_is_unavailable() {
     let id = app.session.active().unwrap().doc.id;
     state.store = store::Store::at(Default::default());
     assert!(state.go_home(&mut app).is_err());
+    assert_eq!(state.close_requested(&mut app), craft::ui::shell::embed::CloseDecision::Hold);
     assert!(matches!(state.scene, Scene::Drawing));
     let st = app.session.active().unwrap();
     assert!(st.history.can_undo() && st.is_dirty());

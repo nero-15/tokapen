@@ -14,7 +14,7 @@
 
 ## 次に進める順序
 
-[公開版 rc.1](https://github.com/nero-15/tokapen/releases/tag/v1.0.0-rc.1) は [Windows Server 2025 の通常起動と互換モード](https://github.com/nero-15/tokapen/actions/runs/50643311525)で起動・応答・終了まで合格した。保存競合を保護する開発版 rc.2 は別に検証する。[ホームから出力までの更新](../product/studio/README.md)は、[合成作品の検証](progress.md)と実機試験を分けて追う。
+[公開版 rc.1](https://github.com/nero-15/tokapen/releases/tag/v1.0.0-rc.1) は [Windows Server 2025 の通常起動と互換モード](https://github.com/nero-15/tokapen/actions/runs/50643311525)で起動・応答・終了まで合格した。[rc.2](https://github.com/nero-15/tokapen/releases/tag/v1.0.0-rc.2) では保存競合を保護し、Mac 用の検証版を追加した。Windows 版 rc.3 では標準タイトルバーと終了時の保存を検証する。[ホームから出力までの更新](../product/studio/README.md)は、[合成作品の検証](progress.md)と実機試験を分けて追う。
 
 1. [WIN-01](../specs/foundation/requirements.md) で元にした PhotoCraft と tokapen の版を区別し、Windows でビルドと起動を確認する。
 2. [大人向け手順](../manual/windows.md)でペンとマウス、保存・復旧、A4 の印刷を試す。試験用の作品だけを使う。

@@ -3,6 +3,8 @@
 //! the tokapen icon on them and Wayland compositors' window rules can match them (Hyprland's
 //! `class:`, #6697). Without one the app id is empty.
 
+use craft::window::policy::{Decision, Frame, Os};
+
 /// tokapen: distinct from the upstream app even when both are running.
 pub const APP_ID: &str = "io.github.nero15.tokapen";
 /// tokapen: the Flatpak ID shared with the launch profile, distinct from the native window ID.
@@ -79,6 +81,20 @@ pub fn stable_services_allowed() -> bool {
     stable_services_for(identity())
 }
 
+/// Keep the native viewport and the studio runtime on the same frame for the whole session.
+/// The child canvas skips the studio shell that normally draws integrated captions.
+pub fn launch_frame(mut decision: Decision, os: Os, child_launch: bool) -> Decision {
+    if child_launch && os == Os::Windows {
+        decision.frame = Frame::Native;
+        decision.overridden = Some(false);
+    }
+    decision
+}
+
+pub(crate) fn child_fullscreen(os: Os) -> bool {
+    os != Os::Windows
+}
+
 /// A builder for an extra OS window, carrying [`APP_ID`].
 pub fn builder() -> egui::ViewportBuilder {
     egui::ViewportBuilder::default().with_app_id(app_id())
@@ -86,6 +102,29 @@ pub fn builder() -> egui::ViewportBuilder {
 
 #[cfg(test)]
 mod tests {
+    use craft::window::policy::{self, Backend, Desktop, DesktopKind, Frame, Os, Runtime, TitleBarPref, WindowKind};
+
+    #[test]
+    fn tokapen_windows_child_keeps_native_controls_even_with_a_custom_frame_override() {
+        let desktop = Desktop { kind: DesktopKind::Other, ssd: None, gtk_theme: None, icon_theme: None };
+        for forced in [None, Some("app")] {
+            let decision = policy::decide(Os::Windows, Runtime::Native, Backend::from_env(), &desktop, WindowKind::Main, TitleBarPref::Integrated, forced);
+            assert!(matches!(decision.frame, Frame::Integrated(_)));
+            assert_eq!(super::launch_frame(decision.clone(), Os::Windows, false), decision);
+            let child = super::launch_frame(decision, Os::Windows, true);
+            assert_eq!(child.frame, Frame::Native);
+            assert_eq!(child.overridden, Some(false));
+            assert_eq!(policy::apply(Default::default(), &child.frame).decorations, Some(true));
+        }
+    }
+
+    #[test]
+    fn tokapen_windows_keeps_the_title_bar_on_each_child_entry() {
+        assert!(!super::child_fullscreen(Os::Windows));
+        assert!(super::child_fullscreen(Os::Mac));
+        assert!(super::child_fullscreen(Os::Linux));
+    }
+
     #[test]
     fn extra_windows_carry_the_app_id() {
         assert_eq!(super::builder().app_id.as_deref(), Some("io.github.nero15.tokapen"));

@@ -696,6 +696,8 @@ fn main() -> eframe::Result {
     // Who draws the window frame, decided once: the viewport below and the runtime's root frame both follow it.
     // `PHOTOCRAFT_TITLEBAR`, `PHOTOCRAFT_CAPTION_STYLE` and `PHOTOCRAFT_CAPTION_LAYOUT` are read by the decision.
     let decision = window_policy::decide_for(Prefix::new("PHOTOCRAFT"), Backend::from_env(), title_bar_pref(prefs));
+    // tokapen: the child UI needs OS caption buttons even if the studio prefers its own.
+    let decision = os_window::launch_frame(decision, window_policy::Os::current(), child_launch);
     let integrated_frame = matches!(decision.frame, Frame::Integrated(_));
     let mut options = native_options(&decision.frame);
     if child_launch {
@@ -714,6 +716,10 @@ fn main() -> eframe::Result {
     // Centre only the first window: eframe centres after restoring the saved position, so a
     // window closed on another monitor reopened in the middle of the main one (#4826).
     options.centered = !ui_state::has_saved_position(options.persistence_path.as_deref());
+    // tokapen: use the work area on first launch, then respect the user's saved size.
+    if cfg!(windows) && child_launch && options.centered {
+        options.viewport = options.viewport.with_maximized(true);
+    }
     // Crash-safe GPU startup (#4): pick the backend (a marker left by a start that died in the
     // driver moves to a safer one), and lock this start's marker until the first frames render.
     let t_sentinel = std::time::Instant::now();

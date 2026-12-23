@@ -94,7 +94,7 @@ impl State {
         self.studio.page = Default::default();
         self.collage = Default::default();
         app.child_canvas = true;
-        self.fullscreen = false;
+        self.child_window_ready = false;
         self.error = None;
         self.keys.clear();
         // An adult dialog must not own the pen when its UI is no longer visible.
@@ -131,13 +131,15 @@ pub(crate) fn logic(app: &mut PhotocraftApp, ctx: &Context) -> bool {
     }
     state.update_photo(app, ctx);
     if app.child_canvas {
-        if !state.fullscreen {
+        if !state.child_window_ready {
             // The child view skips the studio shell that normally maintains the OS title.
             // Use the same host so returning to the same tab restores its title too.
             let title = crate::os_window::name_for(crate::os_window::identity());
             WindowHost::of(ctx).act(egui::ViewportId::ROOT, WindowAction::SetTitle(title.into()));
-            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(true));
-            state.fullscreen = true;
+            // Clear a studio full-screen mode on Windows without resizing on focus.
+            let fullscreen = crate::os_window::child_fullscreen(crate::window_policy::Os::current());
+            ctx.send_viewport_cmd(ViewportCommand::Fullscreen(fullscreen));
+            state.child_window_ready = true;
         }
         embed::logic(ctx, || state.close_requested(app));
     }

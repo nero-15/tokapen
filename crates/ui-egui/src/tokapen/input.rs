@@ -146,7 +146,7 @@ pub(crate) fn filter(app: &mut PhotocraftApp, input: &mut egui::RawInput) -> boo
                 true
             }
             Event::WindowFocused(true) => {
-                state.fullscreen = false;
+                state.child_window_ready = false;
                 true
             }
             Event::WindowFocused(false) => {

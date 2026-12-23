@@ -16,6 +16,8 @@
 
 ## WIN-01
 
+- [ ] Windows で rc.3 の右上のウィンドウ操作と正常終了を通常・互換モードで検証する。
+
 - [x] 公開された ZIP を新しい Windows x64 環境で照合し、[互換モードでの起動と正常終了](https://github.com/nero-15/tokapen/actions/runs/50642907849)を確認した。
 - [x] [通常起動とポータブル設定](https://github.com/nero-15/tokapen/actions/runs/50643311525)でも確認した。利用先 PC の試験は別に行う。
 

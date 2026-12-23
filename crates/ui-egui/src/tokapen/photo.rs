@@ -237,7 +237,7 @@ impl State {
         self.adult_menu.status = Some("コピーできませんでした。空き容量をご確認ください。");
         if self.adopt_photo(app, *doc, Some(job.source.id)).is_ok() {
             self.adult_menu.status = None;
-            self.fullscreen = false;
+            self.child_window_ready = false;
             app.child_canvas = true;
             ctx.request_repaint();
         }

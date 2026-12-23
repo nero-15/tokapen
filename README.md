@@ -18,13 +18,17 @@
 
 | 環境 | 入手方法 | ガイド |
 | --- | --- | --- |
-| Windows x64 | [検証版 rc.1 の ZIP（約119 MiB・未署名）](https://github.com/nero-15/tokapen/releases/download/v1.0.0-rc.1/tokapen-1.0.0-rc.1-windows-x64.zip) · [SHA-256](https://github.com/nero-15/tokapen/releases/download/v1.0.0-rc.1/tokapen-1.0.0-rc.1-windows-x64.zip.sha256) | [rc.1 の照合と起動](https://github.com/nero-15/tokapen/blob/v1.0.0-rc.1/docs/manual/windows.md) |
-| macOS | [手元の Mac でビルド](docs/development/build-macos.md)（配布用アプリは未公開） | [Mac での使い方](docs/manual/mac.md) |
+| Windows x64 | [Windows 用 ZIP と SHA-256](https://github.com/nero-15/tokapen/releases) | [照合と起動](docs/manual/windows.md) |
+| Mac（Apple Silicon） | [rc.2 の ZIP と SHA-256](https://github.com/nero-15/tokapen/releases/tag/v1.0.0-rc.2) | [Mac での使い方](docs/manual/mac.md) |
 
 > [!WARNING]
-> **Windows 版 rc.1 の起動中は、別の tokapen を開かないでください。** 同じ作品を編集すると、後の保存で先に描いた内容が消えるおそれがあります。競合した絵を別作品に残す機能は開発版 rc.2 で追加しました。
+> Windows 版は未署名です。Mac 版はアドホック署名のみで、Apple の公証を受けていません。OS が起動を止めた場合は保護設定を変えず、使用を中止してください。
 
-Windows では SHA-256 を照合し、ZIP を新しいフォルダにすべて展開します。**rc.2 以降は `tokapen/tokapen.exe`** を開きます。上のリンクから入手できる rc.1 の起動ファイルは `tokapen/photocraft.exe` です。インストールや管理者権限は不要です。保護機能で起動が止まったら使用を中止してください。[GitHub Releases](https://github.com/nero-15/tokapen/releases) の「Source code」には実行ファイルが含まれません。
+**Windows**　「Assets」から `windows-x64.zip` と同名の `.zip.sha256` を入手し、照合後に新しいフォルダーへすべて展開します。`tokapen/tokapen.exe` を開いてください。rc.3 から「広く描く」でも右上の × で閉じられます。旧版では Alt + F4 で終了できます。
+
+**Mac**　「Assets」から `macos-arm64.zip` と同名の `.zip.sha256` を入手します。照合後、展開したフォルダの `tokapen.app` をアプリケーションフォルダにコピーします。
+
+旧版を使っていた方は、先にアプリを終了して作品をバックアップしてください。旧版と同時に起動しないでください。「Source code」は開発用です。
 
 ## 最初の一枚を描く
 
