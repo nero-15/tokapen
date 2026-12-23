@@ -29,6 +29,7 @@ next to them.
 | `assets/icons/arrange-{tile-all-vertically,tile-all-horizontally,two-up-horizontal,two-up-vertical,three-up-horizontal,three-up-vertical,three-up-stacked,four-up,six-up,consolidate-all-to-tabs}.svg` | Window › Arrange layout glyphs: a window outline split into the panes each entry lays out (columns, rows, the n-up splits, and one window with a tab row for Consolidate All to Tabs), drawn on Lucide's 24 px grid and stroke | PhotoCraft contributors | Original work | MIT OR Apache-2.0 |
 | `assets/icons/selection-brush.svg` | Selection Brush tool glyph: a brush handle and round tip over a dashed arc for the selection it paints, drawn on the 24 px grid and stroke of the other tool icons | PhotoCraft contributors | Original work | MIT OR Apache-2.0 |
 | `assets/icons/history-brush.svg` | History Brush tool glyph: Lucide `brush` plus counter-clockwise history rewind arrow | Lucide Icons and Contributors; arrow by PhotoCraft contributors | Derived from <https://github.com/lucide-icons/lucide> `icons/brush.svg` | ISC, [`assets/icons/LICENSE-lucide.txt`](assets/icons/LICENSE-lucide.txt) |
+| `assets/icons/type-dynamic.svg` | Dynamic Text toggle: a serif T beside a lightning bolt, drawn on Lucide's 24 px grid and stroke | PhotoCraft contributors | Original work | MIT OR Apache-2.0 |
 | `assets/icons/type-orientation-vertical.svg` | Type options bar orientation toggle: the caret of vertical writing, a horizontal bar with a serif cap at each end, drawn on Lucide's 24 px grid and stroke | PhotoCraft contributors | Original work | MIT OR Apache-2.0 |
 | `assets/dict/en_US-scowl-50.txt.gz` | English word list for Check Spelling (SCOWL 2020.12.07, size 50, en_US; 72,403 words) | Kevin Atkinson and the SCOWL contributors | <http://wordlist.aspell.net/> | SCOWL license (permissive, keep the notice), [`assets/dict/LICENSE-SCOWL.txt`](assets/dict/LICENSE-SCOWL.txt), which also has the build recipe |
 | `assets/dict/de_DE-morphy-1.2.4.txt.gz` | German morphology word list for Check Spelling (german-pos-dict 1.2.4; complete distinct surface forms, with lemma-first suggestion priority) | Daniel Naber and contributors; Morphy (Wolfgang Lezius), korrekturen.de and LanguageTool contributors | [german-pos-dict](https://github.com/languagetool-org/german-pos-dict/tree/a0d7adc94c13c0532e087b839159452663f7ea93); exported to priority-TAB-literal-form TSV, retaining historical spellings | CC-BY-SA-4.0, [`assets/dict/LICENSE-DE-MORPHY.txt`](assets/dict/LICENSE-DE-MORPHY.txt), including source and transformation notice |
@@ -143,14 +144,14 @@ Shape Tools changes from that branch are not included.
 ## Assets bundled by the PDF reader dependency (craft-pdf)
 
 tokapen imports PDF pages through `craft-pdf`, pinned to the craft-libs revision
-`38719a0d79162411776ddf5944e1c278b57c1863`. The reader uses vendored Hayro and the `hayro-cmap` crate from crates.io.
+`0352075f0a8acbd2e88290c6036838079dc6b6ea`. The reader uses vendored Hayro and the `hayro-cmap` crate from crates.io.
 The assets below ship inside the dependencies. PDFium is no longer used or shipped.
 The original [NOTICE](NOTICE) records earlier craft-libs and hayro-cmap versions.
 
 | Crate / file | Author | Source | Licence | Use |
 | --- | --- | --- | --- | --- |
-| `hayro-interpret 0.7.0 / assets/Foxit*.pfb` (14 standard-14 font files) | Foxit Software Inc. / PDFium Authors | <https://github.com/storytold/craft-libs/tree/38719a0d79162411776ddf5944e1c278b57c1863/vendor/hayro-interpret/assets> | BSD-3-Clause | Renders non-embedded standard-14 PDF fonts |
-| `hayro-interpret 0.7.0 / assets/CGATS001Compat-v2-micro.icc` | Clinton Ingram (saucecontrol/Compact-ICC-Profiles) | <https://github.com/storytold/craft-libs/tree/38719a0d79162411776ddf5944e1c278b57c1863/vendor/hayro-interpret/assets> | CC0-1.0 | Default CMYK colour conversion |
+| `hayro-interpret 0.7.0 / assets/Foxit*.pfb` (14 standard-14 font files) | Foxit Software Inc. / PDFium Authors | <https://github.com/storytold/craft-libs/tree/0352075f0a8acbd2e88290c6036838079dc6b6ea/vendor/hayro-interpret/assets> | BSD-3-Clause | Renders non-embedded standard-14 PDF fonts |
+| `hayro-interpret 0.7.0 / assets/CGATS001Compat-v2-micro.icc` | Clinton Ingram (saucecontrol/Compact-ICC-Profiles) | <https://github.com/storytold/craft-libs/tree/0352075f0a8acbd2e88290c6036838079dc6b6ea/vendor/hayro-interpret/assets> | CC0-1.0 | Default CMYK colour conversion |
 | `hayro-cmap 0.1.1 / assets/cmaps.brotli` | Adobe | <https://docs.rs/crate/hayro-cmap/0.1.1/source/assets/> | BSD-3-Clause | Character-code mapping for CJK PDFs |
 
 ## Code dependency notices

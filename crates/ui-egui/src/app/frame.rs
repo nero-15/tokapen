@@ -317,7 +317,14 @@ impl PhotocraftApp {
         #[cfg(not(target_arch = "wasm32"))]
         let shell = self.studio_shell(shell);
         shell
-            .options_bar(options_shown, |app| Some(panels::region_versions::options_bar(app)), |ui, _cx, app| panels::options_bar(app, ui))
+            .options_bar(
+                options_shown,
+                |app| Some(panels::region_versions::options_bar(app)),
+                |ui, _cx, app| {
+                    app.framework.windows.note("options bar", ui);
+                    panels::options_bar(app, ui)
+                },
+            )
             .options_bar_layout(|app| Some(panels::region_versions::options_bar_layout(app)))
             // The grip floats the bar and only the band under the menu bar docks it again.
             .options_place(Bind::bound(&mut options_place))
@@ -327,6 +334,7 @@ impl PhotocraftApp {
             .body(|ui, cx, app| {
                 // The body runs every pass; the dock's columns and the document area replay while their versions hold.
                 canvas::document_area::each_pass(app, ui.ctx());
+                app.framework.windows.note_main(ui);
                 if home {
                     canvas::document_area(app, ui);
                 } else {
@@ -373,6 +381,7 @@ impl PhotocraftApp {
         prefs_ui::show_shortcuts(self, ui);
         crate::dialogs::run(self, ui);
         canvas::extra_windows(self, ui);
+        crate::shortcut_dispatch::run_floating_screen_modes(self, &ctx);
         crate::layer_transfer::finish(self, &ctx);
         screen_picker::show(self, ui);
         smart_svg_ui::poll(self, &ctx);
@@ -382,11 +391,7 @@ impl PhotocraftApp {
         let studio_overlay = self.studio_overlay();
         #[cfg(target_arch = "wasm32")]
         let studio_overlay = false;
-        if !studio_overlay
-            && !crate::dialogs::match_font_ui::escape(self, &ctx)
-            && !crate::dialogs::find_replace_ui::escape(self, &ctx)
-            && !canvas::start_screen::escape_home(self, &ctx, home_escape_blocked)
-        {
+        if !studio_overlay && !crate::shortcuts::palette_escape(self, &ctx) && !canvas::start_screen::escape_home(self, &ctx, home_escape_blocked) {
             crate::shortcuts::escape_keys(self, &ctx);
         }
         // A device lost while drawing this frame: switch to the CPU canvas before the next one.

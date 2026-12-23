@@ -242,7 +242,10 @@ fn every_palette_holds_text_contrast() {
 
 #[test]
 fn tokapen_default_controls_are_legible_on_ink_surfaces() {
-    let t = AppTheme::default().tokens();
+    let theme = AppTheme::default();
+    let t = theme.tokens();
+    assert!(theme.is_dark(), "retain the saved Pro Medium slot");
+    assert!(!t.dark(), "keep light controls on tokapen's blue panels");
     for bg in [t.chrome, t.card, t.field, t.hover, t.pressed, t.row_selected] {
         for fg in [t.text, t.text_dim, t.text_faint, t.accent_text] {
             assert!(contrast(fg, bg) >= 4.5, "{fg:?} against {bg:?}");

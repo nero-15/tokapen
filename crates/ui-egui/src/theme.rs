@@ -142,6 +142,8 @@ impl Palette {
 #[derive(Clone, Debug)]
 pub struct AppTheme {
     id: ThemeId,
+    // tokapen's light blue controls occupy the original Pro Medium dark slot.
+    dark_slot: bool,
     tokens: Tokens,
     /// The definition the tokens were resolved from, which the runtime resolves its own from;
     /// `None` for a theme shown with PhotoCraft's palette.
@@ -155,7 +157,7 @@ impl PartialEq for AppTheme {
             (None, None) => true,
             _ => false,
         };
-        self.id == other.id && self.tokens == other.tokens && same_library
+        self.id == other.id && self.dark_slot == other.dark_slot && self.tokens == other.tokens && same_library
     }
 }
 
@@ -168,8 +170,8 @@ impl Default for AppTheme {
 
 impl From<Palette> for AppTheme {
     fn from(palette: Palette) -> Self {
-        let (id, _) = palette.theme();
-        AppTheme { id: ThemeId::parse(id).unwrap_or_else(|_| ThemeId::suite_default()), tokens: Tokens::for_palette(palette), library: None }
+        let (id, dark_slot) = palette.theme();
+        AppTheme { id: ThemeId::parse(id).unwrap_or_else(|_| ThemeId::suite_default()), dark_slot, tokens: Tokens::for_palette(palette), library: None }
     }
 }
 
@@ -216,7 +218,7 @@ impl AppTheme {
 
     /// Suite theme `def` shown in the dark or light mode with the tokens craft-theme resolved from it.
     pub fn resolved(def: Arc<ThemeDef>, dark: bool, resolved: &craft::theme::Resolved) -> Self {
-        AppTheme { id: def.id.clone(), tokens: Tokens::from_resolved(&resolved.tokens, dark), library: Some(def) }
+        AppTheme { id: def.id.clone(), dark_slot: dark, tokens: Tokens::from_resolved(&resolved.tokens, dark), library: Some(def) }
     }
 
     /// The name PhotoCraft's Appearance settings give a theme it has a palette for.
@@ -237,8 +239,9 @@ impl AppTheme {
         self.tokens
     }
 
+    /// The saved appearance slot. For the controls on screen use `Tokens::dark`.
     pub fn is_dark(&self) -> bool {
-        self.tokens.dark
+        self.dark_slot
     }
 
     /// Photoshop-grammar layout (tab strips, flat panels).
@@ -369,7 +372,7 @@ impl Tokens {
             Palette::ProLightGray => Tokens {
                 dark: kind.is_dark(),
                 chrome: Color32::from_rgb(184, 184, 184),
-                canvas: Color32::from_rgb(160, 160, 160),
+                canvas: Color32::from_rgb(108, 108, 108),
                 dock: Color32::from_rgb(168, 168, 168),
                 card: Color32::from_rgb(184, 184, 184),
                 card_border: Color32::from_rgb(160, 160, 160),
@@ -393,7 +396,7 @@ impl Tokens {
             Palette::ProLight => Tokens {
                 dark: kind.is_dark(),
                 chrome: Color32::from_rgb(240, 240, 240),
-                canvas: Color32::from_rgb(214, 214, 214),
+                canvas: Color32::from_rgb(147, 147, 147),
                 dock: Color32::from_rgb(226, 226, 226),
                 card: Color32::from_rgb(240, 240, 240),
                 card_border: Color32::from_rgb(214, 214, 214),
@@ -416,7 +419,7 @@ impl Tokens {
             Palette::Pro => Tokens {
                 dark: kind.is_dark(),
                 chrome: Color32::from_rgb(50, 50, 50),
-                canvas: Color32::from_rgb(40, 40, 40),
+                canvas: Color32::from_rgb(25, 25, 25),
                 dock: Color32::from_rgb(30, 30, 30),
                 card: Color32::from_rgb(50, 50, 50),
                 card_border: Color32::from_rgb(30, 30, 30),
@@ -1265,6 +1268,8 @@ pub fn canvas_bg(t: &Tokens) -> Color32 {
     t.canvas
 }
 
+#[cfg(test)]
+mod pasteboard_per_theme_tests;
 #[cfg(test)]
 mod tests;
 

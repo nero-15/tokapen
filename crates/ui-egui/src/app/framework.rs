@@ -108,6 +108,8 @@ pub(crate) fn install(
     crate::testing::emulate_system_pointer(ctx);
     // Ahead of the runtime, to read each pass's input before it appends injected steps.
     ctx.add_plugin(crate::canvas::tools::PersonPress);
+    ctx.add_plugin(crate::type_tool::WindowKeypadEnter);
+    ctx.add_plugin(crate::shortcuts::WakeMainWindow);
     match embed::install(ctx, spec, fonts) {
         Ok(_) => {
             #[cfg(all(test, target_os = "linux"))]
@@ -178,6 +180,8 @@ pub struct Framework {
     pub(crate) refused: bool,
     /// The commands the runtime's components ran since the last frame, for the action recorder in `logic`.
     pub(crate) delivered: Vec<Fired>,
+    /// The windows PhotoCraft's parts show in, for the screen mode commands a floating one is sent.
+    pub(crate) windows: crate::shortcut_dispatch::WindowInstances,
     /// The brush-tip step key held down, so the runtime keeps key repeats on through the idle passes
     /// before the OS repeat starts ([`brush_shortcut_repeats`](crate::shortcut_dispatch::brush_shortcut_repeats)).
     pub(crate) brush_step_held: Option<egui::Key>,
@@ -417,6 +421,7 @@ struct SharedCycleOverrides {
 #[derive(PartialEq)]
 struct CatalogLayout {
     tools: BTreeMap<String, String>,
+    tool_alternates: BTreeMap<String, Vec<String>>,
     shared: Option<SharedCycleOverrides>,
     toolbar: photocraft_engine::prefs::ToolbarCustomization,
     legacy_undo: bool,
@@ -427,6 +432,12 @@ impl CatalogLayout {
         let prefs = app.session.prefs();
         Self {
             tools: prefs.shortcuts.iter().filter(|(id, _)| crate::tool_shortcuts::tool(id).is_some()).map(|(id, key)| (id.clone(), key.clone())).collect(),
+            tool_alternates: prefs
+                .alternate_shortcuts
+                .iter()
+                .filter(|(id, _)| crate::tool_shortcuts::tool(id).is_some())
+                .map(|(id, keys)| (id.clone(), keys.clone()))
+                .collect(),
             shared: (!crate::tool_shortcuts::shared_letters(app).is_empty())
                 .then(|| SharedCycleOverrides { primary: prefs.shortcuts.clone(), alternate: prefs.alternate_shortcuts.clone() }),
             toolbar: prefs.toolbar.clone(),
@@ -473,6 +484,7 @@ impl Framework {
             declined: Vec::new(),
             refused: false,
             delivered: Vec::new(),
+            windows: Default::default(),
             brush_step_held: None,
             suite: SuiteClient::memory(),
             synced: None,
@@ -515,12 +527,12 @@ impl Framework {
             self.host = Arc::new(build_host(&self.sections, lang, self.files.as_ref(), i18n::framework_i18n()));
         }
         let rtl = crate::direction::is_rtl();
-        let root = match theme.library() {
+        let root = match theme.runtime_definition() {
             Some(def) => base_root().library_theme(Arc::clone(def)),
             None => base_root().theme(theme.id().clone()),
         };
         let mut root = root
-            .mode(if theme.is_dark() { ModeChoice::Dark } else { ModeChoice::Light })
+            .mode(if theme.tokens().dark() { ModeChoice::Dark } else { ModeChoice::Light })
             .scale(Scale::new(crate::prefs_ui::interface_zoom(session.prefs().interface.ui_scale, ctx)))
             .direction(if rtl { Direction::Rtl } else { Direction::Ltr })
             .density(suite_size(session.prefs().interface.density));

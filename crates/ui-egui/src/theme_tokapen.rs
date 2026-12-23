@@ -1,6 +1,34 @@
 //! tokapen: pale blue panels with a neutral canvas for judging photo colours.
-use super::Tokens;
+use super::{AppTheme, Tokens};
+use craft::theme::{ColorToken, ThemeDef};
 use egui::Color32;
+use std::sync::{Arc, LazyLock};
+
+impl AppTheme {
+    /// Craft's Pro canvas overrides belong to the PhotoCraft host id. Keep tokapen's
+    /// own host and light controls, and give the renderer the same surround as the
+    /// eyedropper. Home keeps its original fill so its labels remain readable.
+    pub(crate) fn runtime_definition(&self) -> Option<&Arc<ThemeDef>> {
+        if let Some(def) = self.library() {
+            return Some(def);
+        }
+        // A stable Arc lets the renderer reuse resolved tokens across frames.
+        static STUDIO: LazyLock<Vec<(AppTheme, Arc<ThemeDef>)>> = LazyLock::new(|| {
+            AppTheme::brightnesses()
+                .into_iter()
+                .filter_map(|theme| {
+                    let mut def = craft::theme::builtins().iter().find(|def| &def.id == theme.id())?.clone();
+                    let pins = if theme.tokens().dark() { &mut def.pins.dark } else { &mut def.pins.light };
+                    let home = pins.get(ColorToken::SurfaceCanvas)?;
+                    pins.colors.entry(ColorToken::SurfacePage).or_insert(home);
+                    pins.colors.insert(ColorToken::SurfaceCanvas, theme.tokens().canvas.into());
+                    Some((theme, Arc::new(def)))
+                })
+                .collect()
+        });
+        STUDIO.iter().find(|(theme, _)| theme == self).map(|(_, def)| def)
+    }
+}
 
 pub(super) fn ink() -> Tokens {
     let rgb = Color32::from_rgb;
@@ -9,7 +37,7 @@ pub(super) fn ink() -> Tokens {
     Tokens {
         dark: false,
         chrome: rgb(228, 242, 249),
-        canvas: rgb(194, 201, 205),
+        canvas: rgb(40, 40, 40),
         dock: rgb(216, 235, 245),
         card: rgb(246, 251, 254),
         card_border: outline,
